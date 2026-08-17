@@ -67,9 +67,7 @@ def circt_parse_check(module_text: str) -> None:
             raise CirctError(str(exc)) from exc
 
 
-def emit_verilog(
-    module_text: str, *, split: bool = False, location_comments: bool = False
-) -> str:
+def emit_verilog(module_text: str, *, split: bool = False, location_comments: bool = False) -> str:
     """Compile MLIR text in the ``hw``/``comb``/``seq`` dialects to SystemVerilog.
 
     Args:
@@ -148,6 +146,4 @@ def to_verilog(
     This is the xDSL-facing entry point. It exists to make the hand-off explicit:
     the only thing that crosses from xDSL to CIRCT is MLIR text.
     """
-    return emit_verilog(
-        xdsl_to_text(xdsl_module), split=split, location_comments=location_comments
-    )
+    return emit_verilog(xdsl_to_text(xdsl_module), split=split, location_comments=location_comments)

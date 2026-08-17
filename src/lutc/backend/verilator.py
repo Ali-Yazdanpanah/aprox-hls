@@ -246,9 +246,7 @@ def run_sim(
     raw = (build_dir / "results.txt").read_text().split()
     c_words = (spec.c_bits + 31) // 32
     if len(raw) != count * c_words:
-        raise ValueError(
-            f"expected {count * c_words} result words, got {len(raw)}"
-        )
+        raise ValueError(f"expected {count * c_words} result words, got {len(raw)}")
 
     from lutc.golden import unpack_matrix
 

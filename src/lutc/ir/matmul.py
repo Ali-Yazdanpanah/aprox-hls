@@ -64,8 +64,7 @@ class MatmulSpec:
                 raise ValueError(f"{field} must be >= 1, got {getattr(self, field)}")
         if self.acc_width < self.prod_width:
             raise ValueError(
-                f"acc_width {self.acc_width} cannot hold a "
-                f"{self.prod_width}-bit product"
+                f"acc_width {self.acc_width} cannot hold a {self.prod_width}-bit product"
             )
 
     @property
@@ -213,7 +212,7 @@ def _top_module(spec: MatmulSpec) -> str:
         for j in range(n):
             out = b.fresh()
             b.emit(
-                f"{out} = hw.instance \"dot_{i}_{j}\" @{spec.dot_name}"
+                f'{out} = hw.instance "dot_{i}_{j}" @{spec.dot_name}'
                 f"(row: {rows[i]}: i{k * aw}, col: {cols[j]}: i{k * bw})"
                 f" -> (y: i{accw})"
             )

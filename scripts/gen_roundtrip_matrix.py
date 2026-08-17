@@ -12,7 +12,7 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
-from lutc.roundtrip import CASES, GATE_STAGE, STAGES, run_case
+from lutc.roundtrip import CASES, run_case
 
 DOC = Path(__file__).resolve().parent.parent / "docs" / "roundtrip-matrix.md"
 
