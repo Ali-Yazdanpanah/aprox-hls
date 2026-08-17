@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Unset locally-useful overrides so the runner invokes the tools directly.
+  LUTC_TOOL_WRAPPER: ""
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --extra dev --frozen
+      - name: ruff check
+        run: uv run ruff check .
+      - name: ruff format --check
+        run: uv run ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Verilator and Yosys
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends verilator yosys
+          verilator --version
+          yosys --version
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - run: uv sync --extra dev --frozen
+
+      - name: Run the test suite
+        run: uv run pytest -q
+
+      # The matrix is the phase deliverable, so a stale checked-in copy is a
+      # failure rather than a nuisance.
+      - name: Check docs/roundtrip-matrix.md is current
+        run: |
+          uv run python scripts/gen_roundtrip_matrix.py
+          git diff --exit-code -- docs/roundtrip-matrix.md
+
+      - name: Check examples/ are current
+        run: |
+          uv run python scripts/gen_examples.py
+          git diff --exit-code -- examples/
+
+      - name: Upload generated RTL on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-rtl
+          path: |
+            build-sim/**/design.sv
+            build-sim/**/design.mlir
+            build-sim/**/yosys-*.log
+          if-no-files-found: ignore
