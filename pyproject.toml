@@ -1,0 +1,46 @@
+[project]
+name = "lutc"
+version = "0.1.0"
+description = "LUT-based NN hardware compiler: xDSL front end, CIRCT/Verilog back end"
+readme = "README.md"
+requires-python = "==3.12.*"
+
+# Every direct dependency is pinned exactly. The CIRCT wheel version determines
+# the dialect syntax that `hw`/`comb`/`seq` MLIR text must conform to, so an
+# unpinned upgrade of pycde can silently break parsing. Transitive pins live in
+# uv.lock.
+dependencies = [
+    "xdsl==0.69.0",
+    "pycde==0.11.0",
+    "numpy==2.3.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.4.2",
+    "ruff==0.14.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lutc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "slow: tests that build a Verilator model or run synthesis",
+    "needs_verilator: requires a verilator binary on PATH (or LUTC_VERILATOR)",
+    "needs_yosys: requires a yosys binary on PATH (or LUTC_YOSYS)",
+]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
