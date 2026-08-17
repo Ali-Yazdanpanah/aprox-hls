@@ -51,7 +51,13 @@ Point the test suite at the EDA tools if they are not on `PATH`:
 
 `LUTC_TOOL_WRAPPER` exists so a Windows checkout can drive Linux EDA binaries
 through WSL. On Linux and in CI it is unset and the binaries are invoked
-directly.
+directly. Driving an OSS CAD Suite install inside WSL from PowerShell looks like:
+
+```powershell
+$env:LUTC_TOOL_WRAPPER = "wsl -d Ubuntu -e"
+$env:LUTC_VERILATOR    = "/home/ali/oss-cad-suite/bin/verilator"
+$env:LUTC_YOSYS        = "/home/ali/oss-cad-suite/bin/yosys"
+```
 
 ## Running
 
