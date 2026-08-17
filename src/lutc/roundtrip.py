@@ -267,6 +267,17 @@ hw.module @extract(in %a : i8, out o : i4) {
         note="Functional type syntax plus a `from` literal.",
     ),
     Case(
+        op="comb.replicate",
+        mlir="""\
+hw.module @replicate(in %a : i1, out o : i8) {
+  %0 = comb.replicate %a : (i1) -> i8
+  hw.output %0 : i8
+}
+""",
+        note="Not required by the brief. Probed because sign extension in the matmul "
+        "generator uses it, and nothing unprobed should reach the generated design.",
+    ),
+    Case(
         op="comb.icmp",
         mlir="""\
 hw.module @icmp(in %a : i8, in %b : i8, out o : i1) {

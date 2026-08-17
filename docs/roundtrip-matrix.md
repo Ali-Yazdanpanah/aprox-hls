@@ -7,7 +7,7 @@
 > Does CIRCT parse, without modification, the MLIR text that xDSL prints for
 > the `hw`/`comb`/`seq` dialects?
 
-**Yes for 12 of 13 ops probed.** The exception is `seq.firreg`;
+**Yes for 13 of 14 ops probed.** The exception is `seq.firreg`;
 see [Failures](#failures) for the reason, which is not a syntax mismatch.
 
 ## Environment
@@ -49,13 +49,14 @@ Source: [`src/lutc/roundtrip.py`](../src/lutc/roundtrip.py).
 | `comb.mul` | pass | pass | pass | pass | pass | pass | PASS |
 | `comb.concat` | pass | pass | pass | pass | pass | pass | PASS |
 | `comb.extract` | pass | pass | pass | pass | pass | pass | PASS |
+| `comb.replicate` | pass | pass | pass | pass | pass | pass | PASS |
 | `comb.icmp` | pass | pass | pass | pass | pass | pass | PASS |
 | `comb.mux` | pass | pass | pass | pass | pass | pass | PASS |
 | `seq.compreg` | pass | pass | pass | pass | pass | pass | PASS |
 | `seq.compreg (sync reset)` | pass | pass | pass | pass | pass | pass | PASS |
 | `seq.firreg` | pass | **FAIL** | -- | -- | -- | -- | FAIL |
 
-**12/13 pass the gate.**
+**13/14 pass the gate.**
 
 ## Failures
 
