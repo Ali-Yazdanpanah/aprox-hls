@@ -32,6 +32,7 @@ build-backend = "hatchling.build"
 packages = [
     "core/lutc",
     "phases/phase1/lutc_phase1",
+    "phases/phase2/lutc_phase2",
 ]
 
 [tool.pytest.ini_options]

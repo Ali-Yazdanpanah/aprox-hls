@@ -41,7 +41,7 @@ Adding a phase = one folder under `phases/` + one line in `pyproject.toml`'s
 | Phase | Goal | Status | Docs |
 | --- | --- | --- | --- |
 | 1 | Back-end spine, proven on an int8 matmul | Complete | [phases/phase1/](phases/phase1/) |
-| 2 | LUTNN dialect for low-bit LLM layers | Scaffold | [phases/phase2/](phases/phase2/) |
+| 2 | LUTNN dialect for low-bit LLM layers | LUT primitive proven; dialect pending | [phases/phase2/](phases/phase2/) |
 
 ## Setup
 
