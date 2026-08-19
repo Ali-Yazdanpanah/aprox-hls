@@ -4,7 +4,7 @@ The DUT's ports are flat bit vectors. Everything that converts between a NumPy
 matrix and those vectors lives here, in one place, so the simulation testbench and
 the reference model cannot drift apart in how they interpret a bit pattern.
 
-Packing convention, matching :mod:`lutc.ir.matmul`: a row-major matrix element
+Packing convention, matching :mod:`lutc_phase1.matmul`: a row-major matrix element
 ``(i, j)`` of an ``R x C`` matrix occupies bits ``[(i*C + j)*w +: w]`` of the
 vector, two's complement, least-significant element first.
 """
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from lutc.ir.matmul import MatmulSpec
+from lutc_phase1.matmul import MatmulSpec
 
 __all__ = [
     "golden_matmul",

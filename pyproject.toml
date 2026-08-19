@@ -25,11 +25,18 @@ dev = [
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# The repo is organized as a shared spine plus one package per phase. `lutc` is
+# the phase-independent core; `lutc_phaseN` packages hold each phase's own work
+# and import the core. New phases add one line here and one folder under phases/.
 [tool.hatch.build.targets.wheel]
-packages = ["src/lutc"]
+packages = [
+    "core/lutc",
+    "phases/phase1/lutc_phase1",
+]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# Discovers phases/*/tests. A new phase's tests are picked up automatically.
+testpaths = ["phases"]
 addopts = "-ra"
 markers = [
     "slow: tests that build a Verilator model or run synthesis",
@@ -39,7 +46,7 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-src = ["src", "tests"]
+src = ["core", "phases"]
 target-version = "py312"
 
 [tool.ruff.lint]

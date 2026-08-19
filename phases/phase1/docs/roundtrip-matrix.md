@@ -35,7 +35,7 @@ stopping at the first failure. `--` means the stage was not reached.
    text is *accepted*; this shows the detour through xDSL changed nothing that
    reaches the hardware.
 
-Source: [`src/lutc/roundtrip.py`](../src/lutc/roundtrip.py).
+Source: [`lutc_phase1/roundtrip.py`](../lutc_phase1/roundtrip.py).
 
 ## Matrix
 

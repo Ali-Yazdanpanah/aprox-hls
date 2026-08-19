@@ -5,10 +5,10 @@ from __future__ import annotations
 import re
 
 import pytest
+from lutc_phase1.matmul import MatmulSpec, generate_matmul_mlir
+from lutc_phase1.roundtrip import CASES
 
-from lutc.backend.verilog import emit_verilog
-from lutc.ir.matmul import MatmulSpec, generate_matmul_mlir
-from lutc.roundtrip import CASES
+from lutc.verilog import emit_verilog
 
 #: Every op the generator is allowed to emit. Keeping this in sync with the
 #: round-trip corpus is the point: nothing unprobed may reach a generated design.

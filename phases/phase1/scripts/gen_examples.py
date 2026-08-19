@@ -11,8 +11,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from lutc.backend.verilog import emit_verilog
-from lutc.ir.matmul import MatmulSpec, generate_matmul_mlir
+from lutc_phase1.matmul import MatmulSpec, generate_matmul_mlir
+
+from lutc.verilog import emit_verilog
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 

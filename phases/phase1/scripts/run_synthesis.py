@@ -11,9 +11,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from lutc.backend.tools import ToolError, toolchain
-from lutc.backend.yosys import FLOWS, SynthResult, synthesize
-from lutc.ir.matmul import MatmulSpec
+from lutc_phase1.matmul import MatmulSpec
+from lutc_phase1.yosys import FLOWS, SynthResult, synthesize
+
+from lutc.tools import ToolError, toolchain
 
 ROOT = Path(__file__).resolve().parent.parent
 DOC = ROOT / "docs" / "phase1-results.md"

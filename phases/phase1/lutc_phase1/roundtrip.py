@@ -36,7 +36,7 @@ from xdsl.dialects import get_all_dialects
 from xdsl.parser import Parser
 from xdsl.printer import Printer
 
-from lutc.backend.verilog import CirctError, circt_parse_check, emit_verilog
+from lutc.verilog import CirctError, circt_parse_check, emit_verilog
 
 __all__ = ["CASES", "STAGES", "Case", "Result", "run_all", "run_case"]
 

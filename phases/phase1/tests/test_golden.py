@@ -9,8 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
-from lutc.golden import (
+from lutc_phase1.golden import (
     golden_matmul,
     pack_matrix,
     random_operands,
@@ -18,7 +17,7 @@ from lutc.golden import (
     value_to_words,
     words_to_value,
 )
-from lutc.ir.matmul import MatmulSpec
+from lutc_phase1.matmul import MatmulSpec
 
 
 def test_pack_places_element_00_in_the_low_bits() -> None:

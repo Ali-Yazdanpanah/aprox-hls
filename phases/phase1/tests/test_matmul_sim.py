@@ -9,10 +9,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
-from lutc.backend.verilator import build_sim, run_sim
-from lutc.golden import golden_matmul, random_operands
-from lutc.ir.matmul import MatmulSpec
+from lutc_phase1.golden import golden_matmul, random_operands
+from lutc_phase1.matmul import MatmulSpec
+from lutc_phase1.verilator import build_sim, run_sim
 
 #: The brief's acceptance criterion.
 N_VECTORS = 1000

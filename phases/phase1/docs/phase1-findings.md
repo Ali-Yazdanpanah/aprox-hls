@@ -29,7 +29,7 @@ Per-op evidence, including the exact error text, is in
 ### How this was measured
 
 Trusting a bare "it parsed" would have been too weak, so each op runs through six
-stages ([`src/lutc/roundtrip.py`](../src/lutc/roundtrip.py)):
+stages ([`lutc_phase1/roundtrip.py`](../lutc_phase1/roundtrip.py)):
 
 1. **CIRCT parses the source** — a control. Without it, a stage-4 failure could
    just mean the hand-written fixture was wrong.
@@ -119,7 +119,7 @@ contribution lives — not its `hw`/`comb`/`seq` shells.
 
 | Result | Evidence |
 | --- | --- |
-| int8xint8 -> int32 matmul, generated as MLIR text, parameterized on shape | [`src/lutc/ir/matmul.py`](../src/lutc/ir/matmul.py) |
+| int8xint8 -> int32 matmul, generated as MLIR text, parameterized on shape | [`lutc_phase1/matmul.py`](../lutc_phase1/matmul.py) |
 | Bit-exact vs a NumPy golden model, 1000 random vectors, N in {4, 8, 16} | `tests/test_matmul_sim.py` |
 | Synchronous reset verified to actually clear the register | `test_sync_reset_forces_the_output_to_zero` |
 | Survives Yosys at all three sizes | [`phase1-results.md`](phase1-results.md) |
@@ -148,7 +148,7 @@ and the LUT count drops to zero. Both are reported because either alone misleads
 One correction to how the option is phrased in the brief: nothing is "shelled" to
 CIRCT. xDSL and CIRCT's Python bindings live in the *same process*, so the hand-off
 is a Python string passed to `ir.Module.parse` — no subprocess, no temp file, no
-`circt-opt` binary. See [`src/lutc/backend/verilog.py`](../src/lutc/backend/verilog.py).
+`circt-opt` binary. See [`core/lutc/verilog.py`](../../../core/lutc/verilog.py).
 
 ### Why
 

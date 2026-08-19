@@ -20,10 +20,10 @@ from pathlib import Path
 
 import numpy as np
 
-from lutc.backend.tools import Toolchain, toolchain
-from lutc.backend.verilog import emit_verilog
-from lutc.golden import pack_matrix, value_to_words, words_to_value
-from lutc.ir.matmul import MatmulSpec, generate_matmul_mlir
+from lutc.tools import Toolchain, toolchain
+from lutc.verilog import emit_verilog
+from lutc_phase1.golden import pack_matrix, value_to_words, words_to_value
+from lutc_phase1.matmul import MatmulSpec, generate_matmul_mlir
 
 __all__ = ["SimResult", "build_sim", "run_sim", "simulate_matmul"]
 
@@ -248,7 +248,7 @@ def run_sim(
     if len(raw) != count * c_words:
         raise ValueError(f"expected {count * c_words} result words, got {len(raw)}")
 
-    from lutc.golden import unpack_matrix
+    from lutc_phase1.golden import unpack_matrix
 
     out = np.empty((count, spec.m, spec.n), dtype=np.int32)
     for v in range(count):

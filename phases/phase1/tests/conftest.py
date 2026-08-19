@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from lutc.backend.tools import toolchain
+from lutc.tools import toolchain
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 

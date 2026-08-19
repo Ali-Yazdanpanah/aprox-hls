@@ -8,8 +8,7 @@ it shows up as an unexpected pass instead of silently going unnoticed.
 from __future__ import annotations
 
 import pytest
-
-from lutc.roundtrip import CASES, GATE_STAGE, Case, run_case
+from lutc_phase1.roundtrip import CASES, GATE_STAGE, Case, run_case
 
 #: Ops xDSL 0.69.0 does not implement. See docs/roundtrip-matrix.md.
 KNOWN_UNSUPPORTED = {"seq.firreg"}

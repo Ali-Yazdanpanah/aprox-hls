@@ -23,9 +23,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lutc.backend.tools import Toolchain, toolchain
-from lutc.backend.verilog import emit_verilog
-from lutc.ir.matmul import MatmulSpec, generate_matmul_mlir
+from lutc.tools import Toolchain, toolchain
+from lutc.verilog import emit_verilog
+from lutc_phase1.matmul import MatmulSpec, generate_matmul_mlir
 
 __all__ = ["FLOWS", "SynthResult", "synthesize"]
 
@@ -108,7 +108,7 @@ def synthesize(
 ) -> SynthResult:
     """Emit Verilog for ``spec`` and push it through Yosys.
 
-    Raises :class:`~lutc.backend.tools.ToolError` if Yosys rejects the design,
+    Raises :class:`~lutc.tools.ToolError` if Yosys rejects the design,
     which is the actual failure mode this smoke test is looking for.
     """
     if flow not in FLOWS:

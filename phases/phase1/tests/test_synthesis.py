@@ -10,9 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
-from lutc.backend.yosys import synthesize
-from lutc.ir.matmul import MatmulSpec
+from lutc_phase1.matmul import MatmulSpec
+from lutc_phase1.yosys import synthesize
 
 pytestmark = [pytest.mark.slow, pytest.mark.needs_yosys]
 
