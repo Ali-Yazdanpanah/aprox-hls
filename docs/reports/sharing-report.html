@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Table-Sharing Verdict</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --paper:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb;
+    --ink:#0f1a2b; --body:#33415a; --muted:#697791; --line:#dbe2ec;
+    --seam:#c26a1f; --seam-soft:#f7e7d4; --seam-line:#e5a45f;
+    --py:#215f9e; --py-soft:#e2ecf7;
+    --verify:#1a7d68; --verify-soft:#dcefe9;
+    --danger:#b0453a; --danger-soft:#f6e2df; --danger-line:#e0a59d;
+    --shadow:0 1px 2px rgba(15,26,43,.06), 0 6px 20px rgba(15,26,43,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+      --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+      --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+      --py:#6aa8e8; --py-soft:#16273b;
+      --verify:#48c1a4; --verify-soft:#14312a;
+      --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+    --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+    --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+    --py:#6aa8e8; --py-soft:#16273b;
+    --verify:#48c1a4; --verify-soft:#14312a;
+    --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--body);
+    font-family:"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; line-height:1.62; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:980px; margin:0 auto; padding:clamp(28px,5vw,64px) clamp(18px,4vw,40px); }
+
+  .eyebrow { font-family:"IBM Plex Mono", monospace; font-size:.72rem; letter-spacing:.18em; text-transform:uppercase; color:var(--seam); font-weight:500; margin:0 0 14px; }
+  h1 { font-size:clamp(1.9rem,4.6vw,3rem); line-height:1.07; letter-spacing:-.02em; color:var(--ink); font-weight:700; margin:0 0 16px; text-wrap:balance; }
+  .lede { font-size:clamp(1.02rem,1.6vw,1.18rem); max-width:68ch; color:var(--body); margin:0; }
+  .lede b { color:var(--ink); font-weight:600; }
+
+  h2 { font-size:clamp(1.25rem,2.5vw,1.65rem); color:var(--ink); font-weight:700; letter-spacing:-.015em; margin:clamp(40px,6vw,58px) 0 6px; }
+  .sub { font-size:.94rem; color:var(--muted); margin:0 0 18px; max-width:74ch; }
+  p.tx { font-size:1rem; color:var(--body); max-width:74ch; margin:0 0 14px; }
+  p.tx b { color:var(--ink); font-weight:600; }
+  code { font-family:"IBM Plex Mono",monospace; font-size:.85em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px; color:var(--ink); }
+
+  .table-shell { overflow-x:auto; border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); background:var(--surface); margin:18px 0; }
+  table { border-collapse:collapse; width:100%; min-width:620px; font-size:.87rem; }
+  th, td { text-align:right; padding:10px 14px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  td:first-child { font-family:"IBM Plex Mono",monospace; font-size:.82rem; color:var(--ink); }
+  thead th { color:var(--muted); font-weight:600; font-size:.7rem; letter-spacing:.05em; text-transform:uppercase; background:var(--surface-2); }
+  tbody tr:last-child td { border-bottom:0; }
+  .zero { color:var(--danger); font-weight:600; }
+  .drop { color:var(--verify); font-weight:600; }
+
+  .stats { display:flex; flex-wrap:wrap; gap:12px; margin:22px 0; }
+  .stat { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:15px 18px; box-shadow:var(--shadow); flex:1 1 150px; }
+  .stat .n { font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:1.5rem; line-height:1; }
+  .stat .n.g { color:var(--verify); } .stat .n.r { color:var(--danger); }
+  .stat .l { font-size:.78rem; color:var(--muted); margin-top:7px; }
+
+  .callout { border-left:3px solid var(--seam); background:var(--seam-soft); padding:15px 19px; border-radius:0 12px 12px 0; margin:18px 0; }
+  .callout p { margin:0; font-size:1.02rem; color:var(--body); } .callout b { color:var(--seam); }
+  .callout.d { border-color:var(--danger); background:var(--danger-soft); } .callout.d b { color:var(--danger); }
+  .callout.v { border-color:var(--verify); background:var(--verify-soft); } .callout.v b { color:var(--verify); }
+
+  .why { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; margin:20px 0; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:17px 18px; box-shadow:var(--shadow); }
+  .card .k { font-family:"IBM Plex Mono",monospace; font-size:.64rem; letter-spacing:.11em; text-transform:uppercase; color:var(--seam); font-weight:600; margin:0 0 8px; }
+  .card h3 { font-size:1rem; color:var(--ink); margin:0 0 6px; font-weight:700; }
+  .card p { margin:0; font-size:.88rem; color:var(--body); }
+
+  ul.tight { margin:10px 0; padding-left:20px; } ul.tight li { margin:7px 0; font-size:.95rem; }
+  ul.tight li b { color:var(--ink); }
+
+  footer { margin-top:46px; padding-top:20px; border-top:1px solid var(--line); font-size:.82rem; color:var(--muted); max-width:74ch; }
+  footer b { color:var(--body); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Phase 2 &middot; research result</p>
+  <h1>Table sharing doesn&rsquo;t cut LUTs — and now we know why</h1>
+  <p class="lede">We tested whether sharing neuron tables reduces FPGA logic, in two forms: exact duplicates, and the harder case of tables equal up to an <b>input permutation</b> that a synthesis tool can&rsquo;t merge. Both give <b>0%</b>. The second result, plus the reason behind both, is the useful part — it closes off a whole direction and points at the ones that remain.</p>
+
+  <h2>The two experiments</h2>
+  <p class="sub">Layers of ternary-weighted neurons behind one shared address bus; post-synthesis LUTs from <code>synth_xilinx -nodsp</code>. <b>Naive</b> = one module per neuron. <b>Shared</b> = identical tables emitted once. <b>NPN</b> = tables equal up to an input-field permutation shared once (the &ldquo;P&rdquo; of NPN-equivalence).</p>
+  <div class="table-shell">
+    <table>
+      <thead><tr><th>Config</th><th>Neurons</th><th>Unique tables</th><th>NPN P-classes</th><th>Naive</th><th>Shared</th><th>NPN</th></tr></thead>
+      <tbody>
+        <tr><td>32n / K6</td><td>32</td><td>16</td><td class="drop">6</td><td>50</td><td>50</td><td>50</td></tr>
+        <tr><td>64n / K6</td><td>64</td><td>19</td><td class="drop">7</td><td>107</td><td>107</td><td>107</td></tr>
+        <tr><td>64n / K8</td><td>64</td><td>42</td><td class="drop">10</td><td>227</td><td>227</td><td>227</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="n g">4.2&times;</div><div class="l">fewer modules under NPN sharing (42 tables &rarr; 10 P-classes) — the symmetry is real and large</div></div>
+    <div class="stat"><div class="n r">0%</div><div class="l">LUT reduction — from <i>both</i> exact and NPN sharing, at every size</div></div>
+    <div class="stat"><div class="n g">bit-exact</div><div class="l">the NPN layer simulates identically to the naive one — sharing is behavior-preserving</div></div>
+  </div>
+  <p class="tx">So the redundancy is genuinely there — NPN collapses 42 distinct tables to 10 permutation classes — and exploiting it changes the netlist substantially. It just doesn&rsquo;t change the <b>circuit</b>.</p>
+
+  <h2>Why both are zero</h2>
+  <div class="callout d"><p><b>In a fully-unrolled combinational LUT-NN, sharing tables cannot reduce LUTs.</b> The two zeros are one structural fact, not a tooling quirk.</p></div>
+  <div class="why">
+    <div class="card"><p class="k">Reason 1</p><h3>N parallel neurons, N cones</h3><p>Every neuron runs at once, so each needs its own logic in hardware. Sharing a <i>module</i> doesn&rsquo;t create shared <i>hardware</i>: synthesis flattens it (re-specializing each instance) or replicates it. N parallel neurons cost N cones either way.</p></div>
+    <div class="card"><p class="k">Reason 2</p><h3>A LUT6 absorbs permutation for free</h3><p>A table with ≤ 6 address bits is one LUT6 per output bit. Permuting the inputs is just a pin/truth-table relabeling — a table and its permuted twin map to the <i>same</i> number of LUTs. There is nothing to save.</p></div>
+    <div class="card"><p class="k">Reason 3</p><h3>Description ≠ circuit</h3><p>Sharing shrinks the <i>description</i>. Yosys already erases identical descriptions (zero #1); NPN redundancy is invisible at the LUT level for the same reason (zero #2). Fewer modules, same gates.</p></div>
+  </div>
+  <p class="tx">The only thing that converts sharing into real area savings is <b>sequential reuse</b> — time-multiplexing one physical unit, or a shared memory read. And that trades away the single-cycle latency that is the entire point of this design style.</p>
+
+  <h2>What this closes, and what remains</h2>
+  <p class="tx">This rules out cross-table sharing as a LUT-reduction lever — cleanly, and for a reason that generalizes. It also explains the field: the 2025 survey lists cross-table sharing only as <i>speculative future work</i>, while the actual compile-time tools shrink each table instead. Two levers remain:</p>
+  <ul class="tight">
+    <li><b>Within-table compression</b> — don&rsquo;t-cares + decomposition (ReducedLUT / CompressedLUT). This <i>does</i> cut LUTs, because it makes each individual cone smaller. Already strong prior art (up to 1.63&times; / 36–39% on jet-substructure); our angle would be to extend or compose with it, not reinvent.</li>
+    <li><b>The sequential / BRAM regime</b> — deliberately trade latency for area by time-multiplexing shared tables or mapping them to block RAM. This is exactly where the NPN redundancy we measured could finally pay off, since a shared physical unit <i>is</i> reused. Unstudied for this family.</li>
+  </ul>
+  <div class="callout v"><p><b>The NPN work isn&rsquo;t wasted.</b> The P-class count is precisely the number of distinct physical tables a time-multiplexed or BRAM-backed design would need to store — so it directly measures the size of the opportunity in the second lever (42 tables &rarr; 10 stored).</p></div>
+
+  <h2>The honest takeaway</h2>
+  <p class="tx">Two fast, decisive negatives are worth more than a slow maybe. We now know sharing is a dead end for this design style, we understand exactly why, and the search has narrowed from &ldquo;which sharing scheme wins&rdquo; to a real choice: <b>make each table smaller, or change the design regime.</b> That is progress a paper can stand on.</p>
+
+  <footer>
+    <b>Reproduce:</b> <code>phases/phase2/scripts/sharing_experiment.py</code>; data in <code>docs/sharing-experiment.md</code>, full write-up in <code>docs/sharing-findings.md</code>. NPN logic in <code>lutc_phase2/npn.py</code>, lowering in <code>layer.py</code>; the NPN layer is proven bit-exact against the reference in <code>tests/test_npn.py</code>. Numbers are post-synthesis (<code>synth_xilinx -nodsp</code>, Yosys via OSS CAD Suite/WSL), from live runs. Scope: this is a first cut — input-field permutation only; input/output negation and the BRAM regime are not yet tested.
+  </footer>
+</div>
+
+</body>
+</html>

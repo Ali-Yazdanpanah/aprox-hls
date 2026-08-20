@@ -26,6 +26,8 @@ deliverables (round-trip matrix, results, findings) live under each phase's own
   (back-end spine) stage-by-stage retrospective.
 - [`phase2-report.html`](reports/phase2-report.html) — Phase 2 groundwork: the
   lookup-table primitive, proven bit-exact.
+- [`sharing-report.html`](reports/sharing-report.html) — the table-sharing result:
+  identical and NPN-permutation sharing both give 0% LUTs, why, and what remains.
 
 ## Reference
 
