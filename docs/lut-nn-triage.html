@@ -238,14 +238,14 @@
   <h2>Each contribution, and the bar it must clear</h2>
   <div class="verdicts">
     <div class="vc">
-      <span class="tag strong">Real angle</span>
-      <div class="vtext"><div class="vn">Table sharing across neurons</div>
-      <p>The strongest idea. If many neurons collapse to the same (or symmetry-equivalent) truth table, sharing them is a genuine, compile-time area win no training-time method targets. Bar: a measurable LUT reduction <b>at iso-accuracy</b> on JSC / UNSW-NB15, post-P&amp;R, on top of a PolyLUT- or SparseLUT-class baseline &mdash; not on top of your naive matmul.</p></div>
+      <span class="tag weak">Tested — ruled out (plain)</span>
+      <div class="vtext"><div class="vn">Table sharing across neurons (identical)</div>
+      <p>We measured this. Deduplicating <i>identical</i> tables gives <b>0% post-synthesis LUT saving</b> &mdash; Yosys already flattens and structurally hashes the duplicates itself (a naive layer at 2&times; the RTL synthesizes to the same LUT count). Plain identical-table sharing competes with a synth pass that already wins, so it is not a contribution on its own. See the Phase 2 report.</p></div>
     </div>
     <div class="vc">
-      <span class="tag maybe">Secondary</span>
-      <div class="vtext"><div class="vn">Table symmetrization</div>
-      <p>Plausibly novel, but incremental &mdash; a strong supporting result inside a sharing paper, not a paper by itself. Pairs naturally with sharing (symmetry expands what can be shared).</p></div>
+      <span class="tag strong">Now the primary angle</span>
+      <div class="vtext"><div class="vn">Symmetry-aware equivalence</div>
+      <p>Promoted by the result above. Tables equal only after reordering (or negating) their inputs are <i>different netlists</i>, so structural hashing misses them &mdash; sharing them is a win the tool does <b>not</b> get for free. This is the sharing idea worth pursuing. Bar: a measurable LUT reduction <b>at iso-accuracy</b>, post-P&amp;R, over a NeuraLUT-Assemble-class baseline &mdash; not over a naive matmul.</p></div>
     </div>
     <div class="vc">
       <span class="tag maybe">Framing-dependent</span>
@@ -266,7 +266,7 @@
 
   <div class="target">
     <h3>The one sentence you need to be able to write</h3>
-    <p>&ldquo;On <span class="fill">jet substructure / UNSW-NB15</span>, at equal accuracy and the same trained network, compile-time table sharing reduces LUTs by <span class="fill">X%</span> over <span class="fill">NeuraLUT-Assemble</span>, measured post-place-and-route on <span class="fill">xcvu9p</span>.&rdquo;</p>
+    <p>&ldquo;On <span class="fill">jet substructure / UNSW-NB15</span>, at equal accuracy and the same trained network, compile-time <span class="fill">symmetry-aware</span> table sharing reduces LUTs by <span class="fill">X%</span> over <span class="fill">NeuraLUT-Assemble</span>, measured post-place-and-route on <span class="fill">xcvu9p</span>.&rdquo;</p>
     <p style="margin-top:14px; color:#aeb9c9; font-size:.9rem;">If that sentence is plausibly true, you have an FPGA-venue paper. If it is not, the mechanism needs rethinking before any more infrastructure is built.</p>
   </div>
 

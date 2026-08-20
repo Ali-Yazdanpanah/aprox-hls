@@ -294,8 +294,7 @@
           <div class="block approach">
             <h4>Approach</h4>
             <ul>
-              <li><b>Table sharing</b> across neurons &mdash; reuse one table where many neurons agree.</li>
-              <li><b>Table symmetrization</b> &mdash; exploit symmetry to halve table size.</li>
+              <li><b>Symmetry-aware sharing</b> &mdash; reuse one table across neurons equal under input permutation/negation. (Plain identical-table sharing was tested and gives 0%: Yosys already dedups it &mdash; see the Phase 2 report.)</li>
               <li><b>LUT-vs-BRAM mapping</b> &mdash; decide per table where it should live (needs the memory op from step&nbsp;Now).</li>
               <li><b>Automatic retiming</b> &mdash; move registers to shorten the critical path.</li>
               <li>A <b>design-space exploration driver</b> that sweeps configurations and reads area/timing back from the Yosys harness.</li>
