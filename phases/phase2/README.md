@@ -14,6 +14,12 @@ generated as MLIR, lowered to Verilog through the shared core, and verified
 [`docs/primitive.md`](docs/primitive.md). The dialect will lower *into* this
 primitive.
 
+**First research result — plain table sharing wins nothing.** Deduplicating
+identical neuron tables at the IR level gives **0% LUT reduction**: Yosys already
+merges the duplicate logic itself. A useful negative result that rules out the
+obvious approach and points the research at symmetry-aware equivalence and
+BRAM mapping instead. See [`docs/sharing-findings.md`](docs/sharing-findings.md).
+
 ## Plan
 
 1. **Define the `lutnn` dialect** in xDSL — table-lookup ops and low-bit types.
@@ -33,10 +39,13 @@ brief in the top-level `docs/`.
 ```
 lutc_phase2/
   lut.py         a single combinational LUT, emitted as MLIR (the primitive)
-  lutsim.py      exhaustive Verilator check of a LUT's whole truth table
+  lutsim.py      exhaustive Verilator check of any addr->y combinational module
+  neuron.py      a low-bit neuron modeled as a truth table (front-end stand-in)
+  layer.py       a bank of neuron-LUTs lowered naive vs. table-shared
   (dialect)      the lutnn dialect lands here once the spec arrives
-tests/           round-trip + bit-exact simulation of the LUT primitive
-docs/            primitive.md; further phase-2 deliverables land here
+tests/           round-trip + bit-exact sim of the primitive and the layer
+scripts/         sharing_experiment.py — the table-sharing measurement
+docs/            primitive.md, sharing-findings.md, sharing-experiment.md
 ```
 
 ## Run just this phase

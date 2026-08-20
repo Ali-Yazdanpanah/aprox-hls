@@ -11,15 +11,19 @@ phase -- that one-way dependency is what keeps the spine stable as phases come
 and go.
 """
 
+from lutc.synth import FLOWS, SynthResult, synthesize_sv
 from lutc.tools import Toolchain, ToolError, toolchain
 from lutc.verilog import CirctError, circt_parse_check, emit_verilog, to_verilog
 
 __all__ = [
+    "FLOWS",
     "CirctError",
+    "SynthResult",
     "ToolError",
     "Toolchain",
     "circt_parse_check",
     "emit_verilog",
+    "synthesize_sv",
     "to_verilog",
     "toolchain",
 ]
