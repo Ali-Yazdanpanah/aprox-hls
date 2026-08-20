@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Low-Bit LLMs on LUTs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --paper:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb;
+    --ink:#0f1a2b; --body:#33415a; --muted:#697791; --line:#dbe2ec;
+    --seam:#c26a1f; --seam-soft:#f7e7d4; --seam-line:#e5a45f;
+    --py:#215f9e; --py-soft:#e2ecf7;
+    --verify:#1a7d68; --verify-soft:#dcefe9;
+    --danger:#b0453a; --danger-soft:#f6e2df; --danger-line:#e0a59d;
+    --shadow:0 1px 2px rgba(15,26,43,.06), 0 6px 20px rgba(15,26,43,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+      --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+      --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+      --py:#6aa8e8; --py-soft:#16273b;
+      --verify:#48c1a4; --verify-soft:#14312a;
+      --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+    --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+    --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+    --py:#6aa8e8; --py-soft:#16273b;
+    --verify:#48c1a4; --verify-soft:#14312a;
+    --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--paper); color:var(--body);
+    font-family:"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    line-height:1.62; -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:960px; margin:0 auto; padding:clamp(28px,5vw,64px) clamp(18px,4vw,40px); }
+
+  .eyebrow {
+    font-family:"IBM Plex Mono", ui-monospace, monospace;
+    font-size:.72rem; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--seam); font-weight:500; margin:0 0 14px;
+  }
+  h1 {
+    font-size:clamp(2rem,5vw,3.2rem); line-height:1.05; letter-spacing:-.025em;
+    color:var(--ink); font-weight:700; margin:0 0 18px; text-wrap:balance;
+  }
+  .lede { font-size:clamp(1.05rem,1.7vw,1.25rem); max-width:64ch; color:var(--body); margin:0; }
+  .lede b { color:var(--ink); font-weight:600; }
+
+  h2 {
+    font-size:clamp(1.35rem,2.6vw,1.8rem); color:var(--ink); font-weight:700;
+    letter-spacing:-.02em; margin:clamp(44px,7vw,68px) 0 6px; display:flex; align-items:baseline; gap:12px;
+  }
+  h2 .n { font-family:"IBM Plex Mono",monospace; font-size:.9rem; color:var(--seam); font-weight:600; }
+  .sub { font-size:.95rem; color:var(--muted); margin:0 0 22px; max-width:70ch; }
+
+  p.tx { font-size:1rem; color:var(--body); max-width:70ch; margin:0 0 14px; }
+  p.tx b { color:var(--ink); font-weight:600; }
+
+  .keybox { border-left:3px solid var(--seam); background:var(--seam-soft); padding:16px 20px; border-radius:0 12px 12px 0; margin:20px 0; }
+  .keybox p { margin:0; color:var(--body); font-size:1.02rem; }
+  .keybox b { color:var(--seam); font-weight:600; }
+  .keybox.v { border-color:var(--verify); background:var(--verify-soft); }
+  .keybox.v b { color:var(--verify); }
+
+  /* reasons grid */
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:14px; margin-top:22px; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:18px 19px; box-shadow:var(--shadow); }
+  .card .k { font-family:"IBM Plex Mono",monospace; font-size:.66rem; letter-spacing:.12em; text-transform:uppercase; color:var(--seam); font-weight:600; margin:0 0 9px; }
+  .card h3 { font-size:1.02rem; color:var(--ink); margin:0 0 7px; font-weight:700; }
+  .card p { margin:0; font-size:.9rem; color:var(--body); }
+
+  /* pipeline diagram */
+  .flow-shell { margin:24px 0 8px; overflow-x:auto; padding:12px 2px; }
+  .flow { display:flex; align-items:stretch; gap:0; min-width:780px; }
+  .fnode { flex:1 1 0; border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:6px; position:relative; border:1px solid var(--line); background:var(--surface); box-shadow:var(--shadow); }
+  .fnode .tool { font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:.82rem; color:var(--ink); }
+  .fnode .role { font-size:.73rem; color:var(--muted); line-height:1.35; }
+  .fnode.seam { flex:0 0 120px; background:var(--seam-soft); border-color:var(--seam-line); align-items:center; text-align:center; justify-content:center; }
+  .fnode.seam .tool { color:var(--seam); }
+  .fnode.built { border-color:var(--verify); box-shadow:0 0 0 1px var(--verify), var(--shadow); }
+  .fnode .stamp { position:absolute; top:-9px; left:12px; font-family:"IBM Plex Mono",monospace; font-size:.6rem; letter-spacing:.08em; text-transform:uppercase; font-weight:600; padding:2px 7px; border-radius:20px; border:1px solid var(--line); background:var(--surface); color:var(--muted); }
+  .fnode.built .stamp { color:var(--surface); background:var(--verify); border-color:var(--verify); }
+  .fnode.todo .stamp { color:var(--seam); background:var(--seam-soft); border-color:var(--seam-line); }
+  .arrow { flex:0 0 24px; display:flex; align-items:center; justify-content:center; color:var(--muted); }
+  .arrow svg { width:20px; height:20px; }
+
+  /* stat tiles */
+  .stats { display:flex; flex-wrap:wrap; gap:12px; margin-top:20px; }
+  .stat { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 18px; box-shadow:var(--shadow); flex:1 1 140px; }
+  .stat .n { font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:1.5rem; color:var(--verify); line-height:1; }
+  .stat .l { font-size:.78rem; color:var(--muted); margin-top:6px; }
+
+  /* ruled-out card */
+  .ruled { margin-top:22px; background:var(--danger-soft); border:1px solid var(--danger-line); border-radius:14px; padding:18px 20px; }
+  .ruled h3 { font-family:"IBM Plex Mono",monospace; font-size:.68rem; letter-spacing:.12em; text-transform:uppercase; color:var(--danger); margin:0 0 9px; font-weight:600; }
+  .ruled p { margin:0; font-size:.92rem; color:var(--body); max-width:74ch; }
+  .ruled p + p { margin-top:8px; }
+  .ruled code { background:transparent; border:0; padding:0; color:var(--danger); font-family:"IBM Plex Mono",monospace; font-size:.9em; }
+
+  /* plan timeline */
+  .plan { display:flex; flex-direction:column; gap:0; margin-top:22px; }
+  .conn { display:flex; justify-content:center; padding:5px 0; color:var(--muted); }
+  .conn svg { width:20px; height:20px; }
+  .pitem { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:18px 20px; box-shadow:var(--shadow); display:flex; gap:15px; align-items:flex-start; }
+  .pitem .tag { font-family:"IBM Plex Mono",monospace; font-size:.62rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#fff; padding:6px 10px; border-radius:8px; white-space:nowrap; flex:0 0 auto; }
+  .tag.done { background:var(--verify); }
+  .tag.a { background:var(--py); }
+  .tag.b { background:var(--seam); }
+  .pitem .pt { min-width:0; }
+  .pitem h3 { font-size:1.05rem; color:var(--ink); margin:0 0 5px; font-weight:700; }
+  .pitem p { margin:0; font-size:.92rem; color:var(--body); max-width:72ch; }
+  .pitem p code, .pitem p b { }
+  code { font-family:"IBM Plex Mono",monospace; font-size:.85em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px; color:var(--ink); }
+
+  footer { margin-top:50px; padding-top:22px; border-top:1px solid var(--line); font-size:.82rem; color:var(--muted); max-width:74ch; }
+  footer b { color:var(--body); font-weight:600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Project brief &middot; where we are, where we&rsquo;re going</p>
+  <h1>Low-bit LLMs, compiled to LUT hardware</h1>
+  <p class="lede">The goal is to take a <b>low-bit large language model</b> and turn its layers into a <b>lookup-table circuit on an FPGA</b> &mdash; skipping arithmetic almost entirely. This brief covers the <b>why</b>, what has been <b>built and proven</b> so far, and the <b>plan</b> from here.</p>
+
+  <h2><span class="n">01</span> The motivation</h2>
+  <p class="sub">Three facts line up, and their intersection is the opportunity.</p>
+
+  <div class="grid">
+    <div class="card">
+      <p class="k">The workload</p>
+      <h3>LLMs are matmuls</h3>
+      <p>Almost all of an LLM&rsquo;s compute is matrix multiplication &mdash; the attention projections and the MLP blocks. Speed up the matmul in hardware and you speed up the model.</p>
+    </div>
+    <div class="card">
+      <p class="k">The trend</p>
+      <h3>Weights are going low-bit</h3>
+      <p>Modern LLMs run at 2&ndash;4 bits, even ternary (BitNet). With few distinct weight values, a multiply becomes a choice among a handful of outcomes &mdash; a lookup, not arithmetic.</p>
+    </div>
+    <div class="card">
+      <p class="k">The substrate</p>
+      <h3>FPGAs are made of LUTs</h3>
+      <p>An FPGA is physically a sea of lookup tables. If the computation is already a lookup, it maps onto the hardware directly &mdash; no multipliers, minimal logic.</p>
+    </div>
+  </div>
+
+  <div class="keybox"><p><b>The bet:</b> a low-bit LLM layer can be expressed as lookup tables and compiled straight onto an FPGA&rsquo;s LUTs &mdash; and a compiler that does this <i>well</i> (sharing and reusing tables) can make it fit at a size and speed ordinary arithmetic cannot touch.</p></div>
+
+  <p class="tx">There is also a research opening. Every existing LUT-based neural-network method optimizes the network at <b>training time</b> or through <b>architecture</b>. None optimizes the <b>hardware realization</b> of an already-trained network &mdash; sharing identical tables across neurons, exploiting symmetry, deciding what lives in LUTs versus block RAM. That compile-time axis is where this project&rsquo;s contribution is meant to live, and it is far less crowded.</p>
+
+  <h2><span class="n">02</span> What we&rsquo;ve built so far</h2>
+  <p class="sub">Phase 1 built and proved the back-end spine &mdash; the part that turns a hardware description into real, verified silicon-ready Verilog.</p>
+
+  <div class="flow-shell" role="img" aria-label="Pipeline: design generator to MLIR text seam to CIRCT to Verilog to Verilator and Yosys. The emitter and verification are built; the LUTNN front end is to come.">
+    <div class="flow">
+      <div class="fnode todo"><span class="stamp">to build</span><span class="tool">LUTNN</span><span class="role">low-bit model</span></div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
+      <div class="fnode seam"><span class="tool">MLIR text</span><span class="role">hw / comb / seq &mdash; the seam</span></div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
+      <div class="fnode built"><span class="stamp">built</span><span class="tool">CIRCT</span><span class="role">emits Verilog</span></div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
+      <div class="fnode built"><span class="stamp">built</span><span class="tool">Verilator + Yosys</span><span class="role">verify &amp; measure</span></div>
+    </div>
+  </div>
+
+  <p class="tx">Concretely, Phase 1 answered the one question the whole architecture rests on &mdash; <b>can we drive CIRCT (the industrial Verilog compiler) from Python without touching its complexity?</b> &mdash; and then proved the resulting flow end to end on a real matmul, the exact primitive an LLM is built from.</p>
+
+  <div class="stats">
+    <div class="stat"><div class="n">13/14</div><div class="l">core ops survive the xDSL&rarr;CIRCT gate</div></div>
+    <div class="stat"><div class="n">3,000</div><div class="l">random vectors, all bit-exact vs NumPy</div></div>
+    <div class="stat"><div class="n">N=4&middot;8&middot;16</div><div class="l">matmul sizes verified in simulation</div></div>
+    <div class="stat"><div class="n">Yosys</div><div class="l">all sizes survive synthesis</div></div>
+  </div>
+
+  <p class="tx" style="margin-top:22px;">In plain terms: you can hand this system a matrix multiply and it returns synthesizable Verilog, proven correct to the bit and confirmed buildable &mdash; with CIRCT&rsquo;s difficulty hidden behind a single <code>emit_verilog()</code> call. That is the foundation everything else stands on.</p>
+
+  <div class="ruled">
+    <h3>What we ruled out &mdash; and why it matters</h3>
+    <p>We investigated xDSL&rsquo;s own <code>hls</code> dialect as a shortcut to Verilog. It is a <b>dead end</b>: its ops model AMD Vitis pragmas, it is coupled to a stencil compiler, and its lowering emits <code>llvm.fpga.*</code> intrinsics aimed at AMD&rsquo;s proprietary <code>v++</code> toolchain &mdash; never Verilog. It cannot even parse a hand-written matmul.</p>
+    <p>Ruling this out is a real result: it confirms the only viable route is the CIRCT spine we built, and it keeps the project free of any closed AMD toolchain dependency.</p>
+  </div>
+
+  <h2><span class="n">03</span> The plan from here</h2>
+  <p class="sub">Everything routes through the proven spine. The new work sits entirely on its left &mdash; the emit-and-verify half is done and reused unchanged.</p>
+
+  <div class="plan">
+    <div class="pitem">
+      <span class="tag done">Done</span>
+      <div class="pt"><h3>The back-end spine</h3><p>MLIR (<code>hw</code>/<code>comb</code>/<code>seq</code>) &rarr; CIRCT &rarr; Verilog, with bit-exact simulation and synthesis. Reused as-is by everything below &mdash; it never has to change again.</p></div>
+    </div>
+    <div class="conn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>
+    <div class="pitem">
+      <span class="tag a">Phase A</span>
+      <div class="pt"><h3>Define the LUTNN dialect in xDSL</h3><p>Represent a low-bit LLM layer as lookup-table operations in xDSL &mdash; the simple Python framework, no CIRCT complexity. Import a trained low-bit model and print it as LUTNN MLIR. Represent first; optimize later.</p></div>
+    </div>
+    <div class="conn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>
+    <div class="pitem">
+      <span class="tag b">Phase B</span>
+      <div class="pt"><h3>Lower and optimize &mdash; the research</h3><p>Rewrite LUTNN tables into <code>hw</code>/<code>comb</code>/<code>seq</code> (which already emit Verilog), and make them small: <b>share identical tables across the matrix</b>, exploit symmetry, map to LUTs vs block RAM. This is where a low-bit LLM layer is made to <i>fit</i>.</p></div>
+    </div>
+  </div>
+
+  <div class="keybox v"><p><b>The one wire that changed:</b> LUTNN lowers to <code>hw</code>/<code>comb</code>/<code>seq</code> &mdash; the ops we proved emit Verilog &mdash; <i>not</i> to xDSL&rsquo;s broken <code>hls</code> dialect. Same intent as before (&ldquo;feed LUTNN in, get optimized Verilog out&rdquo;), correct routing.</p></div>
+
+  <h2><span class="n">04</span> The honest risk</h2>
+  <p class="tx">The LUT-based NN field today works on <b>tiny</b> models &mdash; digit and jet classifiers at a few hundred LUTs. LLMs are orders of magnitude larger; our fully-parallel 16&times;16 matmul alone cost roughly <b>975,000 LUTs</b>. You cannot brute-force an LLM layer into logic.</p>
+  <p class="tx">That is not a reason to stop &mdash; it is the reason the plan is shaped the way it is. Low-bit weights plus aggressive <b>table sharing and reuse</b> are what turn an impossible size into a feasible one. The optimization work in Phase B is not a nice-to-have; it is the load-bearing wall. The measure of success will be a real, post-place-and-route area reduction at equal accuracy against the current best LUT-NN methods &mdash; a demanding but well-defined bar.</p>
+
+  <footer>
+    <b>Status:</b> Phase 1 complete and verified. HLS route investigated and ruled out. Target confirmed as low-bit LLM inference. Awaiting the LUTNN representation to begin Phase A. &mdash; This brief reflects the state of the project as of this session; the numbers cited come from the Phase 1 results and the related-work triage.
+  </footer>
+</div>
+
+</body>
+</html>

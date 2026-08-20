@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 1 Stage Reports</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --paper:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb;
+    --ink:#0f1a2b; --body:#33415a; --muted:#697791; --line:#dbe2ec;
+    --seam:#c26a1f; --seam-soft:#f7e7d4; --seam-line:#e5a45f;
+    --py:#215f9e; --py-soft:#e2ecf7;
+    --verify:#1a7d68; --verify-soft:#dcefe9;
+    --danger:#b0453a; --danger-soft:#f6e2df; --danger-line:#e0a59d;
+    --shadow:0 1px 2px rgba(15,26,43,.06), 0 6px 20px rgba(15,26,43,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+      --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+      --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+      --py:#6aa8e8; --py-soft:#16273b;
+      --verify:#48c1a4; --verify-soft:#14312a;
+      --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+    --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+    --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+    --py:#6aa8e8; --py-soft:#16273b;
+    --verify:#48c1a4; --verify-soft:#14312a;
+    --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--paper); color:var(--body);
+    font-family:"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:1000px; margin:0 auto; padding:clamp(28px,5vw,64px) clamp(18px,4vw,40px); }
+
+  .eyebrow {
+    font-family:"IBM Plex Mono", ui-monospace, monospace;
+    font-size:.72rem; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--seam); font-weight:500; margin:0 0 14px;
+  }
+  h1 {
+    font-size:clamp(1.9rem,4.5vw,3rem); line-height:1.08; letter-spacing:-.02em;
+    color:var(--ink); font-weight:700; margin:0 0 16px; text-wrap:balance;
+  }
+  .lede { font-size:clamp(1.02rem,1.6vw,1.15rem); max-width:66ch; color:var(--body); margin:0; }
+  .lede b { color:var(--ink); font-weight:600; }
+
+  /* contents */
+  .toc {
+    display:flex; flex-wrap:wrap; gap:8px; margin:clamp(26px,4vw,38px) 0 0;
+    padding-top:22px; border-top:1px solid var(--line);
+  }
+  .toc a {
+    font-family:"IBM Plex Mono", monospace; font-size:.76rem; text-decoration:none;
+    color:var(--body); background:var(--surface); border:1px solid var(--line);
+    border-radius:8px; padding:7px 11px; transition:border-color .15s, color .15s;
+  }
+  .toc a:hover { color:var(--seam); border-color:var(--seam-line); }
+  .toc a b { color:var(--muted); font-weight:600; margin-right:6px; }
+
+  /* report card */
+  .reports { margin-top:clamp(34px,5vw,52px); display:flex; flex-direction:column; gap:24px; }
+  .report {
+    background:var(--surface); border:1px solid var(--line); border-radius:18px;
+    box-shadow:var(--shadow); overflow:hidden; scroll-margin-top:20px;
+  }
+  .r-head {
+    padding:22px clamp(20px,3vw,30px) 20px; border-bottom:1px solid var(--line);
+    display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap;
+  }
+  .r-num {
+    font-family:"IBM Plex Mono", monospace; font-size:.82rem; font-weight:600;
+    color:var(--surface); background:var(--ink); width:34px; height:34px; border-radius:9px;
+    display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  .r-headtext { flex:1 1 320px; min-width:0; }
+  .r-title { font-size:1.35rem; font-weight:700; color:var(--ink); margin:0 0 4px; letter-spacing:-.015em; }
+  .r-obj { font-size:.92rem; color:var(--muted); margin:0; }
+  .r-tools { display:flex; gap:6px; flex-wrap:wrap; align-content:flex-start; }
+  .chip {
+    font-family:"IBM Plex Mono", monospace; font-size:.72rem; font-weight:500;
+    padding:3px 9px; border-radius:20px; border:1px solid var(--line);
+    color:var(--body); background:var(--surface-2); white-space:nowrap;
+  }
+  .chip.k-py  { color:var(--py); border-color:var(--py); background:var(--py-soft); }
+  .chip.k-cpp { color:var(--seam); border-color:var(--seam-line); background:var(--seam-soft); }
+  .chip.k-vf  { color:var(--verify); border-color:var(--verify); background:var(--verify-soft); }
+  .chip.k-none { color:var(--muted); border-style:dashed; }
+
+  .r-body { padding:6px clamp(20px,3vw,30px) 8px; }
+  .block { padding:18px 0; border-bottom:1px solid var(--line); }
+  .block:last-child { border-bottom:0; }
+  .block h4 {
+    font-family:"IBM Plex Mono", monospace; font-size:.68rem; letter-spacing:.14em;
+    text-transform:uppercase; margin:0 0 10px; font-weight:600; display:flex; align-items:center; gap:8px;
+  }
+  .block h4::before { content:""; width:14px; height:2px; border-radius:2px; background:currentColor; display:inline-block; }
+  .block.did h4 { color:var(--ink); }
+  .block.why h4 { color:var(--py); }
+  .block.how h4 { color:var(--verify); }
+  .block p { margin:0; font-size:.94rem; color:var(--body); max-width:74ch; }
+  .block p + p { margin-top:9px; }
+  .block ul { margin:6px 0 0; padding-left:18px; font-size:.94rem; color:var(--body); max-width:74ch; }
+  .block li { margin:4px 0; }
+  .block li b { color:var(--ink); font-weight:600; }
+
+  code {
+    font-family:"IBM Plex Mono", monospace; font-size:.85em;
+    background:var(--surface-2); border:1px solid var(--line); border-radius:5px;
+    padding:1px 5px; color:var(--ink); word-break:break-word;
+  }
+  pre {
+    font-family:"IBM Plex Mono", monospace; font-size:.79rem; line-height:1.55;
+    background:var(--surface-2); border:1px solid var(--line); border-radius:9px;
+    padding:12px 14px; margin:11px 0 0; overflow-x:auto; color:var(--ink);
+  }
+  pre .c { color:var(--muted); }
+
+  /* outcome strip */
+  .outcome {
+    display:flex; flex-wrap:wrap; gap:10px; margin-top:12px;
+  }
+  .stat {
+    background:var(--verify-soft); border:1px solid var(--verify);
+    border-radius:10px; padding:9px 14px; min-width:120px;
+  }
+  .stat .n { font-family:"IBM Plex Mono", monospace; font-weight:600; font-size:1.15rem; color:var(--verify); line-height:1.1; }
+  .stat .l { font-size:.72rem; color:var(--muted); margin-top:3px; }
+
+  /* snag callout */
+  .snag {
+    margin-top:14px; background:var(--danger-soft); border:1px solid var(--danger-line);
+    border-radius:10px; padding:12px 15px;
+  }
+  .snag h5 {
+    font-family:"IBM Plex Mono", monospace; font-size:.66rem; letter-spacing:.12em;
+    text-transform:uppercase; color:var(--danger); margin:0 0 6px; font-weight:600;
+  }
+  .snag p { margin:0; font-size:.9rem; color:var(--body); max-width:74ch; }
+
+  .table-shell { overflow-x:auto; margin-top:11px; }
+  table { border-collapse:collapse; width:100%; min-width:440px; font-size:.85rem; }
+  th, td { text-align:right; padding:7px 12px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
+  th:first-child, td:first-child { text-align:left; font-family:"IBM Plex Mono", monospace; }
+  thead th { color:var(--muted); font-weight:600; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; border-bottom-color:var(--seam-line); }
+
+  footer { margin-top:44px; padding-top:20px; border-top:1px solid var(--line); font-size:.82rem; color:var(--muted); }
+  footer b { color:var(--body); font-weight:600; }
+
+  @media (max-width:640px) {
+    .r-tools { width:100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Phase 1 &middot; back-end spine</p>
+  <h1>Stage reports</h1>
+  <p class="lede">One report per stage of the pipeline, each in the same shape: what we did, why we did it that way, how it ran, and what came out. The through-line is a single handoff &mdash; <b>flexible Python builds the design, a neutral text format carries it across, and industrial C++ tools turn it into real, checkable hardware.</b></p>
+
+  <nav class="toc" aria-label="Stages">
+    <a href="#s0"><b>0</b>Environment</a>
+    <a href="#s1"><b>1</b>Generate</a>
+    <a href="#s2"><b>2</b>Gate probe</a>
+    <a href="#s3"><b>3</b>Emit Verilog</a>
+    <a href="#s4"><b>4</b>Verify</a>
+    <a href="#s5"><b>5</b>Synthesis</a>
+    <a href="#s6"><b>6</b>Keep it honest</a>
+  </nav>
+
+  <div class="reports">
+
+    <!-- STAGE 0 -->
+    <section class="report" id="s0">
+      <div class="r-head">
+        <span class="r-num">0</span>
+        <div class="r-headtext">
+          <h2 class="r-title">Set up the environment</h2>
+          <p class="r-obj">Objective &mdash; a reproducible Python 3.12 toolchain plus working Verilator and Yosys.</p>
+        </div>
+        <div class="r-tools">
+          <span class="chip">uv</span>
+          <span class="chip">WSL</span>
+          <span class="chip">OSS CAD Suite</span>
+        </div>
+      </div>
+      <div class="r-body">
+        <div class="block did">
+          <h4>What we did</h4>
+          <p>The machine had Python 3.10 and 3.13 but not 3.12, and no hardware tools at all. We installed Python 3.12 with <code>uv</code>, pinned every dependency exactly, and pulled the OSS CAD Suite bundle (Yosys 0.68, Verilator 5.051) for the Linux side.</p>
+        </div>
+        <div class="block why">
+          <h4>Why this way</h4>
+          <p>The exact pins are not fussiness. The <b>CIRCT version decides the MLIR syntax</b> the whole pipeline depends on, so an unpinned upgrade of <code>pycde</code> could silently break parsing. Freezing everything makes the setup reproduce identically on any machine and in CI.</p>
+        </div>
+        <div class="block how">
+          <h4>How it ran</h4>
+          <pre><span class="c"># build the venv from exact pins</span>
+uv sync --extra dev
+
+<span class="c"># reach the Linux tools from Windows</span>
+LUTC_TOOL_WRAPPER="wsl -d Ubuntu -e"
+LUTC_VERILATOR="/home/ali/oss-cad-suite/bin/verilator"</pre>
+          <div class="outcome">
+            <div class="stat"><div class="n">15</div><div class="l">packages, all pinned</div></div>
+            <div class="stat"><div class="n">3.12.14</div><div class="l">Python, via uv</div></div>
+          </div>
+        </div>
+        <div class="snag">
+          <h5>Snag &amp; fix</h5>
+          <p>WSL&rsquo;s DNS could not resolve <code>files.pythonhosted.org</code>, so installs failed inside Linux. Rather than fight the resolver, we ran Python natively on Windows (where <code>pycde</code> ships a Windows wheel) and used WSL only to host the Linux EDA binaries &mdash; bridged by the <code>LUTC_TOOL_WRAPPER</code> variable.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STAGE 1 -->
+    <section class="report" id="s1">
+      <div class="r-head">
+        <span class="r-num">1</span>
+        <div class="r-headtext">
+          <h2 class="r-title">Generate the design</h2>
+          <p class="r-obj">Objective &mdash; produce a real, size-parameterized circuit description as MLIR text.</p>
+        </div>
+        <div class="r-tools">
+          <span class="chip k-none">plain Python</span>
+        </div>
+      </div>
+      <div class="r-body">
+        <div class="block did">
+          <h4>What we did</h4>
+          <p>We wrote a generator for an <code>int8 &times; int8 &rarr; int32</code> matrix multiply, parameterized on size N. The K-element dot product is one shared module instantiated N&times;N times; results feed a single clocked output register. Sign extension and a balanced adder tree are built from primitive ops.</p>
+        </div>
+        <div class="block why">
+          <h4>Why this way</h4>
+          <ul>
+            <li><b>Text, not a dialect.</b> The phase tests the back end; hand-writing the MLIR keeps a second unproven component out of every failure.</li>
+            <li><b>A shared dot module</b> keeps the generated Verilog proportional to K, not to N&times;N&times;K.</li>
+            <li><b>An explicit adder tree</b> leaves named intermediate values for a future retiming pass to cut at.</li>
+          </ul>
+        </div>
+        <div class="block how">
+          <h4>How it ran</h4>
+          <pre><span class="c"># src/lutc/ir/matmul.py</span>
+generate_matmul_mlir(MatmulSpec(4))
+<span class="c"># returns MLIR text, e.g.</span>
+<span class="c">#   %v9  = comb.mul %v5, %v8 : i16</span>
+<span class="c">#   %v14 = seq.compreg %v13, %clk : i128</span></pre>
+          <div class="outcome">
+            <div class="stat"><div class="n">str</div><div class="l">output: MLIR text</div></div>
+            <div class="stat"><div class="n">0 ungated</div><div class="l">only probed ops emitted</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STAGE 2 -->
+    <section class="report" id="s2">
+      <div class="r-head">
+        <span class="r-num">2</span>
+        <div class="r-headtext">
+          <h2 class="r-title">The gate probe</h2>
+          <p class="r-obj">Objective &mdash; answer the one question the whole architecture rests on.</p>
+        </div>
+        <div class="r-tools">
+          <span class="chip k-py">xDSL 0.69</span>
+          <span class="chip k-cpp">CIRCT</span>
+        </div>
+      </div>
+      <div class="r-body">
+        <div class="block did">
+          <h4>What we did</h4>
+          <p>For 14 operations, each written as a tiny standalone module, we ran a six-stage check: CIRCT parses the source (a control), xDSL parses it, xDSL prints it back, <b>CIRCT parses what xDSL printed (the gate)</b>, it exports to Verilog, and finally that Verilog is compared byte-for-byte against the Verilog built from the original source.</p>
+        </div>
+        <div class="block why">
+          <h4>Why this way</h4>
+          <p>We want to write passes in xDSL (Python), but only CIRCT can emit Verilog. The plan only works if CIRCT accepts xDSL&rsquo;s exact output. The <b>control</b> makes a failure attributable &mdash; a bad snippet cannot masquerade as a tool disagreement. The <b>byte-comparison</b> is stronger than &ldquo;it parsed&rdquo;: it proves nothing was lost in translation.</p>
+        </div>
+        <div class="block how">
+          <h4>How it ran</h4>
+          <pre><span class="c"># xDSL: read, then re-print</span>
+Parser(ctx, text).parse_module()
+Printer(stream).print_op(module)
+
+<span class="c"># CIRCT: must accept xDSL's printout</span>
+ir.Module.parse(printed_text)</pre>
+          <div class="outcome">
+            <div class="stat"><div class="n">13 / 14</div><div class="l">ops pass the gate</div></div>
+            <div class="stat"><div class="n">byte-exact</div><div class="l">Verilog, both routes</div></div>
+          </div>
+        </div>
+        <div class="snag">
+          <h5>The one failure</h5>
+          <p><code>seq.firreg</code> fails &mdash; but at <b>xDSL&rsquo;s own parser</b>, because xDSL 0.69.0 does not define that op. CIRCT parsed the identical text in the control stage, so it is a missing feature, not a syntax clash. <code>seq.compreg</code> covers the same ground, so nothing is blocked.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STAGE 3 -->
+    <section class="report" id="s3">
+      <div class="r-head">
+        <span class="r-num">3</span>
+        <div class="r-headtext">
+          <h2 class="r-title">Emit the Verilog</h2>
+          <p class="r-obj">Objective &mdash; turn MLIR text into synthesizable SystemVerilog.</p>
+        </div>
+        <div class="r-tools">
+          <span class="chip k-cpp">CIRCT</span>
+        </div>
+      </div>
+      <div class="r-body">
+        <div class="block did">
+          <h4>What we did</h4>
+          <p>We wrapped CIRCT in a small function: parse the MLIR, run the <code>lower-seq-to-sv</code> pass to convert registers into clocked blocks, then export. We also switched off CIRCT&rsquo;s trailing source-location comments.</p>
+        </div>
+        <div class="block why">
+          <h4>Why this way</h4>
+          <p>CIRCT is the industrial C++ compiler that owns Verilog emission &mdash; the one thing xDSL cannot do. Reaching it in-process (it ships inside <code>pycde</code>) means no subprocess or temp files. Suppressing location comments matters too: they encode MLIR line numbers, which are noise in RTL and would make the stage-2 byte-comparison meaningless.</p>
+        </div>
+        <div class="block how">
+          <h4>How it ran</h4>
+          <pre><span class="c"># three in-process CIRCT steps</span>
+m = ir.Module.parse(text)      <span class="c"># read</span>
+run("lower-seq-to-sv", m)      <span class="c"># seq.compreg -> always_ff</span>
+circt.export_verilog(m, buf)   <span class="c"># write SystemVerilog</span></pre>
+          <div class="outcome">
+            <div class="stat"><div class="n">17 ms</div><div class="l">emit the 16&times;16 design</div></div>
+            <div class="stat"><div class="n">always_ff</div><div class="l">register form produced</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STAGE 4 -->
+    <section class="report" id="s4">
+      <div class="r-head">
+        <span class="r-num">4</span>
+        <div class="r-headtext">
+          <h2 class="r-title">Simulate &amp; verify</h2>
+          <p class="r-obj">Objective &mdash; prove the generated circuit computes the right answer.</p>
+        </div>
+        <div class="r-tools">
+          <span class="chip k-vf">Verilator</span>
+          <span class="chip k-py">NumPy</span>
+          <span class="chip">C++ testbench</span>
+        </div>
+      </div>
+      <div class="r-body">
+        <div class="block did">
+          <h4>What we did</h4>
+          <p>Verilator compiled the Verilog into a C++ simulator. A generated C++ testbench streamed 1,000 random matrix pairs through it, for sizes N = 4, 8, and 16, and every output was compared against a NumPy golden model. The reset variant was driven with a per-vector reset flag.</p>
+        </div>
+        <div class="block why">
+          <h4>Why this way</h4>
+          <ul>
+            <li><b>A C++ testbench, not cocotb</b> &mdash; it removes a Python/RTL co-simulation bridge from a phase that is about back-end soundness. NumPy stays the source of truth.</li>
+            <li><b>NumPy as an independent judge</b> &mdash; if both sides shared a bug they could agree while both being wrong, so the reference is computed separately.</li>
+            <li><b>Forced corner cases</b> &mdash; the all-&minus;128 input is included on purpose; it is exactly where sign extension breaks.</li>
+          </ul>
+        </div>
+        <div class="block how">
+          <h4>How it ran</h4>
+          <pre><span class="c"># build a simulator from the RTL</span>
+verilator --cc --build design.sv tb.cpp
+
+<span class="c"># bit-exact check, per size</span>
+assert (sim_out == golden).all()</pre>
+          <div class="outcome">
+            <div class="stat"><div class="n">3,000</div><div class="l">vectors, all bit-exact</div></div>
+            <div class="stat"><div class="n">reset &rarr; 0</div><div class="l">verified, not just tolerated</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STAGE 5 -->
+    <section class="report" id="s5">
+      <div class="r-head">
+        <span class="r-num">5</span>
+        <div class="r-headtext">
+          <h2 class="r-title">Synthesis smoke test</h2>
+          <p class="r-obj">Objective &mdash; confirm the Verilog is real, buildable hardware, and record its cost.</p>
+        </div>
+        <div class="r-tools">
+          <span class="chip k-vf">Yosys</span>
+        </div>
+      </div>
+      <div class="r-body">
+        <div class="block did">
+          <h4>What we did</h4>
+          <p>We pushed each size through Yosys with two stock flows &mdash; the default <code>synth_xilinx</code>, and <code>synth_xilinx -nodsp</code> &mdash; and recorded the resource counts. Nothing was tuned.</p>
+        </div>
+        <div class="block why">
+          <h4>Why this way</h4>
+          <p>Correct but unbuildable would be worthless, so the design has to survive real synthesis. Two flows are reported because either alone misleads: the default maps every multiply to a DSP block and shows <b>zero LUTs</b>; <code>-nodsp</code> forces the arithmetic into fabric and gives the LUT number a LUT-based accelerator actually cares about.</p>
+        </div>
+        <div class="block how">
+          <h4>How it ran</h4>
+          <pre><span class="c"># map to FPGA primitives, then count</span>
+yosys -p "read_verilog design.sv;
+          synth_xilinx -nodsp;
+          stat"</pre>
+          <div class="table-shell">
+            <table>
+              <thead><tr><th>Shape</th><th>MACs</th><th>LUT (-nodsp)</th><th>FF</th><th>DSP (default)</th></tr></thead>
+              <tbody>
+                <tr><td>4&times;4</td><td>64</td><td>13,600</td><td>512</td><td>64</td></tr>
+                <tr><td>8&times;8</td><td>512</td><td>118,080</td><td>2,048</td><td>512</td></tr>
+                <tr><td>16&times;16</td><td>4,096</td><td>975,360</td><td>8,192</td><td>4,096</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="snag">
+          <h5>Reading the numbers</h5>
+          <p>These are large because the design is a <b>naive test payload</b>, not the product &mdash; fully parallel, no sharing, no LUT tables yet. The whole point of later phases is to bring these counts down. Here they only need to exist and be recorded.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STAGE 6 -->
+    <section class="report" id="s6">
+      <div class="r-head">
+        <span class="r-num">6</span>
+        <div class="r-headtext">
+          <h2 class="r-title">Keep it honest</h2>
+          <p class="r-obj">Objective &mdash; make the gate answer a standing guarantee, not a one-time result.</p>
+        </div>
+        <div class="r-tools">
+          <span class="chip k-py">pytest</span>
+          <span class="chip">ruff</span>
+          <span class="chip">GitHub Actions</span>
+        </div>
+      </div>
+      <div class="r-body">
+        <div class="block did">
+          <h4>What we did</h4>
+          <p>Every check above became a test under <code>pytest</code>. <code>ruff</code> lints and formats the code. A GitHub Actions workflow installs the tools and re-runs the whole suite on every push &mdash; and fails the build if a generated results document has drifted from a live run.</p>
+        </div>
+        <div class="block why">
+          <h4>Why this way</h4>
+          <p>A gate answer that is true today but silently breaks on the next dependency bump is worthless. CI turns &ldquo;it worked once&rdquo; into &ldquo;it still works&rdquo;. Generating the docs from live runs &mdash; and rejecting stale copies &mdash; means the reports can never quietly become fiction.</p>
+        </div>
+        <div class="block how">
+          <h4>How it ran</h4>
+          <pre><span class="c"># the same commands locally and in CI</span>
+uv run pytest        <span class="c"># 74 passed, 2 xfailed</span>
+uv run ruff check .  <span class="c"># clean</span>
+
+<span class="c"># CI: fail if a committed results doc is stale</span>
+git diff --exit-code docs/</pre>
+          <div class="outcome">
+            <div class="stat"><div class="n">74 passed</div><div class="l">2 xfailed (firreg)</div></div>
+            <div class="stat"><div class="n">every push</div><div class="l">re-run in CI</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <footer>
+    <b>One relationship to remember:</b> <code>pycde</code> and CIRCT are not two tools &mdash; <code>pip install pycde</code> ships a prebuilt copy of the CIRCT C++ compiler inside it. Pinning <code>pycde==0.11.0</code> is really pinning the CIRCT version, which is why the exact MLIR syntax stays stable across the whole pipeline.
+  </footer>
+</div>
+
+</body>
+</html>

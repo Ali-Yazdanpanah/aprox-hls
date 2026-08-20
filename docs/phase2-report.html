@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 2 Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --paper:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb;
+    --ink:#0f1a2b; --body:#33415a; --muted:#697791; --line:#dbe2ec;
+    --seam:#c26a1f; --seam-soft:#f7e7d4; --seam-line:#e5a45f;
+    --py:#215f9e; --py-soft:#e2ecf7;
+    --verify:#1a7d68; --verify-soft:#dcefe9;
+    --danger:#b0453a; --danger-soft:#f6e2df; --danger-line:#e0a59d;
+    --shadow:0 1px 2px rgba(15,26,43,.06), 0 6px 20px rgba(15,26,43,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+      --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+      --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+      --py:#6aa8e8; --py-soft:#16273b;
+      --verify:#48c1a4; --verify-soft:#14312a;
+      --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+    --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+    --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+    --py:#6aa8e8; --py-soft:#16273b;
+    --verify:#48c1a4; --verify-soft:#14312a;
+    --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--body);
+    font-family:"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; line-height:1.62; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1000px; margin:0 auto; padding:clamp(28px,5vw,64px) clamp(18px,4vw,40px); }
+
+  .eyebrow { font-family:"IBM Plex Mono", monospace; font-size:.72rem; letter-spacing:.18em; text-transform:uppercase; color:var(--seam); font-weight:500; margin:0 0 14px; }
+  h1 { font-size:clamp(1.9rem,4.6vw,3rem); line-height:1.07; letter-spacing:-.02em; color:var(--ink); font-weight:700; margin:0 0 16px; text-wrap:balance; }
+  .lede { font-size:clamp(1.02rem,1.6vw,1.18rem); max-width:66ch; color:var(--body); margin:0; }
+  .lede b { color:var(--ink); font-weight:600; }
+
+  .status { display:flex; flex-wrap:wrap; gap:10px; margin:24px 0 0; }
+  .pill { display:inline-flex; align-items:center; gap:8px; font-family:"IBM Plex Mono",monospace; font-size:.76rem; font-weight:600; padding:8px 13px; border-radius:24px; border:1px solid var(--line); background:var(--surface); box-shadow:var(--shadow); }
+  .pill .dot { width:8px; height:8px; border-radius:50%; }
+  .pill.done { color:var(--verify); border-color:var(--verify); } .pill.done .dot { background:var(--verify); }
+  .pill.pend { color:var(--seam); border-color:var(--seam-line); } .pill.pend .dot { background:var(--seam); }
+
+  h2 { font-size:clamp(1.25rem,2.5vw,1.65rem); color:var(--ink); font-weight:700; letter-spacing:-.015em; margin:clamp(40px,6.5vw,60px) 0 6px; }
+  .sub { font-size:.94rem; color:var(--muted); margin:0 0 20px; max-width:72ch; }
+  p.tx { font-size:1rem; color:var(--body); max-width:70ch; margin:0 0 14px; }
+  p.tx b { color:var(--ink); font-weight:600; }
+  code { font-family:"IBM Plex Mono",monospace; font-size:.85em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px; color:var(--ink); }
+
+  /* stat tiles */
+  .stats { display:flex; flex-wrap:wrap; gap:12px; margin-top:22px; }
+  .stat { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:15px 18px; box-shadow:var(--shadow); flex:1 1 150px; }
+  .stat .n { font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:1.55rem; color:var(--verify); line-height:1; }
+  .stat .l { font-size:.78rem; color:var(--muted); margin-top:7px; }
+
+  /* pipeline */
+  .flow-shell { margin:22px 0 6px; overflow-x:auto; padding:12px 2px; }
+  .flow { display:flex; align-items:stretch; gap:0; min-width:800px; }
+  .fnode { flex:1 1 0; border-radius:12px; padding:13px; display:flex; flex-direction:column; gap:5px; position:relative; border:1px solid var(--line); background:var(--surface); box-shadow:var(--shadow); }
+  .fnode .tool { font-family:"IBM Plex Mono",monospace; font-weight:600; font-size:.8rem; color:var(--ink); }
+  .fnode .role { font-size:.72rem; color:var(--muted); line-height:1.35; }
+  .fnode.seam { flex:0 0 116px; background:var(--seam-soft); border-color:var(--seam-line); align-items:center; text-align:center; justify-content:center; }
+  .fnode.seam .tool { color:var(--seam); }
+  .fnode.core { border-color:var(--py); }
+  .fnode.proven { border-color:var(--verify); box-shadow:0 0 0 1px var(--verify), var(--shadow); }
+  .fnode .stamp { position:absolute; top:-9px; left:11px; font-family:"IBM Plex Mono",monospace; font-size:.58rem; letter-spacing:.07em; text-transform:uppercase; font-weight:600; padding:2px 7px; border-radius:20px; border:1px solid var(--line); background:var(--surface); color:var(--muted); }
+  .fnode.proven .stamp { color:var(--surface); background:var(--verify); border-color:var(--verify); }
+  .fnode.core .stamp { color:var(--surface); background:var(--py); border-color:var(--py); }
+  .arrow { flex:0 0 22px; display:flex; align-items:center; justify-content:center; color:var(--muted); }
+  .arrow svg { width:19px; height:19px; }
+
+  /* LUT table */
+  .table-shell { overflow-x:auto; border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); background:var(--surface); margin-top:20px; }
+  table { border-collapse:collapse; width:100%; min-width:640px; font-size:.86rem; }
+  th, td { text-align:right; padding:10px 14px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  td:first-child { font-family:"IBM Plex Mono",monospace; font-size:.82rem; color:var(--ink); }
+  td.desc { text-align:left; white-space:normal; color:var(--muted); font-size:.82rem; font-family:inherit; }
+  thead th { color:var(--muted); font-weight:600; font-size:.7rem; letter-spacing:.05em; text-transform:uppercase; background:var(--surface-2); }
+  tbody tr:last-child td { border-bottom:0; }
+  .ok { color:var(--verify); font-weight:600; }
+
+  /* cards */
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; margin-top:20px; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:17px 18px; box-shadow:var(--shadow); }
+  .card .k { font-family:"IBM Plex Mono",monospace; font-size:.64rem; letter-spacing:.11em; text-transform:uppercase; color:var(--seam); font-weight:600; margin:0 0 8px; }
+  .card h3 { font-size:1rem; color:var(--ink); margin:0 0 6px; font-weight:700; }
+  .card p { margin:0; font-size:.88rem; color:var(--body); }
+  .card p code { font-size:.82em; }
+
+  .keybox { border-left:3px solid var(--verify); background:var(--verify-soft); padding:15px 19px; border-radius:0 12px 12px 0; margin:20px 0; }
+  .keybox p { margin:0; font-size:1rem; color:var(--body); } .keybox b { color:var(--verify); }
+
+  .pending { margin-top:22px; background:var(--seam-soft); border:1px solid var(--seam-line); border-radius:14px; padding:18px 20px; }
+  .pending h3 { font-family:"IBM Plex Mono",monospace; font-size:.66rem; letter-spacing:.11em; text-transform:uppercase; color:var(--seam); margin:0 0 10px; font-weight:600; }
+  .pending ul { margin:0; padding-left:18px; } .pending li { font-size:.92rem; color:var(--body); margin:5px 0; } .pending li b { color:var(--ink); }
+
+  footer { margin-top:46px; padding-top:20px; border-top:1px solid var(--line); font-size:.82rem; color:var(--muted); max-width:74ch; }
+  footer b { color:var(--body); font-weight:600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Phase 2 &middot; report</p>
+  <h1>The lookup-table primitive, proven</h1>
+  <p class="lede">Phase 2 builds the front end &mdash; a <b>LUTNN dialect</b> for low-bit LLM layers. That dialect awaits its representation. But its <b>foundational building block</b> is already done and verified: a lookup table lowered to correct hardware, through the exact spine Phase 1 validated, checked bit-exact on every address.</p>
+
+  <div class="status">
+    <span class="pill done"><span class="dot"></span>LUT primitive — proven end-to-end</span>
+    <span class="pill done"><span class="dot"></span>Repo split into shared core + per-phase folders</span>
+    <span class="pill pend"><span class="dot"></span>LUTNN dialect — awaiting the representation</span>
+  </div>
+
+  <h2>Why prove a table before the dialect</h2>
+  <p class="tx">A LUT-based neural network, whatever its final front-end form, ends as a pile of lookup tables realized in FPGA logic. So the risk worth retiring first is not &ldquo;can we define a dialect&rdquo; &mdash; it is <b>does a table become correct silicon</b>. Proving that now de-risks Phase 2 independently of what LUTNN turns out to be: whatever the front end, it lowers into this primitive, and the later optimization work (sharing identical tables, exploiting symmetry, LUT-vs-BRAM mapping) rewrites at this level.</p>
+
+  <div class="keybox"><p><b>Result:</b> a combinational lookup table is emitted as MLIR, lowered to Verilog by the shared core, and simulated at <b>every single address</b> against a reference model &mdash; a complete truth-table check, not a sample.</p></div>
+
+  <h2>What was built</h2>
+  <div class="cards">
+    <div class="card"><p class="k">Generator</p><h3><code>lut.py</code></h3><p>A <code>LutSpec</code> (address bits, output width, table) emits an <code>hw.module</code>. The table becomes a balanced <code>comb.mux</code> tree over <code>hw.constant</code> leaves, selected by the address bits LSB-first.</p></div>
+    <div class="card"><p class="k">Only proven ops</p><h3>Gate-clean by construction</h3><p>Every op used &mdash; <code>hw.constant</code>, <code>comb.extract</code>, <code>comb.mux</code>, <code>hw.output</code> &mdash; passed the Phase 1 round-trip gate. The LUT inherits the &ldquo;CIRCT parses xDSL's output unmodified&rdquo; guarantee for free.</p></div>
+    <div class="card"><p class="k">Simulator</p><h3><code>lutsim.py</code></h3><p>A LUT is small and combinational, so the check is exhaustive: the generated Verilator testbench walks <b>all</b> <code>2^k</code> addresses and the whole truth table is compared to the reference.</p></div>
+  </div>
+
+  <h2>The pipeline it rides</h2>
+  <p class="sub">Identical to Phase 1 from the MLIR seam rightward &mdash; the core is reused unchanged. Only the left-hand generator is new.</p>
+  <div class="flow-shell" role="img" aria-label="LutSpec to MLIR mux tree, across the MLIR-text seam, through the shared core's CIRCT emitter to Verilog, then exhaustive Verilator simulation, proven bit-exact.">
+    <div class="flow">
+      <div class="fnode proven"><span class="stamp">phase 2</span><span class="tool">LutSpec</span><span class="role">table + widths</span></div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
+      <div class="fnode proven"><span class="stamp">phase 2</span><span class="tool">MLIR mux tree</span><span class="role">hw / comb</span></div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
+      <div class="fnode seam"><span class="tool">MLIR text</span><span class="role">the seam</span></div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
+      <div class="fnode core"><span class="stamp">core</span><span class="tool">CIRCT</span><span class="role">emits Verilog</span></div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
+      <div class="fnode proven"><span class="stamp">proven</span><span class="tool">Verilator</span><span class="role">every address</span></div>
+    </div>
+  </div>
+
+  <h2>The tables checked</h2>
+  <p class="sub">Three deliberately varied shapes, including an activation-flavored one a low-bit NN front end would actually emit. Muxes = <code>entries&minus;1</code> (a full binary tree).</p>
+  <div class="table-shell">
+    <table>
+      <thead><tr><th>LUT</th><th>Shape</th><th>Entries</th><th>Muxes</th><th class="desc-h" style="text-align:left">Contents</th><th>Exhaustive sim</th></tr></thead>
+      <tbody>
+        <tr><td>lut_id4</td><td>i4 &rarr; i8</td><td>16</td><td>15</td><td class="desc">identity (out = addr)</td><td class="ok">✓ bit-exact</td></tr>
+        <tr><td>lut_sq3</td><td>i3 &rarr; i6</td><td>8</td><td>7</td><td class="desc">squares mod 64</td><td class="ok">✓ bit-exact</td></tr>
+        <tr><td>lut_relu8</td><td>i8 &rarr; i8</td><td>256</td><td>255</td><td class="desc">8-bit index read as signed, ReLU'd &mdash; a tiny activation table</td><td class="ok">✓ bit-exact</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="n">280</div><div class="l">addresses simulated exhaustively, all correct</div></div>
+    <div class="stat"><div class="n">12</div><div class="l">Phase 2 tests (generate, gate, validate, sim)</div></div>
+    <div class="stat"><div class="n">86</div><div class="l">tests pass repo-wide (74 Phase 1 + 12 Phase 2)</div></div>
+    <div class="stat"><div class="n">0</div><div class="l">changes needed to the Phase 1 core</div></div>
+  </div>
+
+  <h2>The structure it lives in</h2>
+  <p class="tx">Phase 2 arrived with a reorganization: the repo is now <b>one folder per phase over a single shared spine</b>. <code>core/lutc</code> holds the phase-independent back end (MLIR&rarr;CIRCT&rarr;Verilog + the tool driver); each <code>phases/phaseN/lutc_phaseN</code> holds that phase's own work. The rule that keeps it stable: <b>a phase imports the core; the core never imports a phase</b>. Phase 2's package imports <code>lutc</code> and nothing from Phase 1.</p>
+
+  <div class="pending">
+    <h3>Not yet done</h3>
+    <ul>
+      <li><b>The <code>lutnn</code> dialect itself</b> — the actual front end. Blocked on the LUTNN representation; it will lower <i>into</i> this LUT primitive.</li>
+      <li><b>Area / synthesis of tables</b> — the Yosys harness is still Phase-1 (matmul) specific. Its common parts move into the core once Phase 2 has settled needs, with two real consumers to shape the abstraction rather than a guessed-at one.</li>
+      <li><b>The optimization passes</b> — table sharing, symmetrization, LUT-vs-BRAM. These are the research contribution and rewrite at the primitive level proven here.</li>
+    </ul>
+  </div>
+
+  <footer>
+    <b>Status of this report:</b> reflects the Phase 2 groundwork committed this session — the LUT primitive (<code>lutc_phase2/lut.py</code>, <code>lutsim.py</code>) and its 12 tests, run through Verilator on OSS CAD Suite via WSL. The <code>lutnn</code> dialect that produces these tables is the next step and needs the LUTNN representation. Numbers are from the live test run, not estimates.
+  </footer>
+</div>
+
+</body>
+</html>

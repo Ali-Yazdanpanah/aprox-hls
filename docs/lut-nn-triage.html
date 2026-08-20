@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LUT-NN Baseline Triage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --paper:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb;
+    --ink:#0f1a2b; --body:#33415a; --muted:#697791; --line:#dbe2ec;
+    --seam:#c26a1f; --seam-soft:#f7e7d4; --seam-line:#e5a45f;
+    --py:#215f9e; --py-soft:#e2ecf7;
+    --verify:#1a7d68; --verify-soft:#dcefe9;
+    --danger:#b0453a; --danger-soft:#f6e2df; --danger-line:#e0a59d;
+    --shadow:0 1px 2px rgba(15,26,43,.06), 0 6px 20px rgba(15,26,43,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+      --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+      --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+      --py:#6aa8e8; --py-soft:#16273b;
+      --verify:#48c1a4; --verify-soft:#14312a;
+      --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+    --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+    --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+    --py:#6aa8e8; --py-soft:#16273b;
+    --verify:#48c1a4; --verify-soft:#14312a;
+    --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--paper); color:var(--body);
+    font-family:"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:1040px; margin:0 auto; padding:clamp(28px,5vw,64px) clamp(18px,4vw,40px); }
+
+  .eyebrow {
+    font-family:"IBM Plex Mono", ui-monospace, monospace;
+    font-size:.72rem; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--seam); font-weight:500; margin:0 0 14px;
+  }
+  h1 {
+    font-size:clamp(1.9rem,4.5vw,3rem); line-height:1.08; letter-spacing:-.02em;
+    color:var(--ink); font-weight:700; margin:0 0 16px; text-wrap:balance;
+  }
+  .lede { font-size:clamp(1.02rem,1.6vw,1.15rem); max-width:70ch; color:var(--body); margin:0; }
+  .lede b { color:var(--ink); font-weight:600; }
+
+  h2 {
+    font-size:clamp(1.25rem,2.4vw,1.6rem); color:var(--ink); font-weight:700;
+    letter-spacing:-.015em; margin:clamp(38px,6vw,56px) 0 4px;
+  }
+  .sub { font-size:.92rem; color:var(--muted); margin:0 0 18px; max-width:72ch; }
+
+  .rule { border:0; border-top:1px solid var(--line); margin:0; }
+
+  /* rules-of-the-game cards */
+  .facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; margin-top:22px; }
+  .fact { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:15px 16px; box-shadow:var(--shadow); }
+  .fact h4 { font-family:"IBM Plex Mono",monospace; font-size:.66rem; letter-spacing:.12em; text-transform:uppercase; color:var(--seam); margin:0 0 7px; font-weight:600; }
+  .fact p { margin:0; font-size:.88rem; color:var(--body); }
+  .fact p b { color:var(--ink); font-weight:600; }
+
+  /* tables */
+  .t-title { font-family:"IBM Plex Mono",monospace; font-size:.8rem; font-weight:600; color:var(--ink); margin:26px 0 2px; }
+  .t-note { font-size:.8rem; color:var(--muted); margin:0 0 9px; }
+  .table-shell { overflow-x:auto; border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); background:var(--surface); }
+  table { border-collapse:collapse; width:100%; min-width:620px; font-size:.85rem; }
+  th, td { text-align:right; padding:9px 14px; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  td:first-child { font-family:"IBM Plex Mono",monospace; font-size:.82rem; color:var(--ink); }
+  thead th { color:var(--muted); font-weight:600; font-size:.7rem; letter-spacing:.05em; text-transform:uppercase; background:var(--surface-2); }
+  tbody tr:last-child td { border-bottom:0; }
+  .lead td { background:var(--verify-soft); }
+  .lead td:first-child { color:var(--verify); font-weight:600; box-shadow:inset 3px 0 0 var(--verify); }
+  .win { color:var(--verify); font-weight:600; }
+  .bad { color:var(--danger); }
+  .yours td { background:var(--seam-soft); }
+  .yours td:first-child { color:var(--seam); font-weight:600; box-shadow:inset 3px 0 0 var(--seam); }
+  .ooc td { color:var(--muted); font-style:italic; }
+  .ooc td:first-child { color:var(--muted); box-shadow:inset 3px 0 0 var(--line); }
+
+  /* timeline */
+  .tl { display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; }
+  .tl-item { flex:1 1 150px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:13px 15px; box-shadow:var(--shadow); }
+  .tl-item .yr { font-family:"IBM Plex Mono",monospace; font-size:.72rem; color:var(--seam); font-weight:600; }
+  .tl-item .nm { font-weight:700; color:var(--ink); font-size:.95rem; margin-top:2px; }
+  .tl-item .ax { font-size:.78rem; color:var(--muted); margin-top:4px; }
+  .tl-item .ax b { color:var(--body); font-weight:600; }
+
+  /* positioning blocks */
+  .pos { background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--shadow); padding:clamp(20px,3vw,28px); margin-top:22px; }
+  .pos h3 { font-size:1.1rem; color:var(--ink); margin:0 0 10px; font-weight:700; }
+  .pos p { margin:0 0 12px; font-size:.95rem; color:var(--body); max-width:74ch; }
+  .pos p:last-child { margin-bottom:0; }
+  .pos p b { color:var(--ink); font-weight:600; }
+  .keybox { border-left:3px solid var(--verify); background:var(--verify-soft); padding:13px 16px; border-radius:0 10px 10px 0; margin:4px 0 16px; }
+  .keybox p { margin:0; color:var(--body); }
+  .keybox b { color:var(--verify); }
+
+  /* contribution verdicts */
+  .verdicts { display:flex; flex-direction:column; gap:10px; margin-top:18px; }
+  .vc { display:grid; grid-template-columns:auto 1fr; gap:14px; align-items:start; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:15px 17px; box-shadow:var(--shadow); }
+  .vc .tag { font-family:"IBM Plex Mono",monospace; font-size:.62rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; padding:5px 8px; border-radius:7px; white-space:nowrap; align-self:start; }
+  .tag.strong { color:var(--surface); background:var(--verify); }
+  .tag.maybe  { color:var(--surface); background:var(--seam); }
+  .tag.weak   { color:var(--surface); background:var(--danger); }
+  .vc .vtext { min-width:0; }
+  .vc .vtext .vn { font-weight:700; color:var(--ink); font-size:.95rem; }
+  .vc .vtext p { margin:4px 0 0; font-size:.9rem; color:var(--body); max-width:76ch; }
+
+  .target { background:var(--ink); color:#eaf0f8; border-radius:16px; padding:clamp(22px,3vw,30px); margin-top:26px; }
+  .target h3 { font-family:"IBM Plex Mono",monospace; font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; color:var(--seam); margin:0 0 12px; font-weight:600; }
+  .target p { margin:0; font-size:1.02rem; line-height:1.6; color:#dbe4f0; }
+  .target .fill { color:#fff; font-weight:600; border-bottom:2px solid var(--seam); padding-bottom:1px; }
+
+  code { font-family:"IBM Plex Mono",monospace; font-size:.85em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px; color:var(--ink); }
+
+  footer { margin-top:44px; padding-top:20px; border-top:1px solid var(--line); font-size:.8rem; color:var(--muted); }
+  footer b { color:var(--body); font-weight:600; }
+  footer a { color:var(--py); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Related work &middot; reality check</p>
+  <h1>LUT-NN baseline triage</h1>
+  <p class="lede">Before more code, the question that decides whether this is a paper: <b>what would it have to beat, and by how much?</b> This is the competitive map of LUT-based neural-network inference on FPGAs &mdash; the exact subfield the project targets &mdash; with real post-place-and-route numbers, and an honest read on where each proposed contribution would have to land.</p>
+
+  <h2>The rules of the game</h2>
+  <p class="sub">Every paper in this space reports the same axes on the same benchmarks. You do not get to change them.</p>
+  <div class="facts">
+    <div class="fact"><h4>Benchmarks</h4><p><b>Jet substructure</b> (CERN/hls4ml), <b>MNIST</b>, <b>UNSW-NB15</b> network intrusion. CIFAR-10 is now emerging as the hard one.</p></div>
+    <div class="fact"><h4>Metrics</h4><p><b>LUTs</b>, FFs, <b>Fmax (MHz)</b>, <b>latency (ns)</b>, and <b>accuracy (%)</b> &mdash; reported together, as a Pareto trade-off.</p></div>
+    <div class="fact"><h4>Rigor</h4><p>Numbers are <b>post-place-and-route</b> on a named part (typically AMD/Xilinx <code>xcvu9p</code>), via Vivado. Generic synthesis estimates do not count.</p></div>
+    <div class="fact"><h4>The scale</h4><p>State of the art is <b>sub-1000 LUTs</b> at <b>GHz-class Fmax</b> and <b>single-digit-ns latency</b>. This is an ultra-low-latency arena.</p></div>
+  </div>
+
+  <h2>Who leads each benchmark</h2>
+  <p class="sub">All figures post-place-and-route on AMD/Xilinx xcvu9p (Vivado), except where marked &dagger;. Green = current post-P&amp;R area/latency leader. As of 2025&ndash;2026 that is almost always <b>NeuraLUT-Assemble</b>.</p>
+
+  <p class="t-title">Jet Substructure &mdash; low-accuracy tier (~72%)</p>
+  <p class="t-note">The most-cited operating point. Note the absolute scale: hundreds of LUTs, nanoseconds.</p>
+  <div class="table-shell">
+    <table>
+      <thead><tr><th>Method</th><th>Acc %</th><th>LUT</th><th>FF</th><th>Fmax MHz</th><th>Latency ns</th></tr></thead>
+      <tbody>
+        <tr class="lead"><td>PolyLUT-Add (2024)</td><td>72</td><td class="win">895</td><td>189</td><td class="win">750</td><td class="win">4</td></tr>
+        <tr><td>NeuraLUT (2024)</td><td>72</td><td>4,684</td><td>&mdash;</td><td>727</td><td>3</td></tr>
+        <tr><td>PolyLUT (2023)</td><td>72</td><td>12,436</td><td>773</td><td>646</td><td>5</td></tr>
+        <tr><td>LogicNets (2020)</td><td>72</td><td>37,931</td><td>810</td><td>427</td><td>13</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="t-title">Jet Substructure &mdash; high-accuracy tier (~75%)</p>
+  <div class="table-shell">
+    <table>
+      <thead><tr><th>Method</th><th>Acc %</th><th>LUT</th><th>FF</th><th>Fmax MHz</th><th>Latency ns</th></tr></thead>
+      <tbody>
+        <tr class="lead"><td>NeuraLUT-Assemble (2025)</td><td>75</td><td class="win">8,539</td><td>&mdash;</td><td class="win">352</td><td class="win">5.7</td></tr>
+        <tr><td>PolyLUT-Add (2024)</td><td>75</td><td>36,484</td><td>1,209</td><td>315</td><td>16</td></tr>
+        <tr><td>Fahim et al. / hls4ml (2021)</td><td>76</td><td>63,251</td><td>4,394</td><td>200</td><td>45</td></tr>
+        <tr><td>Duarte et al. (2018)</td><td>75</td><td>88,797*</td><td>&mdash;</td><td>200</td><td>75</td></tr>
+        <tr><td>NeuraLUT (2024)</td><td>75</td><td>92,357</td><td>&mdash;</td><td>368</td><td>14</td></tr>
+        <tr><td>PolyLUT (2023)</td><td>75</td><td>236,541</td><td>2,775</td><td>235</td><td>21</td></tr>
+        <tr class="ooc"><td>DWN (2024) &dagger;</td><td>75.6</td><td>720</td><td>&mdash;</td><td>827</td><td>3.6</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="t-title">MNIST (~96%+)</p>
+  <div class="table-shell">
+    <table>
+      <thead><tr><th>Method</th><th>Acc %</th><th>LUT</th><th>FF</th><th>Fmax MHz</th><th>Latency ns</th></tr></thead>
+      <tbody>
+        <tr class="lead"><td>NeuraLUT-Assemble (2025)</td><td>97.9</td><td class="win">5,070</td><td>&mdash;</td><td class="win">863</td><td class="win">2.1</td></tr>
+        <tr><td>PolyLUT-Add (2024)</td><td>96</td><td>14,810</td><td>2,609</td><td>625</td><td>10</td></tr>
+        <tr><td>NeuraLUT (2024)</td><td>96</td><td>54,798</td><td>&mdash;</td><td>431</td><td>12</td></tr>
+        <tr><td>PolyLUT (2023)</td><td>96</td><td>70,673</td><td>4,681</td><td>378</td><td>16</td></tr>
+        <tr><td>FINN (2017)</td><td>96</td><td>91,131</td><td>&mdash;</td><td>200</td><td>310</td></tr>
+        <tr><td>hls4ml (2020)</td><td>95</td><td>260,092</td><td>165,513</td><td>200</td><td>190</td></tr>
+        <tr class="ooc"><td>DWN (2024) &dagger;</td><td>98.3</td><td>4,082</td><td>&mdash;</td><td>827</td><td>2.4</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="t-title">UNSW-NB15 network intrusion (~92%)</p>
+  <p class="t-note">Look at the leader&rsquo;s LUT count. This is what &ldquo;brutal&rdquo; means.</p>
+  <div class="table-shell">
+    <table>
+      <thead><tr><th>Method</th><th>Acc %</th><th>LUT</th><th>FF</th><th>Fmax MHz</th><th>Latency ns</th></tr></thead>
+      <tbody>
+        <tr class="lead"><td>NeuraLUT-Assemble (2025)</td><td>93</td><td class="win">91</td><td>&mdash;</td><td class="win">1,471</td><td class="win">1.4</td></tr>
+        <tr><td>PolyLUT-Add (2024)</td><td>92</td><td>1,649</td><td>830</td><td>620</td><td>8</td></tr>
+        <tr><td>PolyLUT (2023)</td><td>92</td><td>3,336</td><td>686</td><td>529</td><td>9</td></tr>
+        <tr><td>LogicNets (2020)</td><td>91</td><td>15,949</td><td>1,274</td><td>471</td><td>13</td></tr>
+        <tr><td>Murovic et al. (2021)</td><td>92</td><td>17,990</td><td>&mdash;</td><td>55</td><td>18</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="t-note">* Duarte et al. report a combined LUT+FF figure. &nbsp; &dagger; DWN numbers are <b>out-of-context synthesis</b>, not post-place-and-route &mdash; not directly comparable, shown for reference only. All other rows: post-P&amp;R, xcvu9p. Accuracy operating points differ slightly (72 vs 75%, 96 vs 98%); always pin the accuracy when comparing LUTs.</p>
+
+  <h2>How the field has moved</h2>
+  <p class="sub">Five years of steady Pareto improvement. Read the bottom line of each card &mdash; it names <i>which lever</i> the method pulls.</p>
+  <div class="tl">
+    <div class="tl-item"><div class="yr">2019</div><div class="nm">LUTNet</div><div class="ax">lever: <b>training</b> &mdash; LUTs as trainable operators (image CNNs)</div></div>
+    <div class="tl-item"><div class="yr">2020</div><div class="nm">LogicNets</div><div class="ax">lever: <b>training</b> &mdash; sparse low-fanin neurons &rarr; LUTs</div></div>
+    <div class="tl-item"><div class="yr">2023</div><div class="nm">PolyLUT</div><div class="ax">lever: <b>architecture</b> &mdash; piecewise polynomials in a LUT</div></div>
+    <div class="tl-item"><div class="yr">2024</div><div class="nm">NeuraLUT</div><div class="ax">lever: <b>architecture</b> &mdash; whole sub-nets in one LUT</div></div>
+    <div class="tl-item"><div class="yr">2024</div><div class="nm">PolyLUT-Add</div><div class="ax">lever: <b>architecture</b> &mdash; adder-combined sub-neurons</div></div>
+    <div class="tl-item"><div class="yr">2024</div><div class="nm">DWN</div><div class="ax">lever: <b>training</b> &mdash; weightless/RAM, differentiable tables</div></div>
+    <div class="tl-item" style="border-color:var(--verify); box-shadow:0 0 0 1px var(--verify), var(--shadow);"><div class="yr" style="color:var(--verify);">2025</div><div class="nm">NeuraLUT-Assemble</div><div class="ax">lever: <b>architecture</b> &mdash; <b style="color:var(--verify);">current post-P&amp;R SOTA</b></div></div>
+    <div class="tl-item"><div class="yr">2025&ndash;26</div><div class="nm">SparseLUT / TreeLUT / AmigoLUT</div><div class="ax">lever: <b>training</b> &mdash; connectivity, boosted trees, ensembles</div></div>
+  </div>
+
+  <h2>Where this project actually sits</h2>
+  <div class="pos">
+    <h3>The strategic opening</h3>
+    <div class="keybox"><p><b>Every method above pulls a training-time or architecture lever.</b> Not one of them optimizes the <i>hardware realization</i> of an already-trained LUT network. That compile-time axis &mdash; table sharing, symmetry, memory mapping, retiming &mdash; is exactly where this project's contributions live, and it is far less crowded.</p></div>
+    <p>That is the single most important finding in this triage. LogicNets, PolyLUT, NeuraLUT, PolyLUT-Add, NeuraLUT-Assemble, SparseLUT and DWN are all <b>upstream</b> of where you operate: they decide what the network <i>is</i>. Your proposed passes decide how a fixed network is <b>built into silicon</b>. That makes your work potentially <b>orthogonal and composable</b> &mdash; a compiler layer that could sit underneath any of them.</p>
+    <p><b>But note the tension the newest work creates.</b> NeuraLUT and NeuraLUT-Assemble already fold whole sub-networks into single truth tables &mdash; the neuron boundary you would share <i>across</i> partly dissolves inside one LUT. Before committing, you must check that table sharing still has purchase against a NeuraLUT-class baseline, not just against LogicNets-style one-neuron-per-LUT designs. If it only helps the older style, the contribution is already dated.</p>
+    <p>Orthogonality is a double-edged claim, and reviewers will press on it. Framed well it is a strength (&ldquo;a drop-in area reduction for the whole family&rdquo;). Framed badly it is a weakness (&ldquo;a bag of known EDA tricks&rdquo;). The framing you must earn with numbers: <b>&ldquo;at identical accuracy and iso-network, we losslessly rebuild the hardware for less.&rdquo;</b></p>
+  </div>
+
+  <h2>Each contribution, and the bar it must clear</h2>
+  <div class="verdicts">
+    <div class="vc">
+      <span class="tag strong">Real angle</span>
+      <div class="vtext"><div class="vn">Table sharing across neurons</div>
+      <p>The strongest idea. If many neurons collapse to the same (or symmetry-equivalent) truth table, sharing them is a genuine, compile-time area win no training-time method targets. Bar: a measurable LUT reduction <b>at iso-accuracy</b> on JSC / UNSW-NB15, post-P&amp;R, on top of a PolyLUT- or SparseLUT-class baseline &mdash; not on top of your naive matmul.</p></div>
+    </div>
+    <div class="vc">
+      <span class="tag maybe">Secondary</span>
+      <div class="vtext"><div class="vn">Table symmetrization</div>
+      <p>Plausibly novel, but incremental &mdash; a strong supporting result inside a sharing paper, not a paper by itself. Pairs naturally with sharing (symmetry expands what can be shared).</p></div>
+    </div>
+    <div class="vc">
+      <span class="tag maybe">Framing-dependent</span>
+      <div class="vtext"><div class="vn">LUT-vs-BRAM mapping</div>
+      <p>A contribution only if the automated decision beats what Vivado already does. Depends on the memory op from the &ldquo;Now&rdquo; step of the roadmap actually existing. Best as one knob inside the exploration story.</p></div>
+    </div>
+    <div class="vc">
+      <span class="tag weak">Not alone</span>
+      <div class="vtext"><div class="vn">Automatic retiming</div>
+      <p>Textbook (Leiserson&ndash;Saxe, 1991). Zero novelty on its own; reviewers will say so. Only counts with a LUT-NN-specific twist &mdash; e.g. retiming that exploits the table structure.</p></div>
+    </div>
+    <div class="vc">
+      <span class="tag weak">Not a result</span>
+      <div class="vtext"><div class="vn">Design-space exploration driver</div>
+      <p>Standard practice, not a contribution. It is the <i>vehicle</i> that produces the Pareto curves &mdash; valuable as engineering, invisible as novelty. Never the headline.</p></div>
+    </div>
+  </div>
+
+  <div class="target">
+    <h3>The one sentence you need to be able to write</h3>
+    <p>&ldquo;On <span class="fill">jet substructure / UNSW-NB15</span>, at equal accuracy and the same trained network, compile-time table sharing reduces LUTs by <span class="fill">X%</span> over <span class="fill">NeuraLUT-Assemble</span>, measured post-place-and-route on <span class="fill">xcvu9p</span>.&rdquo;</p>
+    <p style="margin-top:14px; color:#aeb9c9; font-size:.9rem;">If that sentence is plausibly true, you have an FPGA-venue paper. If it is not, the mechanism needs rethinking before any more infrastructure is built.</p>
+  </div>
+
+  <footer>
+    <b>Sources:</b> PolyLUT / LogicNets / PolyLUT-Add / FINN / hls4ml / Duarte / Fahim / Murovic numbers from the PolyLUT-Add tables (<a href="https://arxiv.org/abs/2406.04910">arXiv:2406.04910</a>, ICFPT 2024), read post-place-and-route on <code>xcvu9p</code>. NeuraLUT: <a href="https://arxiv.org/abs/2403.00849">arXiv:2403.00849</a> (FPL 2024). <b>NeuraLUT-Assemble</b> (current post-P&amp;R SOTA): <a href="https://arxiv.org/abs/2504.00592">arXiv:2504.00592</a> (2025). DWN: <a href="https://arxiv.org/abs/2410.11112">arXiv:2410.11112</a> (ICML 2024) &mdash; its xcvu9p figures are out-of-context synthesis. Also relevant: NullaNet (arXiv:2104.05421), TreeLUT (arXiv:2501.01511), AmigoLUT (FPGA 2025), SparseLUT (arXiv:2503.12829 / 2601.09773).
+    <br><br><b>Caveats:</b> LUTNet is image-CNN-focused (IEEE Trans. Computers 2020, not TPAMI) and not directly comparable on these benchmarks. Baseline LUT counts vary a few percent between papers due to re-runs &mdash; cite the exact source table you pull. This subfield moves quarterly; verify against fresh primary sources before citing. A decision aid, not a substitute for reading the papers.
+  </footer>
+</div>
+
+</body>
+</html>

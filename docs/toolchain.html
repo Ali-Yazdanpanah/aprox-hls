@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toolchain by Stage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --paper:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb;
+    --ink:#0f1a2b; --body:#33415a; --muted:#697791; --line:#dbe2ec;
+    --seam:#c26a1f; --seam-soft:#f7e7d4; --seam-line:#e5a45f;
+    --py:#215f9e; --py-soft:#e2ecf7;
+    --verify:#1a7d68; --verify-soft:#dcefe9;
+    --shadow:0 1px 2px rgba(15,26,43,.06), 0 6px 20px rgba(15,26,43,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+      --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+      --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+      --py:#6aa8e8; --py-soft:#16273b;
+      --verify:#48c1a4; --verify-soft:#14312a;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+    --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+    --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+    --py:#6aa8e8; --py-soft:#16273b;
+    --verify:#48c1a4; --verify-soft:#14312a;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--paper); color:var(--body);
+    font-family:"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:1000px; margin:0 auto; padding:clamp(28px,5vw,64px) clamp(18px,4vw,40px); }
+
+  .eyebrow {
+    font-family:"IBM Plex Mono", ui-monospace, monospace;
+    font-size:.72rem; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--seam); font-weight:500; margin:0 0 14px;
+  }
+  h1 {
+    font-size:clamp(1.9rem,4.5vw,3rem); line-height:1.08; letter-spacing:-.02em;
+    color:var(--ink); font-weight:700; margin:0 0 16px; text-wrap:balance;
+  }
+  .lede { font-size:clamp(1.02rem,1.6vw,1.18rem); max-width:64ch; color:var(--body); margin:0; }
+  .lede b { color:var(--ink); font-weight:600; }
+
+  /* ---- flow diagram ---- */
+  .flow-shell { margin:clamp(30px,5vw,48px) 0 8px; overflow-x:auto; padding:10px 2px 8px; }
+  .flow { display:flex; align-items:stretch; gap:0; min-width:820px; }
+  .fnode {
+    flex:1 1 0; background:var(--surface); border:1px solid var(--line);
+    border-radius:12px; padding:15px 14px 16px; box-shadow:var(--shadow);
+    display:flex; flex-direction:column; gap:7px; position:relative;
+  }
+  .fnode .tool {
+    font-family:"IBM Plex Mono", monospace; font-weight:600; font-size:.82rem;
+    color:var(--ink); letter-spacing:-.01em;
+  }
+  .fnode .role { font-size:.74rem; color:var(--muted); line-height:1.35; }
+  .fnode.io {
+    flex:0 0 108px; background:transparent; border-style:dashed; box-shadow:none;
+    justify-content:center; align-items:center; text-align:center;
+  }
+  .fnode.io .tool { color:var(--body); }
+  .fnode.seam {
+    flex:0 0 128px; background:var(--seam-soft); border-color:var(--seam-line);
+    justify-content:center; align-items:center; text-align:center;
+  }
+  .fnode.seam .tool { color:var(--seam); }
+  .fnode.seam .role { color:var(--seam); opacity:.85; }
+  .fnode .badge {
+    position:absolute; top:-9px; left:12px; font-family:"IBM Plex Mono", monospace;
+    font-size:.62rem; letter-spacing:.1em; text-transform:uppercase; font-weight:600;
+    background:var(--surface); border:1px solid var(--line); color:var(--muted);
+    padding:2px 7px; border-radius:20px;
+  }
+  .fnode.py .badge { color:var(--py); border-color:var(--py); background:var(--py-soft); }
+  .fnode.cpp .badge { color:var(--seam); border-color:var(--seam-line); background:var(--seam-soft); }
+  .fnode.vf .badge { color:var(--verify); border-color:var(--verify); background:var(--verify-soft); }
+  .arrow { flex:0 0 26px; display:flex; align-items:center; justify-content:center; color:var(--muted); }
+  .arrow svg, .split svg { width:20px; height:20px; }
+  .split { flex:0 0 26px; display:flex; align-items:center; justify-content:center; color:var(--muted); }
+
+  .world-band { display:flex; gap:8px; min-width:820px; margin-top:10px; }
+  .world-band span {
+    font-family:"IBM Plex Mono",monospace; font-size:.66rem; letter-spacing:.1em;
+    text-transform:uppercase; padding:5px 10px; border-radius:6px; font-weight:600;
+  }
+  .world-band .left { background:var(--py-soft); color:var(--py); flex:1; text-align:center; }
+  .world-band .mid  { background:var(--seam-soft); color:var(--seam); flex:0 0 128px; text-align:center; }
+  .world-band .right{ background:var(--verify-soft); color:var(--verify); flex:1.35; text-align:center; }
+
+  .diagram-note { font-size:.82rem; color:var(--muted); margin:16px 2px 0; max-width:72ch; }
+  .diagram-note b { color:var(--body); font-weight:600; }
+
+  /* ---- stages ---- */
+  .stages { margin-top:clamp(38px,6vw,60px); display:flex; flex-direction:column; gap:20px; }
+  .stage {
+    background:var(--surface); border:1px solid var(--line); border-radius:16px;
+    box-shadow:var(--shadow); overflow:hidden;
+  }
+  .stage-head { display:flex; align-items:baseline; gap:14px; padding:20px clamp(18px,3vw,26px) 4px; flex-wrap:wrap; }
+  .snum {
+    font-family:"IBM Plex Mono", monospace; font-size:.8rem; font-weight:600;
+    color:var(--surface); background:var(--ink); width:30px; height:30px; border-radius:8px;
+    display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;
+    transform:translateY(3px);
+  }
+  .stage-title { font-size:1.24rem; font-weight:700; color:var(--ink); margin:0; letter-spacing:-.01em; }
+  .tools-row { display:flex; gap:6px; flex-wrap:wrap; margin-left:auto; }
+  .chip {
+    font-family:"IBM Plex Mono", monospace; font-size:.72rem; font-weight:500;
+    padding:3px 9px; border-radius:20px; border:1px solid var(--line);
+    color:var(--body); background:var(--surface-2); white-space:nowrap;
+  }
+  .chip.k-py  { color:var(--py); border-color:var(--py); background:var(--py-soft); }
+  .chip.k-cpp { color:var(--seam); border-color:var(--seam-line); background:var(--seam-soft); }
+  .chip.k-vf  { color:var(--verify); border-color:var(--verify); background:var(--verify-soft); }
+
+  .stage-body { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); margin-top:16px; }
+  .cell { background:var(--surface); padding:18px clamp(18px,3vw,26px) 22px; }
+  .cell h4 {
+    font-family:"IBM Plex Mono", monospace; font-size:.68rem; letter-spacing:.14em;
+    text-transform:uppercase; margin:0 0 10px; font-weight:600;
+  }
+  .cell.why h4 { color:var(--py); }
+  .cell.how h4 { color:var(--verify); }
+  .cell p { margin:0; font-size:.92rem; color:var(--body); }
+  .cell p + p { margin-top:9px; }
+  code {
+    font-family:"IBM Plex Mono", monospace; font-size:.85em;
+    background:var(--surface-2); border:1px solid var(--line); border-radius:5px;
+    padding:1px 5px; color:var(--ink); word-break:break-word;
+  }
+  .how pre {
+    font-family:"IBM Plex Mono", monospace; font-size:.78rem; line-height:1.55;
+    background:var(--surface-2); border:1px solid var(--line); border-radius:8px;
+    padding:11px 13px; margin:0 0 11px; overflow-x:auto; color:var(--ink);
+  }
+  .how pre .c { color:var(--muted); }
+  .no-tool {
+    display:inline-block; font-family:"IBM Plex Mono",monospace; font-size:.72rem;
+    color:var(--muted); border:1px dashed var(--line); border-radius:20px; padding:3px 9px;
+  }
+
+  footer { margin-top:40px; padding-top:20px; border-top:1px solid var(--line); font-size:.82rem; color:var(--muted); }
+  footer code { font-size:.82em; }
+
+  @media (max-width:640px) {
+    .stage-body { grid-template-columns:1fr; }
+    .tools-row { margin-left:0; width:100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Phase 1 &middot; back-end spine</p>
+  <h1>Every tool, and the job it does</h1>
+  <p class="lede">The pipeline turns a neural-network layer into a hardware circuit. Each stage hands its output to the next as a file or a string, and each leans on exactly one tool. The story of the whole phase is a handoff: <b>flexible Python builds the design, a neutral text format carries it across, and industrial C++ tools turn it into real, checkable hardware.</b></p>
+
+  <div class="flow-shell" role="img" aria-label="Pipeline flow: a Python generator produces MLIR text, the seam; CIRCT turns it into Verilog; Verilog then splits to Verilator and Yosys.">
+    <div class="flow">
+      <div class="fnode py">
+        <span class="badge">python</span>
+        <span class="tool">matmul.py</span>
+        <span class="role">writes the design as text</span>
+      </div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
+      <div class="fnode seam">
+        <span class="tool">MLIR text</span>
+        <span class="role">the seam</span>
+      </div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
+      <div class="fnode cpp">
+        <span class="badge">c++</span>
+        <span class="tool">CIRCT</span>
+        <span class="role">emits SystemVerilog</span>
+      </div>
+      <div class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></div>
+      <div class="fnode io">
+        <span class="tool">Verilog</span>
+        <span class="role">the RTL</span>
+      </div>
+      <div class="split" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h5M8 12c5 0 4-6 10-6M8 12c5 0 4 6 10 6M14 4l4 2-4 2M14 14l4 2-4 2"/></svg></div>
+      <div style="display:flex;flex-direction:column;gap:8px;flex:0 0 150px;">
+        <div class="fnode vf" style="flex:1;">
+          <span class="badge">c++</span>
+          <span class="tool">Verilator</span>
+          <span class="role">is it correct?</span>
+        </div>
+        <div class="fnode vf" style="flex:1;">
+          <span class="badge">c++</span>
+          <span class="tool">Yosys</span>
+          <span class="role">is it buildable?</span>
+        </div>
+      </div>
+    </div>
+    <div class="world-band" aria-hidden="true">
+      <span class="left">flexible &middot; python</span>
+      <span class="mid">neutral handoff</span>
+      <span class="right">industrial &middot; c++</span>
+    </div>
+  </div>
+  <p class="diagram-note"><b>Why a text seam?</b> xDSL (Python) and CIRCT (C++) are separate projects that cannot call each other directly. MLIR&rsquo;s text format is the one thing both can read and write &mdash; so the handoff is just a string. Confirming that this string survives the trip intact was the entire point of Phase&nbsp;1.</p>
+
+  <div class="stages">
+
+    <div class="stage">
+      <div class="stage-head">
+        <span class="snum">0</span>
+        <h3 class="stage-title">Set up the environment</h3>
+        <div class="tools-row">
+          <span class="chip">uv</span>
+          <span class="chip">WSL</span>
+          <span class="chip">OSS CAD Suite</span>
+        </div>
+      </div>
+      <div class="stage-body">
+        <div class="cell why">
+          <h4>Why these tools</h4>
+          <p><b>uv</b> installs Python 3.12 and pins every dependency to an exact version. That matters more than usual here: the CIRCT version decides the MLIR syntax, so a silent upgrade could break parsing with no obvious cause.</p>
+          <p><b>WSL</b> runs a Linux inside Windows, because the hardware tools ship as Linux binaries. <b>OSS CAD Suite</b> is the bundle those binaries come from.</p>
+        </div>
+        <div class="cell how">
+          <h4>How it runs</h4>
+          <pre><span class="c"># one command builds the whole venv</span>
+uv sync --extra dev
+
+<span class="c"># Linux tools, reached from Windows</span>
+LUTC_TOOL_WRAPPER="wsl -d Ubuntu -e"</pre>
+          <p>Versions are frozen in <code>uv.lock</code>, so the same setup reproduces everywhere &mdash; including in CI.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="stage-head">
+        <span class="snum">1</span>
+        <h3 class="stage-title">Generate the design</h3>
+        <div class="tools-row">
+          <span class="no-tool">no external tool &mdash; plain Python</span>
+        </div>
+      </div>
+      <div class="stage-body">
+        <div class="cell why">
+          <h4>Why no tool</h4>
+          <p>This step writes MLIR by hand, with ordinary Python string-building. That was deliberate: keeping it dependency-free means a later failure can never be blamed on a library here.</p>
+          <p>It is the seam&rsquo;s left side &mdash; the &ldquo;flexible Python&rdquo; world where a future <code>lutnn</code> dialect will eventually live.</p>
+        </div>
+        <div class="cell how">
+          <h4>How it runs</h4>
+          <pre><span class="c"># src/lutc/ir/matmul.py</span>
+generate_matmul_mlir(MatmulSpec(4))
+<span class="c"># returns a string of MLIR text, e.g.</span>
+<span class="c"># %v9 = comb.mul %v5, %v8 : i16</span></pre>
+          <p>Output is a Python <code>str</code>. Nothing downstream knows or cares how it was produced.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="stage-head">
+        <span class="snum">2</span>
+        <h3 class="stage-title">The gate probe</h3>
+        <div class="tools-row">
+          <span class="chip k-py">xDSL 0.69</span>
+          <span class="chip k-cpp">CIRCT</span>
+        </div>
+      </div>
+      <div class="stage-body">
+        <div class="cell why">
+          <h4>Why these tools</h4>
+          <p><b>xDSL</b> is the Python framework we want to write optimization passes in &mdash; but it has no Verilog emitter. Only <b>CIRCT</b> does. So the whole plan rests on one question: does CIRCT accept the exact text xDSL prints?</p>
+          <p>This stage answers it before anything is built on top. That ordering &mdash; test the fatal risk while it is cheap &mdash; is the heart of the phase.</p>
+        </div>
+        <div class="cell how">
+          <h4>How it runs</h4>
+          <pre><span class="c"># xDSL reads, then re-prints the MLIR</span>
+Parser(ctx, text).parse_module()
+Printer(stream).print_op(module)
+
+<span class="c"># CIRCT must accept what xDSL printed</span>
+ir.Module.parse(printed_text)</pre>
+          <p>Each of 14 ops runs through six checks. Result: <b>13 pass</b>; the one failure is an op xDSL does not define, not a syntax clash.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="stage-head">
+        <span class="snum">3</span>
+        <h3 class="stage-title">Emit the Verilog</h3>
+        <div class="tools-row">
+          <span class="chip k-cpp">CIRCT</span>
+        </div>
+      </div>
+      <div class="stage-body">
+        <div class="cell why">
+          <h4>Why this tool</h4>
+          <p><b>CIRCT</b> is a real, industrial hardware compiler written in C++. It owns the step that actually produces synthesizable SystemVerilog &mdash; the one thing xDSL cannot do.</p>
+          <p>We reach it through Python (it ships inside the <code>pycde</code> package), so there is no separate program to launch: it runs in the same process.</p>
+        </div>
+        <div class="cell how">
+          <h4>How it runs</h4>
+          <pre><span class="c"># three CIRCT steps, in-process</span>
+m = ir.Module.parse(text)      <span class="c"># read</span>
+run("lower-seq-to-sv", m)      <span class="c"># registers</span>
+circt.export_verilog(m, buf)   <span class="c"># write</span></pre>
+          <p>The lowering step turns <code>seq.compreg</code> into an <code>always_ff</code> block &mdash; the Verilog form of a clocked register.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="stage-head">
+        <span class="snum">4</span>
+        <h3 class="stage-title">Simulate &amp; verify</h3>
+        <div class="tools-row">
+          <span class="chip k-vf">Verilator</span>
+          <span class="chip k-py">NumPy</span>
+          <span class="chip">C++ testbench</span>
+        </div>
+      </div>
+      <div class="stage-body">
+        <div class="cell why">
+          <h4>Why these tools</h4>
+          <p><b>Verilator</b> compiles the SystemVerilog into a fast C++ program that behaves exactly like the circuit &mdash; so we can run it without any physical chip.</p>
+          <p><b>NumPy</b> is the independent judge: it computes the mathematically correct answer, and the circuit&rsquo;s output must match it exactly, bit for bit.</p>
+        </div>
+        <div class="cell how">
+          <h4>How it runs</h4>
+          <pre><span class="c"># build a simulator from the RTL</span>
+verilator --cc --build design.sv tb.cpp
+
+<span class="c"># 1000 random inputs, checked vs NumPy</span>
+assert (sim_out == golden).all()</pre>
+          <p>Stimulus deliberately includes the all-&minus;128 case, the exact spot where sign-handling bugs hide. Every size came out bit-exact.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="stage-head">
+        <span class="snum">5</span>
+        <h3 class="stage-title">Synthesis smoke test</h3>
+        <div class="tools-row">
+          <span class="chip k-vf">Yosys</span>
+        </div>
+      </div>
+      <div class="stage-body">
+        <div class="cell why">
+          <h4>Why this tool</h4>
+          <p>Correct but unbuildable would be useless. <b>Yosys</b> maps the Verilog onto real FPGA building blocks and reports how many it needs &mdash; proving the design is genuine hardware, not just valid text.</p>
+          <p>Nothing is tuned here; it is a survival check, plus a first look at the cost.</p>
+        </div>
+        <div class="cell how">
+          <h4>How it runs</h4>
+          <pre><span class="c"># map to FPGA primitives, then count</span>
+yosys -p "read_verilog design.sv;
+          synth_xilinx -nodsp;
+          stat"</pre>
+          <p>The 16&times;16 design lands at <b>975,360 LUTs</b> and 8,192 flip-flops &mdash; large, because it is a naive test payload, not the product.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="stage-head">
+        <span class="snum">6</span>
+        <h3 class="stage-title">Keep it honest</h3>
+        <div class="tools-row">
+          <span class="chip k-py">pytest</span>
+          <span class="chip">ruff</span>
+          <span class="chip">GitHub Actions</span>
+        </div>
+      </div>
+      <div class="stage-body">
+        <div class="cell why">
+          <h4>Why these tools</h4>
+          <p><b>pytest</b> drives every check above and reports pass/fail. <b>ruff</b> keeps the code clean and catches dead imports. <b>GitHub Actions</b> re-runs all of it on every change.</p>
+          <p>Together they turn the gate answer from a one-time result into a promise that stays true as the project grows.</p>
+        </div>
+        <div class="cell how">
+          <h4>How it runs</h4>
+          <pre><span class="c"># the same commands locally and in CI</span>
+uv run pytest        <span class="c"># 74 passed</span>
+uv run ruff check .
+
+<span class="c"># CI also fails if a results doc drifts</span></pre>
+          <p>The results tables are regenerated from live runs; CI rejects the build if a committed copy is out of date.</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>
+    <b style="color:var(--body);">One relationship to remember:</b> <code>pycde</code> and CIRCT are not two tools &mdash; <code>pip install pycde</code> ships a prebuilt copy of the CIRCT C++ compiler inside it. Pinning <code>pycde==0.11.0</code> is really pinning the CIRCT version, which is why the exact MLIR syntax stays stable.
+  </footer>
+</div>
+
+</body>
+</html>

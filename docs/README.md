@@ -1,0 +1,34 @@
+# Docs
+
+Cross-phase documentation for the lutnn-compiler project. The `.html` files are
+self-contained, styled reports — open them directly in a browser. Per-phase
+deliverables (round-trip matrix, results, findings) live under each phase's own
+`docs/` folder.
+
+## Project overview
+
+- [`project-brief.html`](project-brief.html) — **start here.** Motivation
+  (low-bit LLMs → LUT hardware), what's built, and the plan.
+- [`architecture.md`](architecture.md) — the compiler architecture and the
+  xDSL → CIRCT seam (Mermaid diagrams).
+- [`roadmap.html`](roadmap.html) — the path from the current spine to the
+  Phase 4 research contribution.
+
+## Phase reports
+
+- [`phase1-stage-reports.html`](phase1-stage-reports.html) — Phase 1
+  (back-end spine) stage-by-stage retrospective.
+- [`phase2-report.html`](phase2-report.html) — Phase 2 groundwork: the
+  lookup-table primitive, proven bit-exact.
+
+## Reference
+
+- [`toolchain.html`](toolchain.html) — the tools involved at each stage and
+  what each is responsible for.
+- [`lut-nn-triage.html`](lut-nn-triage.html) — competitive map of LUT-based NN
+  FPGA inference (LogicNets, PolyLUT, NeuraLUT, NeuraLUT-Assemble, DWN …) and
+  where this project's contribution must land.
+
+> The HTML reports are point-in-time snapshots generated during development.
+> The source of truth for current status is always the code, the tests, and each
+> phase's `README.md`.

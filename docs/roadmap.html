@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadmap to Phase 4</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --paper:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb;
+    --ink:#0f1a2b; --body:#33415a; --muted:#697791; --line:#dbe2ec;
+    --seam:#c26a1f; --seam-soft:#f7e7d4; --seam-line:#e5a45f;
+    --py:#215f9e; --py-soft:#e2ecf7;
+    --verify:#1a7d68; --verify-soft:#dcefe9;
+    --danger:#b0453a; --danger-soft:#f6e2df; --danger-line:#e0a59d;
+    --shadow:0 1px 2px rgba(15,26,43,.06), 0 6px 20px rgba(15,26,43,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+      --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+      --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+      --py:#6aa8e8; --py-soft:#16273b;
+      --verify:#48c1a4; --verify-soft:#14312a;
+      --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+    --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+    --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+    --py:#6aa8e8; --py-soft:#16273b;
+    --verify:#48c1a4; --verify-soft:#14312a;
+    --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--paper); color:var(--body);
+    font-family:"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:1000px; margin:0 auto; padding:clamp(28px,5vw,64px) clamp(18px,4vw,40px); }
+
+  .eyebrow {
+    font-family:"IBM Plex Mono", ui-monospace, monospace;
+    font-size:.72rem; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--seam); font-weight:500; margin:0 0 14px;
+  }
+  h1 {
+    font-size:clamp(1.9rem,4.5vw,3rem); line-height:1.08; letter-spacing:-.02em;
+    color:var(--ink); font-weight:700; margin:0 0 16px; text-wrap:balance;
+  }
+  .lede { font-size:clamp(1.02rem,1.6vw,1.15rem); max-width:66ch; color:var(--body); margin:0; }
+  .lede b { color:var(--ink); font-weight:600; }
+
+  /* where-we-are strip */
+  .status-row {
+    display:flex; flex-wrap:wrap; gap:10px; margin:clamp(24px,4vw,34px) 0 0;
+    padding-top:22px; border-top:1px solid var(--line);
+  }
+  .done-tag {
+    font-family:"IBM Plex Mono", monospace; font-size:.74rem; font-weight:600;
+    color:var(--verify); background:var(--verify-soft); border:1px solid var(--verify);
+    border-radius:8px; padding:7px 12px; display:inline-flex; align-items:center; gap:8px;
+  }
+  .done-tag::before { content:"\2713"; font-weight:700; }
+  .status-note { font-size:.86rem; color:var(--muted); align-self:center; }
+
+  /* timeline connector */
+  .plan { margin-top:clamp(30px,5vw,46px); display:flex; flex-direction:column; gap:0; }
+  .step { position:relative; padding-left:0; }
+  .connector { display:flex; justify-content:center; padding:6px 0; color:var(--muted); }
+  .connector svg { width:22px; height:22px; }
+
+  .item {
+    background:var(--surface); border:1px solid var(--line); border-radius:18px;
+    box-shadow:var(--shadow); overflow:hidden; scroll-margin-top:20px;
+  }
+  .i-head {
+    padding:22px clamp(20px,3vw,30px) 18px; border-bottom:1px solid var(--line);
+    display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap;
+  }
+  .i-badge {
+    font-family:"IBM Plex Mono", monospace; font-size:.66rem; font-weight:600;
+    letter-spacing:.08em; text-transform:uppercase;
+    color:var(--surface); background:var(--seam); padding:7px 11px; border-radius:9px;
+    flex:0 0 auto; white-space:nowrap;
+  }
+  .i-badge.now { background:var(--danger); }
+  .i-badge.p2, .i-badge.p3 { background:var(--py); }
+  .i-badge.p4 { background:var(--verify); }
+  .i-badge.ongoing { background:var(--muted); }
+  .i-headtext { flex:1 1 320px; min-width:0; }
+  .i-title { font-size:1.35rem; font-weight:700; color:var(--ink); margin:0 0 4px; letter-spacing:-.015em; }
+  .i-goal { font-size:.94rem; color:var(--muted); margin:0; max-width:62ch; }
+  .i-meta { display:flex; gap:6px; flex-wrap:wrap; align-content:flex-start; }
+  .pill {
+    font-family:"IBM Plex Mono", monospace; font-size:.7rem; font-weight:500;
+    padding:3px 9px; border-radius:20px; border:1px solid var(--line);
+    color:var(--body); background:var(--surface-2); white-space:nowrap;
+  }
+  .pill b { color:var(--muted); font-weight:600; }
+  .pill.k-py  { color:var(--py); border-color:var(--py); background:var(--py-soft); }
+  .pill.k-cpp { color:var(--seam); border-color:var(--seam-line); background:var(--seam-soft); }
+  .pill.k-vf  { color:var(--verify); border-color:var(--verify); background:var(--verify-soft); }
+
+  .i-body { padding:6px clamp(20px,3vw,30px) 8px; }
+  .block { padding:17px 0; border-bottom:1px solid var(--line); }
+  .block:last-child { border-bottom:0; }
+  .block h4 {
+    font-family:"IBM Plex Mono", monospace; font-size:.68rem; letter-spacing:.14em;
+    text-transform:uppercase; margin:0 0 9px; font-weight:600; display:flex; align-items:center; gap:8px;
+  }
+  .block h4::before { content:""; width:14px; height:2px; border-radius:2px; background:currentColor; display:inline-block; }
+  .block.approach h4 { color:var(--verify); }
+  .block.whynow h4 { color:var(--py); }
+  .block.risks h4 { color:var(--danger); }
+  .block.done h4 { color:var(--seam); }
+  .block p { margin:0; font-size:.94rem; color:var(--body); max-width:74ch; }
+  .block ul { margin:2px 0 0; padding-left:18px; font-size:.94rem; color:var(--body); max-width:74ch; }
+  .block li { margin:5px 0; }
+  .block li b { color:var(--ink); font-weight:600; }
+
+  code {
+    font-family:"IBM Plex Mono", monospace; font-size:.85em;
+    background:var(--surface-2); border:1px solid var(--line); border-radius:5px;
+    padding:1px 5px; color:var(--ink); word-break:break-word;
+  }
+  .done p { color:var(--body); }
+  .done .crit {
+    display:inline-block; margin-top:2px; font-family:"IBM Plex Mono", monospace;
+    font-size:.82rem; color:var(--seam); background:var(--seam-soft);
+    border:1px solid var(--seam-line); border-radius:7px; padding:6px 11px;
+  }
+
+  footer { margin-top:44px; padding-top:20px; border-top:1px solid var(--line); font-size:.85rem; color:var(--muted); }
+  footer b { color:var(--body); font-weight:600; }
+  footer .arc { font-family:"IBM Plex Mono", monospace; color:var(--body); font-size:.82rem; }
+
+  @media (max-width:640px) {
+    .i-meta { width:100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Phase 1 complete &middot; the road ahead</p>
+  <h1>Roadmap to Phase 4</h1>
+  <p class="lede">Phase 1 proved the back-end spine: MLIR text in the <code>hw</code>/<code>comb</code>/<code>seq</code> dialects becomes verified, synthesizable Verilog. The plan below builds up to the research contribution one layer at a time, <b>each step reusing the proven seam so the back end never has to change.</b></p>
+
+  <div class="status-row">
+    <span class="done-tag">Phase 1: back-end spine</span>
+    <span class="status-note">gate answered &middot; matmul bit-exact &middot; CI green</span>
+  </div>
+
+  <div class="plan">
+
+    <!-- STEP 1: NOW -->
+    <div class="step">
+      <div class="item" id="now">
+        <div class="i-head">
+          <span class="i-badge now">Now</span>
+          <div class="i-headtext">
+            <h2 class="i-title">Close the IR gaps in xDSL</h2>
+            <p class="i-goal">Add the memory op and synthesis-attribute support that later lowering will need to target.</p>
+          </div>
+          <div class="i-meta">
+            <span class="pill"><b>effort</b> small</span>
+            <span class="pill k-py">xDSL</span>
+          </div>
+        </div>
+        <div class="i-body">
+          <div class="block approach">
+            <h4>Approach</h4>
+            <p>Write IRDL op definitions for a memory op (CIRCT&rsquo;s <code>seq.hlmem</code> / <code>seq.firmem</code> family) and enough of the <code>sv</code> dialect to carry attributes like <code>ram_style</code>. Each new op runs through the existing round-trip gate harness before it is trusted.</p>
+          </div>
+          <div class="block whynow">
+            <h4>Why now</h4>
+            <p>The Phase 1 findings flagged this as the one real gap: xDSL models only three <code>seq</code> ops and no <code>sv</code> dialect at all, so <b>Phase 4&rsquo;s LUT-vs-BRAM mapping currently has nothing to lower to.</b> Adding it now &mdash; before the dialect depends on it &mdash; is cheapest, and each op is a ~45-line addition, not a fork.</p>
+          </div>
+          <div class="block risks">
+            <h4>Risks &amp; unknowns</h4>
+            <p>CIRCT&rsquo;s memory-op assembly format is the fiddly part; the gate harness will catch any mismatch. Worth attempting upstream in xDSL so we do not carry a patched fork.</p>
+          </div>
+          <div class="block done">
+            <h4>Done when</h4>
+            <span class="crit">new ops pass the round-trip gate and appear in the matrix</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="connector" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>
+
+    <!-- STEP 2: PHASE 2 -->
+    <div class="step">
+      <div class="item" id="p2">
+        <div class="i-head">
+          <span class="i-badge p2">Phase 2</span>
+          <div class="i-headtext">
+            <h2 class="i-title">Define the lutnn dialect</h2>
+            <p class="i-goal">A dialect that represents a LUT-based low-bit neural-network layer: table-lookup ops, low-bit types, layer structure.</p>
+          </div>
+          <div class="i-meta">
+            <span class="pill"><b>effort</b> medium</span>
+            <span class="pill k-py">xDSL</span>
+            <span class="pill k-py">NumPy</span>
+          </div>
+        </div>
+        <div class="i-body">
+          <div class="block approach">
+            <h4>Approach</h4>
+            <p>Define the dialect in xDSL (IRDL), then write an importer that reads a trained low-bit model and emits <code>lutnn</code> MLIR. No lowering yet &mdash; the milestone is to <i>represent</i> a layer and round-trip-print it, exactly the discipline Phase 1 used for the back end.</p>
+          </div>
+          <div class="block whynow">
+            <h4>Why now</h4>
+            <p>This is the input language for everything downstream, and it sits on the <b>left of the proven seam</b>. Because the MLIR-text handoff is already validated, a new front-end dialect slots in without touching the emitter.</p>
+          </div>
+          <div class="block risks">
+            <h4>Risks &amp; unknowns</h4>
+            <p>Choosing the right abstraction level &mdash; high enough to optimize over, low enough to stay lowerable. Getting this wrong is expensive later, so prototype the lowering shape before locking the ops down.</p>
+          </div>
+          <div class="block done">
+            <h4>Done when</h4>
+            <span class="crit">a small quantized layer imports and prints valid lutnn MLIR</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="connector" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>
+
+    <!-- STEP 3: PHASE 3 -->
+    <div class="step">
+      <div class="item" id="p3">
+        <div class="i-head">
+          <span class="i-badge p3">Phase 3</span>
+          <div class="i-headtext">
+            <h2 class="i-title">Build the lowering pipeline</h2>
+            <p class="i-goal">Rewrite lutnn ops down into the gated hw/comb/seq ops the Phase 1 emitter already turns into Verilog.</p>
+          </div>
+          <div class="i-meta">
+            <span class="pill"><b>effort</b> medium</span>
+            <span class="pill k-py">xDSL passes</span>
+            <span class="pill k-cpp">CIRCT</span>
+            <span class="pill k-vf">Verilator</span>
+          </div>
+        </div>
+        <div class="i-body">
+          <div class="block approach">
+            <h4>Approach</h4>
+            <p>Write xDSL rewrite passes that turn each table lookup into a ROM-or-mux structure built from the primitive ops. The Phase 1 back end is <b>reused unchanged</b> &mdash; that reuse is the entire reason the seam was designed as it was. Verification extends the existing golden-model harness from a matmul to a whole layer.</p>
+          </div>
+          <div class="block whynow">
+            <h4>Why now</h4>
+            <p>It connects the new front end to the proven back end and produces the first end-to-end <code>NN &rarr; Verilog</code> result. Nothing downstream can be measured until this baseline exists.</p>
+          </div>
+          <div class="block risks">
+            <h4>Risks &amp; unknowns</h4>
+            <p>Table-encoding choices affect both correctness and area. Correctness is the priority: the layer-level golden model must be trustworthy before any optimization is allowed to touch the IR.</p>
+          </div>
+          <div class="block done">
+            <h4>Done when</h4>
+            <span class="crit">a lutnn layer lowers, emits Verilog, and is bit-exact in simulation</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="connector" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>
+
+    <!-- STEP 4: PHASE 4 -->
+    <div class="step">
+      <div class="item" id="p4">
+        <div class="i-head">
+          <span class="i-badge p4">Phase 4</span>
+          <div class="i-headtext">
+            <h2 class="i-title">Optimization passes &amp; exploration</h2>
+            <p class="i-goal">The research contribution &mdash; make the design small and fast, and drive the trade-off space automatically.</p>
+          </div>
+          <div class="i-meta">
+            <span class="pill"><b>effort</b> large</span>
+            <span class="pill k-py">xDSL passes</span>
+            <span class="pill k-vf">Yosys</span>
+            <span class="pill">DSE driver</span>
+          </div>
+        </div>
+        <div class="i-body">
+          <div class="block approach">
+            <h4>Approach</h4>
+            <ul>
+              <li><b>Table sharing</b> across neurons &mdash; reuse one table where many neurons agree.</li>
+              <li><b>Table symmetrization</b> &mdash; exploit symmetry to halve table size.</li>
+              <li><b>LUT-vs-BRAM mapping</b> &mdash; decide per table where it should live (needs the memory op from step&nbsp;Now).</li>
+              <li><b>Automatic retiming</b> &mdash; move registers to shorten the critical path.</li>
+              <li>A <b>design-space exploration driver</b> that sweeps configurations and reads area/timing back from the Yosys harness.</li>
+            </ul>
+          </div>
+          <div class="block whynow">
+            <h4>Why now</h4>
+            <p>Optimization is only meaningful once there is a correct, measured baseline to improve on &mdash; which Phase 3 provides. This is where the naive numbers from Phase 1&rsquo;s synthesis smoke test (975k LUTs for 16&times;16) actually come down.</p>
+          </div>
+          <div class="block risks">
+            <h4>Risks &amp; unknowns</h4>
+            <p>Every pass must <b>provably preserve correctness</b>, so the regression suite has to be strong before this starts. Retiming in particular needs timing data, not just area &mdash; see the ongoing work below.</p>
+          </div>
+          <div class="block done">
+            <h4>Done when</h4>
+            <span class="crit">measurable area/timing gains over baseline, bit-exact, reported by the DSE driver</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="connector" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg></div>
+
+    <!-- STEP 5: ONGOING -->
+    <div class="step">
+      <div class="item" id="ongoing">
+        <div class="i-head">
+          <span class="i-badge ongoing">Ongoing</span>
+          <div class="i-headtext">
+            <h2 class="i-title">Scale &amp; harden the harness</h2>
+            <p class="i-goal">Grow the verification and measurement rig alongside the compiler so it never becomes the bottleneck.</p>
+          </div>
+          <div class="i-meta">
+            <span class="pill"><b>effort</b> continuous</span>
+            <span class="pill k-vf">Verilator</span>
+            <span class="pill k-vf">Yosys</span>
+          </div>
+        </div>
+        <div class="i-body">
+          <div class="block approach">
+            <h4>Approach</h4>
+            <p>Add timing reports (not just area) from the synthesis flow, waveform dumps for debugging, and a chosen target part once one is decided. Keep every new op flowing through the round-trip gate.</p>
+          </div>
+          <div class="block whynow">
+            <h4>Why now</h4>
+            <p>Today&rsquo;s harness proves correctness and measures area &mdash; enough for Phase 1. Phase 4&rsquo;s retiming and exploration need <b>timing feedback</b> too, so the rig has to grow just ahead of the passes that consume it.</p>
+          </div>
+          <div class="block done">
+            <h4>Done when</h4>
+            <span class="crit">the DSE driver can read timing, not just area</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>
+    <b>The one invariant across all of it:</b> everything crosses the xDSL&nbsp;&rarr;&nbsp;CIRCT boundary as MLIR text, and that boundary is already proven.
+    <div class="arc" style="margin-top:8px;">now &middot; close IR gaps  &rarr;  P2 &middot; lutnn dialect  &rarr;  P3 &middot; lowering  &rarr;  P4 &middot; optimize + explore</div>
+  </footer>
+</div>
+
+</body>
+</html>
