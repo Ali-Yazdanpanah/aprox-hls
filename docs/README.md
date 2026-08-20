@@ -14,6 +14,12 @@ deliverables (round-trip matrix, results, findings) live under each phase's own
 - [`roadmap.html`](reports/roadmap.html) — the path from the current spine to the
   Phase 4 research contribution.
 
+## For engineers changing the code
+
+- [`dev-guide.html`](reports/dev-guide.html) — **the developer onboarding.** Mental
+  model, repo map, full API reference for the core and both phases, setup, change
+  recipes, and the invariants not to break. Enough to start modifying the repo.
+
 ## Phase reports
 
 - [`phase1-stage-reports.html`](reports/phase1-stage-reports.html) — Phase 1

@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lutnn Dev Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --paper:#eef1f6; --surface:#ffffff; --surface-2:#f6f8fb;
+    --ink:#0f1a2b; --body:#33415a; --muted:#697791; --line:#dbe2ec;
+    --seam:#c26a1f; --seam-soft:#f7e7d4; --seam-line:#e5a45f;
+    --py:#215f9e; --py-soft:#e2ecf7;
+    --verify:#1a7d68; --verify-soft:#dcefe9;
+    --danger:#b0453a; --danger-soft:#f6e2df; --danger-line:#e0a59d;
+    --code:#0f1725; --code-ink:#d6e2f2;
+    --shadow:0 1px 2px rgba(15,26,43,.06), 0 6px 20px rgba(15,26,43,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+      --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+      --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+      --py:#6aa8e8; --py-soft:#16273b;
+      --verify:#48c1a4; --verify-soft:#14312a;
+      --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+      --code:#060b13; --code-ink:#c7d5ea;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper:#0b111c; --surface:#131c2b; --surface-2:#0f1725;
+    --ink:#eaf0f8; --body:#b6c2d6; --muted:#7c8aa2; --line:#243149;
+    --seam:#f0954a; --seam-soft:#2a1e11; --seam-line:#7a5227;
+    --py:#6aa8e8; --py-soft:#16273b;
+    --verify:#48c1a4; --verify-soft:#14312a;
+    --danger:#e88379; --danger-soft:#331915; --danger-line:#6e3129;
+    --code:#060b13; --code-ink:#c7d5ea;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 26px rgba(0,0,0,.35);
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--body);
+    font-family:"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; line-height:1.6; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1000px; margin:0 auto; padding:clamp(26px,5vw,60px) clamp(18px,4vw,40px); }
+
+  .eyebrow { font-family:"IBM Plex Mono", monospace; font-size:.72rem; letter-spacing:.18em; text-transform:uppercase; color:var(--seam); font-weight:500; margin:0 0 13px; }
+  h1 { font-size:clamp(1.9rem,4.6vw,2.9rem); line-height:1.07; letter-spacing:-.02em; color:var(--ink); font-weight:700; margin:0 0 15px; text-wrap:balance; }
+  .lede { font-size:clamp(1.02rem,1.6vw,1.16rem); max-width:70ch; color:var(--body); margin:0; }
+  .lede b { color:var(--ink); font-weight:600; }
+
+  h2 { font-size:clamp(1.3rem,2.5vw,1.7rem); color:var(--ink); font-weight:700; letter-spacing:-.015em; margin:clamp(40px,6vw,58px) 0 8px; scroll-margin-top:20px; display:flex; gap:11px; align-items:baseline; }
+  h2 .n { font-family:"IBM Plex Mono",monospace; font-size:.85rem; color:var(--seam); font-weight:600; }
+  h3 { font-size:1.08rem; color:var(--ink); font-weight:700; margin:26px 0 8px; }
+  .sub { font-size:.94rem; color:var(--muted); margin:0 0 18px; max-width:74ch; }
+  p.tx { font-size:.97rem; color:var(--body); max-width:74ch; margin:0 0 13px; }
+  p.tx b { color:var(--ink); font-weight:600; }
+  a { color:var(--py); }
+
+  code { font-family:"IBM Plex Mono",monospace; font-size:.85em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px; color:var(--ink); }
+  pre { margin:14px 0; background:var(--code); border:1px solid var(--line); border-radius:12px; padding:15px 17px; overflow-x:auto; box-shadow:var(--shadow); }
+  pre code { background:none; border:0; padding:0; color:var(--code-ink); font-size:.82rem; line-height:1.55; white-space:pre; }
+  pre code .c { color:#6b8199; } /* comment */
+  pre code .k { color:#e0a45f; } /* keyword-ish accent */
+  pre code .s { color:#7fc8b0; } /* string/value */
+
+  /* TOC */
+  .toc { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px 20px; box-shadow:var(--shadow); margin-top:26px; }
+  .toc h4 { font-family:"IBM Plex Mono",monospace; font-size:.66rem; letter-spacing:.13em; text-transform:uppercase; color:var(--muted); margin:0 0 11px; font-weight:600; }
+  .toc ol { margin:0; padding:0; list-style:none; columns:2; column-gap:28px; }
+  .toc li { margin:0 0 7px; font-size:.9rem; break-inside:avoid; }
+  .toc li a { text-decoration:none; color:var(--body); }
+  .toc li a:hover { color:var(--py); }
+  .toc li .num { font-family:"IBM Plex Mono",monospace; color:var(--seam); font-size:.8rem; margin-right:8px; }
+  @media (max-width:640px){ .toc ol { columns:1; } }
+
+  .callout { border-left:3px solid var(--seam); background:var(--seam-soft); padding:13px 17px; border-radius:0 10px 10px 0; margin:16px 0; }
+  .callout p { margin:0; font-size:.92rem; color:var(--body); } .callout b { color:var(--seam); }
+  .callout.v { border-color:var(--verify); background:var(--verify-soft); } .callout.v b { color:var(--verify); }
+  .callout.d { border-color:var(--danger); background:var(--danger-soft); } .callout.d b { color:var(--danger); }
+
+  /* API entries */
+  .api { border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow); margin:12px 0; overflow:hidden; }
+  .api .sig { font-family:"IBM Plex Mono",monospace; font-size:.82rem; color:var(--ink); background:var(--surface-2); padding:11px 15px; border-bottom:1px solid var(--line); overflow-x:auto; white-space:pre; }
+  .api .sig b { color:var(--py); font-weight:600; }
+  .api .doc { padding:11px 15px; font-size:.9rem; color:var(--body); }
+  .api .doc code { font-size:.82em; }
+  .path { font-family:"IBM Plex Mono",monospace; font-size:.72rem; color:var(--muted); margin:20px 0 2px; letter-spacing:.02em; }
+
+  table { border-collapse:collapse; width:100%; font-size:.87rem; margin:14px 0; }
+  .table-shell { overflow-x:auto; border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow); background:var(--surface); }
+  th, td { text-align:left; padding:9px 13px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:.7rem; letter-spacing:.05em; text-transform:uppercase; background:var(--surface-2); }
+  tbody tr:last-child td { border-bottom:0; }
+  td code, th code { font-size:.82em; white-space:nowrap; }
+
+  .recipe { border:1px solid var(--line); border-radius:12px; background:var(--surface); box-shadow:var(--shadow); padding:15px 18px; margin:12px 0; }
+  .recipe h3 { margin:0 0 8px; font-size:1rem; }
+  .recipe p { margin:0 0 8px; font-size:.9rem; color:var(--body); } .recipe p:last-child{margin-bottom:0;}
+
+  ul.tight { margin:8px 0; padding-left:20px; } ul.tight li { margin:6px 0; font-size:.92rem; }
+  ul.tight li b { color:var(--ink); }
+
+  footer { margin-top:48px; padding-top:20px; border-top:1px solid var(--line); font-size:.82rem; color:var(--muted); max-width:74ch; }
+  footer b { color:var(--body); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">Engineering guide &middot; read this, then change the repo</p>
+  <h1>Working on lutnn-compiler</h1>
+  <p class="lede">A compiler that turns <b>low-bit LLM layers into lookup-table circuits on FPGAs</b>. This page is the whole system for someone who will modify it: the mental model, the code map, every public API, how to run it, concrete change recipes, and the invariants you must not break. The codebase is small (~2.6k lines of Python); this is longer than the code it describes on purpose.</p>
+
+  <nav class="toc">
+    <h4>Contents</h4>
+    <ol>
+      <li><span class="num">01</span><a href="#model">The mental model</a></li>
+      <li><span class="num">02</span><a href="#map">Repo map</a></li>
+      <li><span class="num">03</span><a href="#core">The core spine (API)</a></li>
+      <li><span class="num">04</span><a href="#phase1">Phase 1: the matmul + gate</a></li>
+      <li><span class="num">05</span><a href="#phase2">Phase 2: LUTs, layers, sharing</a></li>
+      <li><span class="num">06</span><a href="#run">Setup &amp; running</a></li>
+      <li><span class="num">07</span><a href="#recipes">Change recipes</a></li>
+      <li><span class="num">08</span><a href="#gotchas">Conventions &amp; gotchas</a></li>
+      <li><span class="num">09</span><a href="#invariants">Invariants: don't break these</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="model"><span class="n">01</span> The mental model</h2>
+  <p class="tx">One idea explains the whole architecture: <b>the compiler is split at a seam, and the seam is a plain string of MLIR text.</b></p>
+  <pre><code>your front end  ──▶  MLIR text (hw / comb / seq dialects)  ──▶  CIRCT  ──▶  SystemVerilog
+                     └── the seam: just a str ──┘                └── verify (Verilator) / measure (Yosys)</code></pre>
+  <p class="tx">Everything left of the seam <i>produces</i> MLIR text. Everything right of it <i>consumes</i> text and is industrial, verified, and never changes. That right-hand side is the <b>core</b> (<code>core/lutc</code>). The left-hand side is a <b>phase</b> (<code>phases/phaseN/lutc_phaseN</code>) &mdash; Phase 1 emits a matmul, Phase 2 emits LUTs, a future phase emits a real <code>lutnn</code> dialect.</p>
+  <div class="callout v"><p><b>The one rule that keeps this stable:</b> a phase package imports the <code>lutc</code> core; <b>the core never imports a phase</b>. That one-way dependency is why you can add or rewrite a phase without touching &mdash; or reverifying &mdash; the back end.</p></div>
+  <p class="tx">The second idea is the working method: <b>prove everything through the spine.</b> Phase 1 didn't assume CIRCT would accept xDSL's output &mdash; it measured it (the "gate"). Phase 2 didn't assume a table becomes correct hardware &mdash; it simulated every address. When you add something, you extend that chain of evidence rather than trusting it.</p>
+
+  <h2 id="map"><span class="n">02</span> Repo map</h2>
+  <pre><code><span class="c"># the shared, phase-independent back end — imported by every phase, imports none</span>
+core/lutc/
+  verilog.py     MLIR text ─▶ CIRCT ─▶ SystemVerilog     (the only file that touches CIRCT)
+  tools.py       locate + run verilator / yosys          (env-driven, WSL-aware)
+  synth.py       run Yosys, parse resource counts
+  __init__.py    re-exports the public surface of all three
+
+<span class="c"># one folder per phase; each is a package lutc_phaseN that imports lutc</span>
+phases/
+  phase1/                              <span class="c"># COMPLETE — bring up spine, prove on a matmul</span>
+    lutc_phase1/
+      matmul.py     int8 matmul generator (emits MLIR text)
+      roundtrip.py  the xDSL→CIRCT gate probe (the phase's central experiment)
+      golden.py     NumPy reference + bit-packing contract
+      verilator.py  matmul simulation harness
+      yosys.py      matmul synthesis harness (thin wrapper over core/synth)
+    tests/  scripts/  examples/  docs/  README.md
+  phase2/                              <span class="c"># LUT primitive proven; dialect pending</span>
+    lutc_phase2/
+      lut.py        one combinational LUT as MLIR (mux tree)
+      lutsim.py     exhaustive Verilator check of any addr→y module
+      neuron.py     low-bit neuron modeled as a truth table (front-end stand-in)
+      layer.py      a bank of neuron-LUTs, lowered naive vs. table-shared
+    tests/  scripts/  docs/  README.md
+
+docs/              architecture.md + reports/ (the HTML write-ups)
+pyproject.toml     packaging (one line per phase), pytest, ruff
+build-sim/         generated RTL + sim/synth objects (gitignored, per phase)</code></pre>
+
+  <h2 id="core"><span class="n">03</span> The core spine &mdash; API</h2>
+  <p class="sub">This is the stable surface every phase builds on. Import it as <code>from lutc import ...</code>.</p>
+
+  <p class="path">core/lutc/verilog.py &mdash; the only CIRCT contact point</p>
+  <div class="api"><div class="sig"><b>emit_verilog</b>(module_text: str, *, split=False, location_comments=False) -> str</div>
+    <div class="doc">Parse a complete MLIR module (<code>hw</code>/<code>comb</code>/<code>seq</code>), run the <code>lower-seq-to-sv</code> pass, and export SystemVerilog. Raises <code>CirctError</code> on any parse/lower/export failure. Location comments are off by default, which makes the output <b>byte-stable</b> &mdash; so comparing two emissions is a real equivalence check. <code>split=True</code> returns one-file-per-module output with <code>// ----- name</code> banners.</div></div>
+  <div class="api"><div class="sig"><b>circt_parse_check</b>(module_text: str) -> None</div>
+    <div class="doc">Parse with CIRCT and discard. Raises <code>CirctError</code> if CIRCT won't accept the text. This <i>is</i> the measurement in the round-trip gate &mdash; use it to check that generated MLIR is valid without compiling it.</div></div>
+  <div class="api"><div class="sig"><b>to_verilog</b>(xdsl_module: ModuleOp, *, split=False, location_comments=False) -> str</div>
+    <div class="doc">The xDSL-facing entry point: print an xDSL <code>ModuleOp</code> to text (<code>xdsl_to_text</code>) then hand it to <code>emit_verilog</code>. Use this once a real dialect exists; today the phases emit text directly and call <code>emit_verilog</code>.</div></div>
+  <p class="tx"><code>LOWER_TO_SV_PIPELINE = "builtin.module(lower-seq-to-sv)"</code> &mdash; the pass run before export. <code>seq.compreg</code>/<code>seq.firreg</code> become <code>sv.reg</code> + <code>always_ff</code>; <code>comb</code>/<code>hw</code> ops export as-is. CIRCT is the bindings bundled in the <code>pycde</code> wheel (<code>from pycde import circt</code>) &mdash; there is no separate <code>circt</code> package.</p>
+
+  <p class="path">core/lutc/tools.py &mdash; finding and running EDA binaries</p>
+  <div class="api"><div class="sig"><b>toolchain</b>() -> Toolchain</div>
+    <div class="doc">Process-wide toolchain, read once from the environment (cached). Returns a frozen <code>Toolchain</code>.</div></div>
+  <div class="api"><div class="sig">Toolchain.<b>run</b>(tool: str, *args, cwd=None, timeout=1800) -> CompletedProcess</div>
+    <div class="doc">Run <code>[*wrapper, tool, *args]</code>, capturing output; raise <code>ToolError</code> (which carries the tool's own stderr/stdout) on non-zero exit. Also: <code>.verilator</code>, <code>.yosys</code>, <code>.wrapper</code>, <code>.has_verilator</code>, <code>.has_yosys</code>, and <code>.guest_path(p)</code> (Windows→<code>/mnt/...</code> when driving through WSL).</div></div>
+  <div class="table-shell"><table>
+    <thead><tr><th>Env var</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>LUTC_VERILATOR</code></td><td>path to the verilator binary, <i>as the tool env sees it</i> (a WSL path when wrapped)</td></tr>
+      <tr><td><code>LUTC_YOSYS</code></td><td>path to the yosys binary</td></tr>
+      <tr><td><code>LUTC_TOOL_WRAPPER</code></td><td>argv prefix, e.g. <code>wsl -d Ubuntu -e</code>. Empty on Linux/CI.</td></tr>
+    </tbody>
+  </table></div>
+
+  <p class="path">core/lutc/synth.py &mdash; synthesis + resource accounting</p>
+  <div class="api"><div class="sig"><b>synthesize_sv</b>(sv_text: str, top: str, build_dir, *, flow="xilinx-nodsp", tools=None, timeout=3600) -> SynthResult</div>
+    <div class="doc">Write <code>sv_text</code> to <code>build_dir/design.sv</code>, run Yosys (<code>read_verilog -sv</code> → the flow → <code>stat -top</code>), parse the design-hierarchy totals. <code>FLOWS</code> = <code>xilinx</code> (DSP-inferring) and <code>xilinx-nodsp</code> (arithmetic in fabric &mdash; the LUT number that matters). <code>SynthResult</code> exposes <code>.luts</code>, <code>.flip_flops</code>, <code>.dsps</code>, <code>.carry</code>, <code>.muxf</code>, <code>.total_cells</code>, <code>.cells</code>.</div></div>
+
+  <h2 id="phase1"><span class="n">04</span> Phase 1 &mdash; the matmul and the gate</h2>
+  <p class="sub">Phase 1's job was to answer one question and prove the spine. Read <code>phases/phase1/docs/</code> for the write-ups; the code is the spec.</p>
+  <p class="path">lutc_phase1/matmul.py</p>
+  <div class="api"><div class="sig"><b>MatmulSpec</b>(m, k=None, n=None, a_width=8, b_width=8, acc_width=32, sync_reset=False)</div>
+    <div class="doc"><code>MatmulSpec(n)</code> is the square n&times;n case. Flat bit-vector ports (<code>a</code>, <code>b</code>, <code>c</code>); one registered output cycle. <code>generate_matmul_mlir(spec | int) -> str</code> returns the module.</div></div>
+  <p class="tx">The generator is worth reading as the reference for <b>how to emit MLIR by hand</b>: the <code>_Body</code> helper hands out fresh SSA names and has idioms for <code>comb.extract</code>, sign-extension (there is no <code>comb.sext</code> &mdash; it's replicate+concat), a balanced <code>comb.add</code> tree, and <code>comb.concat</code> (which is <b>most-significant-first</b>, so element lists get reversed).</p>
+  <p class="path">lutc_phase1/roundtrip.py &mdash; the gate probe</p>
+  <div class="api"><div class="sig"><b>CASES</b>: tuple[Case, ...] &nbsp;&nbsp; <b>run_case</b>(case: Case) -> Result</div>
+    <div class="doc">Each <code>Case(op, mlir, note)</code> is one op as a complete module. <code>run_case</code> runs six <code>STAGES</code> (CIRCT-parses-source, xDSL-parses, xDSL-prints, <b><code>GATE_STAGE</code></b>=circt-parses-xDSL-output, verilog-exports, verilog-matches-source), stopping at the first failure. The gate result is what <code>scripts/gen_roundtrip_matrix.py</code> tabulates. <b>13/14 ops pass</b>; <code>seq.firreg</code> is an xfail (xDSL 0.69.0 has no such op).</div></div>
+  <p class="tx"><code>golden.py</code> holds the NumPy reference (<code>golden_matmul</code>, <code>random_operands</code>) and the bit-packing contract (<code>pack_matrix</code>/<code>unpack_matrix</code>/<code>value_to_words</code>/<code>words_to_value</code>). <code>verilator.py</code> builds a C++ testbench and runs it (<code>build_sim</code>, <code>run_sim</code>, <code>simulate_matmul</code>); <code>yosys.py</code>'s <code>synthesize(spec, build_dir, ...)</code> is now a thin wrapper over <code>synthesize_sv</code>.</p>
+
+  <h2 id="phase2"><span class="n">05</span> Phase 2 &mdash; LUTs, layers, and the sharing experiment</h2>
+  <p class="path">lutc_phase2/lut.py &mdash; the primitive</p>
+  <div class="api"><div class="sig"><b>LutSpec</b>(name, addr_bits, out_width, table: tuple[int,...]) &nbsp; <b>generate_lut_mlir</b>(spec) -> str</div>
+    <div class="doc">One combinational table, realized as a balanced <code>comb.mux</code> tree over <code>hw.constant</code> leaves selected by the address bits (LSB first). <code>table</code> must have <code>2**addr_bits</code> entries, each an unsigned <code>out_width</code>-bit value. <code>render_lut_module(name, addr_bits, out_width, table)</code> returns just the module (reused to emit many). <code>lut_eval(spec, addr)</code> is the reference. Every op used passed the Phase 1 gate.</div></div>
+  <p class="path">lutc_phase2/lutsim.py &mdash; exhaustive simulation</p>
+  <div class="api"><div class="sig"><b>simulate_combinational</b>(mlir, top, addr_bits, out_width, build_dir, *, tools=None, clean=False) -> list[int]</div>
+    <div class="doc">Build a Verilator model of any module with ports <code>%addr : iK</code> / <code>y : iW</code> and drive <b>every</b> address, returning the output per address. <code>simulate_lut(spec, build_dir)</code> wraps it. Guards: <code>addr_bits &le; 20</code>, <code>out_width &le; 64</code>.</div></div>
+  <p class="path">lutc_phase2/neuron.py + layer.py &mdash; the front-end stand-in and the experiment</p>
+  <div class="api"><div class="sig"><b>random_layer</b>(num_neurons, *, fan_in, in_bits, out_width, weight_levels=(-1,0,1), seed=0) -> list[LutSpec]</div>
+    <div class="doc"><code>NeuronSpec(weights, in_bits, out_width)</code> + <code>neuron_table</code> model a low-bit neuron (ReLU'd weighted sum) as a table. <code>random_layer</code> makes a deterministic bank of them &mdash; a stand-in with realistic table statistics until the real LUTNN lands.</div></div>
+  <div class="api"><div class="sig"><b>generate_layer_mlir</b>(specs, *, share: bool, top="layer") -> LayerMLIR</div>
+    <div class="doc">Lower a layer two ways: <code>share=False</code> emits one module per neuron; <code>share=True</code> emits each distinct table once. Returns <code>.text</code>, <code>.top</code>, <code>.addr_bits</code>, <code>.out_width</code>, <code>.num_neurons</code>, <code>.num_modules</code>. <code>scripts/sharing_experiment.py</code> synthesizes both and compares.</div></div>
+  <div class="callout"><p><b>Live finding baked into the code:</b> plain identical-table sharing yields <b>0% LUT saving</b> &mdash; Yosys already dedups it. The open research lever is <i>symmetry-aware</i> equivalence (tables equal under input permutation/negation), which structural hashing misses. See <code>docs/reports/phase2-report.html</code>.</p></div>
+
+  <h2 id="run"><span class="n">06</span> Setup &amp; running</h2>
+  <pre><code><span class="c"># install (Python 3.12); pulls xdsl, pycde/CIRCT, numpy, pytest, ruff</span>
+uv sync --extra dev
+
+<span class="c"># run everything; pytest discovers phases/*/tests</span>
+uv run pytest
+uv run pytest -m "not slow"        <span class="c"># skip anything that builds a sim or runs synth</span>
+uv run pytest phases/phase2        <span class="c"># one phase</span>
+
+<span class="c"># lint / format (must pass in CI)</span>
+uv run ruff check .
+uv run ruff format .</code></pre>
+  <p class="tx"><b>EDA tools.</b> The pure-compiler tests need nothing external. Simulation/synthesis tests are marked <code>slow</code> + <code>needs_verilator</code> / <code>needs_yosys</code> and <b>skip cleanly</b> (never fail) when the tool is absent &mdash; the per-phase <code>conftest.py</code> enforces that. Point them at your tools with the env vars. Windows checkout driving OSS CAD Suite in WSL:</p>
+  <pre><code>$env:LUTC_TOOL_WRAPPER = "wsl -d Ubuntu -e"
+$env:LUTC_VERILATOR    = "/home/you/oss-cad-suite/bin/verilator"
+$env:LUTC_YOSYS        = "/home/you/oss-cad-suite/bin/yosys"</code></pre>
+  <p class="tx">Generated RTL and tool objects land in <code>phases/phaseN/build-sim/</code> (gitignored) &mdash; a failing run leaves the <code>design.sv</code>, <code>design.mlir</code>, and tool logs there to inspect.</p>
+
+  <h2 id="recipes"><span class="n">07</span> Change recipes</h2>
+
+  <div class="recipe"><h3>Emit Verilog from MLIR text</h3>
+  <pre><code>from lutc import emit_verilog
+sv = emit_verilog("hw.module @f(in %a: i8, out y: i8) { hw.output %a : i8 }")</code></pre></div>
+
+  <div class="recipe"><h3>Add an op to the round-trip gate</h3>
+  <p>Append a <code>Case(op, mlir, note)</code> to <code>CASES</code> in <code>phases/phase1/lutc_phase1/roundtrip.py</code> with the op wrapped in a complete <code>hw.module</code>. Run <code>uv run pytest -k roundtrip</code>, then regenerate the evidence table: <code>uv run python phases/phase1/scripts/gen_roundtrip_matrix.py</code>. CI fails if that file is stale.</p></div>
+
+  <div class="recipe"><h3>Simulate any combinational module, exhaustively</h3>
+  <pre><code>from lutc_phase2.lutsim import simulate_combinational
+out = simulate_combinational(mlir, "top", addr_bits=8, out_width=4, build_dir=Path("build-sim/x"))</code></pre>
+  <p>Requires ports named <code>%addr</code> / <code>y</code>. For a single table use <code>simulate_lut(spec, build_dir)</code>.</p></div>
+
+  <div class="recipe"><h3>Measure a design's FPGA cost</h3>
+  <pre><code>from lutc import emit_verilog, synthesize_sv
+r = synthesize_sv(emit_verilog(mlir), "top", Path("build-sim/x"), flow="xilinx-nodsp")
+print(r.luts, r.flip_flops, r.total_cells)</code></pre></div>
+
+  <div class="recipe"><h3>Add a new phase</h3>
+  <p>1. <code>phases/phase3/lutc_phase3/__init__.py</code> (+ <code>tests/</code>, <code>docs/</code>). 2. Add <code>"phases/phase3/lutc_phase3"</code> to <code>[tool.hatch.build.targets.wheel] packages</code> in <code>pyproject.toml</code> and re-run <code>uv sync</code>. 3. Import the core (<code>from lutc import emit_verilog</code>), never another phase. <code>pytest</code> discovers the new tests automatically.</p></div>
+
+  <div class="recipe"><h3>The doc/example generators</h3>
+  <p><code>gen_roundtrip_matrix.py</code>, <code>gen_examples.py</code> (Phase 1) and <code>sharing_experiment.py</code> (Phase 2) regenerate committed artifacts from live runs. CI checks the first two are current.</p></div>
+
+  <h2 id="gotchas"><span class="n">08</span> Conventions &amp; gotchas</h2>
+  <ul class="tight">
+    <li><b>Only emit gate-verified ops.</b> When generating MLIR, stick to ops in <code>docs/roundtrip-matrix.md</code>. Reaching for an unverified op is how you get a CIRCT parse failure at the seam.</li>
+    <li><b><code>comb.concat</code> is MSB-first.</b> To place element 0 in the least-significant field, reverse the list (see both generators).</li>
+    <li><b>No <code>comb.sext</code>.</b> Sign-extend by extracting the top bit, <code>comb.replicate</code>-ing it, and <code>comb.concat</code>. <code>hw.constant</code> values are decimal.</li>
+    <li><b>Registers:</b> <code>seq.compreg</code> works (with or without reset); <code>seq.firreg</code> does <i>not</i> exist in xDSL 0.69.0 &mdash; it's the one xfail. <code>lower-seq-to-sv</code> turns compreg into <code>always_ff</code>.</li>
+    <li><b>Leave location comments off.</b> It keeps emission byte-identical, which is what makes round-trip equivalence checkable. Only pass <code>location_comments=True</code> when debugging the lowering.</li>
+    <li><b>WSL paths:</b> prefer relative filenames with <code>cwd=build_dir</code> (no translation needed); use <code>tools.guest_path()</code> for absolute paths handed to a wrapped tool.</li>
+    <li><b>Determinism:</b> generators take an explicit <code>seed</code>; never introduce wall-clock or unseeded randomness into a generator &mdash; it breaks reproducible artifacts.</li>
+    <li><b>The <code>hls</code> dialect is a dead end.</b> xDSL's <code>hls</code> targets AMD's Vitis toolchain (<code>llvm.fpga.*</code>), not RTL. Do not route through it; lower to <code>hw</code>/<code>comb</code>/<code>seq</code>.</li>
+    <li><b>Ruff:</b> line length 100, rules <code>E,F,I,UP,B,SIM</code>; imports are auto-sorted (both <code>lutc</code> and <code>lutc_phaseN</code> are first-party).</li>
+  </ul>
+
+  <h2 id="invariants"><span class="n">09</span> Invariants &mdash; don't break these</h2>
+  <div class="callout d"><p><b>1. The core never imports a phase.</b> If you find yourself wanting <code>lutc</code> to import <code>lutc_phaseN</code>, the thing you're moving belongs in the phase, or the generic part belongs in the core. Keep the arrow one-way.</p></div>
+  <div class="callout d"><p><b>2. The seam is a <code>str</code> of MLIR.</b> Don't pass CIRCT/xDSL objects across it. Text in, Verilog out &mdash; that's what lets the front end change without disturbing the back end.</p></div>
+  <div class="callout d"><p><b>3. Evidence, not assumption.</b> New generated hardware earns a bit-exact simulation (or the gate) before it's trusted. Slow tests skip without tools but must exist. Tests are the spec.</p></div>
+  <div class="callout"><p><b>Where to start:</b> read <code>core/lutc/verilog.py</code> (small, and the heart of the system), then <code>phases/phase2/lutc_phase2/lut.py</code> (the clearest example of generating MLIR and proving it). A good first change: add an op to the gate, or add a table shape to the Phase 2 sim tests &mdash; both are self-contained and let you watch the whole prove-through-the-spine loop run.</p></div>
+
+  <footer>
+    <b>Scope:</b> reflects the repository as committed &mdash; core spine + phase 1 (complete) + phase 2 (LUT primitive and the table-sharing experiment; the <code>lutnn</code> dialect is not yet built). Line counts and results are from live runs this session. The code, its tests, and each phase's <code>README.md</code> are the source of truth; this guide points you into them.
+  </footer>
+</div>
+
+</body>
+</html>
