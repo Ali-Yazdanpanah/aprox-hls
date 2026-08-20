@@ -1,59 +1,65 @@
-# Table sharing: first result
+# Table sharing: two experiments, one conclusion
 
-**Question.** Does deduplicating identical neuron tables at the IR level reduce
-FPGA LUTs? This is the cheapest form of the Phase 4 "table sharing" idea, and
-worth testing before building anything on top of it.
+**Question.** Can sharing neuron tables at the IR level reduce FPGA LUTs? Two
+flavors were tested: exact identical-table sharing, and NPN sharing (tables equal
+up to an input-field permutation — a symmetry a structural-hashing synthesizer
+cannot merge). Data: [`sharing-experiment.md`](sharing-experiment.md), via
+`scripts/sharing_experiment.py`.
 
-**Method.** Generate a layer of low-bit neurons (ternary weights, small fan-in),
-each realized as a `comb.mux`-tree table behind one shared address bus. Lower it
-two ways — **naive** (one module per neuron) and **shared** (identical tables
-emitted once) — and push both through `synth_xilinx -nodsp`. Compare
-post-synthesis LUTs. Data: [`sharing-experiment.md`](sharing-experiment.md),
-reproducible via `scripts/sharing_experiment.py`.
+## Results
 
-## Result: no saving
+Ternary-weighted neurons behind one shared address bus, post `synth_xilinx -nodsp`:
 
-| Config | Neurons | Unique tables | Naive LUTs | Shared LUTs | Saving |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 32n / K6 | 32 | 16 | 50 | 50 | 0.0% |
-| 64n / K6 | 64 | 19 | 107 | 107 | 0.0% |
-| 32n / K8 | 32 | 26 | 105 | 105 | 0.0% |
+| Config | Neurons | Unique tables | P-classes | Naive LUT | Shared LUT | NPN LUT |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32n / K6 | 32 | 16 | 6 | 50 | 50 | 50 |
+| 64n / K6 | 64 | 19 | 7 | 107 | 107 | 107 |
+| 64n / K8 | 64 | 42 | 10 | 227 | 227 | 227 |
 
-The layers have heavy natural duplication (e.g. 32 neurons, only 16 distinct
-tables), and the naive design is genuinely twice the RTL of the shared one
-(153 KB vs 78 KB of MLIR, 32 modules vs 16). **Yet both synthesize to the exact
-same LUT count.**
+Both experiments give **0%**. Exact sharing dedups 32 neurons to 16 tables;
+NPN sharing goes further, collapsing them to as few as **6 P-classes** — the
+permutation symmetry is real and large. Neither changes the LUT count at all.
 
-## What this means
+## The conclusion: sharing can't reduce LUTs in a fully-unrolled design
 
-**Yosys already does identical-table sharing for us.** It flattens the design and
-structurally hashes the logic, so duplicated combinational cones driven by the
-same inputs collapse whether or not we merged them upstream. Plain
-identical-table dedup is therefore **not a contribution** — it competes with a
-synthesis pass that already wins.
+The two zeros are the same fact seen twice, and it generalizes:
 
-A second, sharpening observation: these low-bit tables are *tiny* in hardware. A
-6-input table is a handful of LUT6s; 16 unique 6-input/4-bit tables come to ~50
-LUTs total. The cost that will actually matter at LLM scale is not the individual
-table — it is their number, their width, and how they are mapped.
+**In a fully-unrolled, combinational LUT-NN, IR-level table sharing — identical or
+NPN — cannot reduce LUTs.** The reason is structural, not a tooling artifact:
 
-## Where the real lever must be
+- Every one of the N neurons runs in parallel, so each needs its **own logic cone**
+  in hardware. Sharing a *module* in the netlist does not create shared *hardware*:
+  synthesis either flattens it (re-specializing each instance back to its own
+  function) or replicates the instance. Either way, N parallel neurons cost N cones.
+- A table whose address is ≤ 6 bits is **one LUT6 per output bit**, and a LUT6
+  **absorbs any input permutation for free** — the permutation is just a pin/truth-table
+  relabeling. So a table and its permuted twin map to the same number of LUTs whether
+  or not we share them.
+- Sharing reduces the **description**, not the **circuit**. Yosys already erases the
+  description-level redundancy (that is the first 0%); NPN redundancy is invisible at
+  the LUT level for the same reason (the second 0%).
 
-The win has to come from something the synthesis tool does **not** do on its own:
+Only **sequential reuse** — time-multiplexing one physical unit, or a shared memory
+read — turns description-level sharing into hardware savings, and that trades away
+the single-cycle latency that is the entire point of this design style.
 
-1. **Symmetry / permutation equivalence.** Two tables equal only after reordering
-   their inputs are *different netlists*, so structural hashing will not merge
-   them. Canonicalizing tables under input permutation (and negation) could find
-   equivalences Yosys misses — this is the first thing to test next.
-2. **Sharing that forces BRAM mapping.** Putting one physical memory behind many
-   uses is a resource/scheduling decision, not combinational dedup — exactly the
-   LUT-vs-BRAM trade the roadmap names, and not something `synth_xilinx` decides
-   for you at this altitude.
-3. **Scale.** Global flatten-and-hash gets expensive; when a real layer is too
-   large to dedup monolithically, doing it structurally upstream may be what
-   makes synthesis tractable at all.
+## What this means for the project
 
-**Recommendation.** Drop plain identical-table sharing as a headline. Test
-symmetry-aware equivalence next (cheap to prototype on this same harness), and
-treat BRAM mapping as the other candidate lever. This is a productive negative
-result: it rules out the obvious approach early, before it cost anything.
+- **Drop cross-table sharing as a LUT-reduction lever.** Identical and NPN sharing
+  are both ruled out, for a clear structural reason. This also explains the
+  literature: the 2025 survey lists cross-table/inter-layer sharing only as
+  *speculative future work*, and the real compile-time tools (CompressedLUT,
+  ReducedLUT) instead shrink **each table** — which does cut LUTs, because it makes
+  the individual cone smaller.
+- **The remaining compile-time levers are two:**
+  1. **Within-table compression** — don't-cares + decomposition (ReducedLUT /
+     CompressedLUT). Proven to work (up to 1.63× / 36–39% on JSC), but already owned;
+     our angle there would be to extend or compose, not reinvent.
+  2. **The sequential / BRAM regime** — deliberately trade latency for area by
+     time-multiplexing shared tables or mapping them to block RAM. This is where the
+     large NPN redundancy we measured (6 classes vs 16 tables) could finally pay off,
+     because a shared physical unit *is* reused. Unstudied for this family.
+
+The NPN machinery itself (`npn.py`) is not wasted: the P-class count is exactly the
+number of distinct physical tables a time-multiplexed or BRAM-backed design would
+need to store, so it directly quantifies the opportunity in lever (2).

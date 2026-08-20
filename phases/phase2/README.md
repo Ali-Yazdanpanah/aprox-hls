@@ -14,11 +14,14 @@ generated as MLIR, lowered to Verilog through the shared core, and verified
 [`docs/primitive.md`](docs/primitive.md). The dialect will lower *into* this
 primitive.
 
-**First research result — plain table sharing wins nothing.** Deduplicating
-identical neuron tables at the IR level gives **0% LUT reduction**: Yosys already
-merges the duplicate logic itself. A useful negative result that rules out the
-obvious approach and points the research at symmetry-aware equivalence and
-BRAM mapping instead. See [`docs/sharing-findings.md`](docs/sharing-findings.md).
+**First research result — table sharing can't reduce LUTs here.** Two experiments,
+both **0%**: deduplicating *identical* tables (Yosys already does it), and NPN
+sharing of *permutation-equivalent* tables (collapses 16 tables to 6 P-classes,
+but LUTs are unchanged). The unifying reason: in a fully-unrolled combinational
+design every parallel neuron needs its own logic cone, so sharing reduces the
+description, not the circuit. The levers that remain are within-table compression
+(ReducedLUT-style) and the sequential/BRAM regime. See
+[`docs/sharing-findings.md`](docs/sharing-findings.md).
 
 ## Plan
 
