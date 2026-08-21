@@ -22,8 +22,11 @@ phases/
     lutc_phase1/      matmul generator, the xDSL->CIRCT gate probe, golden model,
                       Verilator + Yosys harnesses.
     tests/  scripts/  examples/  docs/  README.md
-  phase2/             The LUTNN dialect: front end for low-bit LLM layers.  [SCAFFOLD]
-    lutc_phase2/  tests/  docs/  README.md
+  phase2/             The LUTNN dialect: front end for low-bit LLM layers.  [COMPLETE]
+    lutc_phase2/      the lutnn dialect + network builder/importer + lowering, the
+                      LUT primitive, the arithmetic baseline, and bench.py — the
+                      framework that compares realizations of one layer.
+    tests/  scripts/  docs/  README.md
 
 docs/                 Cross-phase docs: project brief, architecture.
 ```
@@ -41,7 +44,7 @@ Adding a phase = one folder under `phases/` + one line in `pyproject.toml`'s
 | Phase | Goal | Status | Docs |
 | --- | --- | --- | --- |
 | 1 | Back-end spine, proven on an int8 matmul | Complete | [phases/phase1/](phases/phase1/) |
-| 2 | LUTNN dialect for low-bit LLM layers | LUT primitive proven; dialect pending | [phases/phase2/](phases/phase2/) |
+| 2 | LUTNN dialect for low-bit LLM layers | Complete — dialect proven end to end, and measured 2.4×–4× smaller than arithmetic below the crossover | [phases/phase2/](phases/phase2/) |
 
 ## Setup
 

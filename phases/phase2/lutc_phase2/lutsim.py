@@ -73,8 +73,15 @@ def simulate_combinational(
     *,
     tools: Toolchain | None = None,
     clean: bool = False,
+    waive: tuple[str, ...] = (),
 ) -> list[int]:
-    """Emit, build, and run ``mlir``; return the output for every address."""
+    """Emit, build, and run ``mlir``; return the output for every address.
+
+    ``waive`` names Verilator warnings to suppress for this design. The harness
+    runs ``-Wall`` on purpose, so waivers are opt-in per caller and each one needs
+    a reason: an arithmetic layer with a zero weight, for instance, genuinely
+    leaves some address bits unread (``UNUSEDSIGNAL``).
+    """
     tools = tools or toolchain()
     if clean and build_dir.exists():
         shutil.rmtree(build_dir)
@@ -95,6 +102,7 @@ def simulate_combinational(
         "0",
         "-Wall",
         "-Wno-DECLFILENAME",
+        *(f"-Wno-{w}" for w in waive),
         "--prefix",
         _PREFIX,
         "--top-module",

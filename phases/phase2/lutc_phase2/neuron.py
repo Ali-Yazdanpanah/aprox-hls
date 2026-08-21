@@ -24,7 +24,7 @@ from dataclasses import dataclass
 
 from lutc_phase2.lut import LutSpec
 
-__all__ = ["NeuronSpec", "neuron_table", "random_layer"]
+__all__ = ["NeuronSpec", "neuron_table", "random_layer", "random_neurons"]
 
 
 @dataclass(frozen=True)
@@ -56,6 +56,33 @@ def neuron_table(spec: NeuronSpec) -> tuple[int, ...]:
     return tuple(table)
 
 
+def random_neurons(
+    num_neurons: int,
+    *,
+    fan_in: int,
+    in_bits: int,
+    out_width: int,
+    weight_levels: tuple[int, ...] = (-1, 0, 1),
+    seed: int = 0,
+) -> list[NeuronSpec]:
+    """A layer of neurons with random low-bit weights, as *weights* not tables.
+
+    Deterministic in ``seed`` so an experiment reproduces exactly. The weights are
+    what the arithmetic baseline (:mod:`lutc_phase2.arith`) needs; the LUT side
+    materializes them into tables via :func:`random_layer`. Both must come from
+    this one generator, or the two sides would not be computing the same layer.
+    """
+    rng = random.Random(seed)
+    return [
+        NeuronSpec(
+            weights=tuple(rng.choice(weight_levels) for _ in range(fan_in)),
+            in_bits=in_bits,
+            out_width=out_width,
+        )
+        for _ in range(num_neurons)
+    ]
+
+
 def random_layer(
     num_neurons: int,
     *,
@@ -65,21 +92,21 @@ def random_layer(
     weight_levels: tuple[int, ...] = (-1, 0, 1),
     seed: int = 0,
 ) -> list[LutSpec]:
-    """A layer of neurons with random low-bit weights, as ready-to-lower LUTs.
-
-    Deterministic in ``seed`` so an experiment reproduces exactly.
-    """
-    rng = random.Random(seed)
-    specs: list[LutSpec] = []
-    for idx in range(num_neurons):
-        weights = tuple(rng.choice(weight_levels) for _ in range(fan_in))
-        neuron = NeuronSpec(weights=weights, in_bits=in_bits, out_width=out_width)
-        specs.append(
-            LutSpec(
-                name=f"n{idx}",
-                addr_bits=neuron.addr_bits,
-                out_width=out_width,
-                table=neuron_table(neuron),
-            )
+    """The same layer as :func:`random_neurons`, materialized as ready-to-lower LUTs."""
+    neurons = random_neurons(
+        num_neurons,
+        fan_in=fan_in,
+        in_bits=in_bits,
+        out_width=out_width,
+        weight_levels=weight_levels,
+        seed=seed,
+    )
+    return [
+        LutSpec(
+            name=f"n{idx}",
+            addr_bits=neuron.addr_bits,
+            out_width=out_width,
+            table=neuron_table(neuron),
         )
-    return specs
+        for idx, neuron in enumerate(neurons)
+    ]

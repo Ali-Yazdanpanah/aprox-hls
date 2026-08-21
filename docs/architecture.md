@@ -76,6 +76,17 @@ and whose body is a topologically ordered list of `lutnn.lut` ops.
 
 Full spec: [`../phases/phase2/docs/lutnn-dialect-spec.md`](../phases/phase2/docs/lutnn-dialect-spec.md).
 
+### Does the dialect pay for itself?
+
+`bench.py` answers that by building one `LayerSpec` several ways and measuring
+each. The `arith` variant (`arith.py`) emits the same layer as a
+multiply-accumulate mat-vec — same ports, same function — so one independently
+derived golden model arbitrates between them, and area is only reported for a
+variant that simulated bit-exact. Result: the `lutnn` path is 2.4×–4× smaller in
+LUTs while a neuron's address stays ≤ 8 bits, and loses by 14 bits, where
+`2^(fan_in * in_bits)` overtakes the adder tree. Details:
+[`../phases/phase2/docs/crossover-findings.md`](../phases/phase2/docs/crossover-findings.md).
+
 ## 3. Module dependency map
 
 ```mermaid
@@ -93,6 +104,8 @@ flowchart TD
         lowermod["lower.py<br/>lower, evaluate"]
         lut["lut.py<br/>render_lut_module (primitive)"]
         lutsim["lutsim.py<br/>simulate_combinational"]
+        arith["arith.py<br/>generate_matvec_mlir (MAC baseline)"]
+        bench["bench.py<br/>LayerSpec, run_comparison<br/><i>the comparison framework</i>"]
     end
 
     ext_circt(["CIRCT (in pycde)"])
@@ -108,7 +121,12 @@ flowchart TD
     lutsim --> verilog
     lutsim --> toolsmod
     lowermod --> verilog
+    bench --> lowermod
+    bench --> arith
+    bench --> lutsim
+    bench --> synth
 
+    style bench fill:#fce7f3,stroke:#be185d,color:#000
     style verilog fill:#fef3c7,stroke:#b45309,color:#000
     style dialect fill:#eef2ff,stroke:#4338ca,color:#000
     style lut fill:#dcfce7,stroke:#15803d,color:#000

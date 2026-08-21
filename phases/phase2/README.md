@@ -18,10 +18,18 @@ golden** across all input combinations. Spec: [`docs/lutnn-dialect-spec.md`](doc
 dialect, the foundational building block is proven: a combinational LUT is
 generated as MLIR, lowered to Verilog through the shared core, and verified
 **bit-exact across every address** in Verilator. See
-[`docs/primitive.md`](docs/primitive.md). The dialect will lower *into* this
-primitive.
+[`docs/primitive.md`](docs/primitive.md). The dialect lowers *into* this primitive.
 
-**First research result — table sharing can't reduce LUTs here.** Two experiments,
+**Headline result — the dialect produces smaller hardware than arithmetic, up to a
+measured crossover.** The same quantized layer, built as a multiply-accumulate
+mat-vec and as a `lutnn` network of truth tables, proven bit-exact against a shared
+golden model and then synthesized: LUT-NN is **2.4×–4× smaller** while a neuron's
+address is ≤ 8 bits, still ahead at 10–12 bits, and **loses** by 14 bits — the
+`2^(fan_in * in_bits)` term catching up. So the compiler's design rule is a budget
+on address bits, not on fan-in. See [`docs/crossover-findings.md`](docs/crossover-findings.md);
+harness in `lutc_phase2/bench.py`, data via `scripts/crossover_experiment.py`.
+
+**Second research result — table sharing can't reduce LUTs here.** Two experiments,
 both **0%**: deduplicating *identical* tables (Yosys already does it), and NPN
 sharing of *permutation-equivalent* tables (collapses 16 tables to 6 P-classes,
 but LUTs are unchanged). The unifying reason: in a fully-unrolled combinational
@@ -35,8 +43,13 @@ description, not the circuit. The levers that remain are within-table compressio
 1. ~~Define the `lutnn` dialect~~ — done (`dialect.py`, `network.py`, `lower.py`).
 2. **Broaden the importer** — from real trained LUT-NN exports, not just the
    neuron stand-in; multi-output networks; a registered/pipelined lowering variant.
-3. Optimization is now understood: cross-table sharing is a dead end (see below);
-   the open levers are within-table compression and the sequential/BRAM regime.
+3. ~~Establish whether tabulating a layer beats computing it~~ — done, with a
+   measured crossover (`bench.py`, `docs/crossover-findings.md`).
+4. **Table decomposition** — the crossover says wide neurons are too expensive as
+   one table, so split a wide table into a tree of narrower ones that stay under
+   the address-bit budget, and measure against both baselines. This is the natural
+   next experiment: it is the one lever that composes with within-table
+   compression, and cross-table sharing is already ruled out (see below).
 
 ## The one hard constraint
 
@@ -58,10 +71,36 @@ lutc_phase2/
   neuron.py      a low-bit neuron modeled as a truth table (import source)
   layer.py       a bank of neuron-LUTs lowered naive / shared / npn
   npn.py         input-permutation (NPN 'P') equivalence for sharing experiments
-tests/           dialect end-to-end, the primitive, the layer, the sharing study
+  arith.py       the arithmetic baseline: a layer as multiply-accumulate hardware
+  bench.py       the comparison framework: one layer, several realizations, verified
+                 equivalent and then synthesized
+tests/           dialect end-to-end, the primitive, the layer, the sharing study,
+                 the arith-vs-lutnn comparison
 scripts/         sharing_experiment.py — the table-sharing measurement
-docs/            lutnn-dialect-spec.md, primitive.md, sharing-findings.md, sharing-experiment.md
+                 crossover_experiment.py — the arith-vs-lutnn sweep
+docs/            lutnn-dialect-spec.md, primitive.md,
+                 crossover-findings.md + crossover-experiment.md (data),
+                 sharing-findings.md + sharing-experiment.md (data)
 ```
+
+## The comparison framework
+
+`bench.py` is the reusable part. One `LayerSpec` (neurons, fan-in, activation bits,
+output bits, weight alphabet) is built into any number of *variants* — `arith`,
+`lutnn`, `lut-shared`, `lut-npn` — all sharing one interface so a single
+independently-derived golden model arbitrates between them:
+
+```python
+from pathlib import Path
+from lutc_phase2.bench import LayerSpec, run_comparison
+
+spec = LayerSpec(num_neurons=8, fan_in=4, in_bits=2, out_width=4)
+c = run_comparison(spec, Path("build-sim/bench"))
+print(c.measurements["lutnn"].correct, c.luts("lutnn"), c.luts("arith"), c.ratio)
+```
+
+Every variant is proven bit-exact by exhaustive simulation *before* its area is
+reported — an area win from hardware that computes the wrong function is not a win.
 
 ## Run just this phase
 

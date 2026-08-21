@@ -41,10 +41,16 @@ outputs are passed as its operands. No separate connectivity attribute.
 
 ## Container
 
-The network is an `hw.module`: ports are the quantized network inputs/outputs, the
-body is `lutnn.lut` ops wired by SSA, ending in `hw.output`. No `lutnn.network` /
-`lutnn.layer` op in v1 — reusing `hw.module` drops the network straight onto the
-existing spine. (Structural ops can be added later for analysis.)
+The network is a plain function: ports are the quantized network inputs/outputs,
+the body is `lutnn.lut` ops wired by SSA, ending in a return. No `lutnn.network` /
+`lutnn.layer` op in v1 — reusing an existing container op drops the network
+straight onto the existing spine. (Structural ops can be added later for analysis.)
+
+As built, `network.build_network` uses **`func.func` / `func.return`**, and the
+lowering converts that into the `hw.module` / `hw.output` form shown below. The
+`hw.module` spelling in the example is therefore what `lower()` *produces*, not
+what the builder holds: keeping the front end in `func` means the dialect does not
+depend on `hw` until lowering.
 
 ## Example — 3 inputs → 2 hidden neurons (fan-in 2) → 1 output neuron
 
