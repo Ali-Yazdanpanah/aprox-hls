@@ -1,157 +1,150 @@
-# Phase 1 architecture
+# Architecture
 
-Phase 1 is the back-end spine of the compiler: MLIR text in the `hw`/`comb`/`seq`
-dialects goes in, synthesizable SystemVerilog comes out, and it is verified in
-simulation and smoke-tested through synthesis.
-
-The diagrams below describe what exists today. They are drawn so that the seams a
-future `lutnn` dialect and pass pipeline plug into are visible now.
+The compiler turns a **low-bit LUT-based network** into synthesizable Verilog,
+verifies it bit-exact in simulation, and measures it through synthesis. It is
+split at one seam — a plain string of MLIR text — with a phase-independent back
+end below it and per-phase front ends above.
 
 ## 1. The compilation pipeline
 
-The load-bearing idea: everything between the design generator and CIRCT is a
-plain string of MLIR text. That string is the seam. Nothing downstream of it knows
-or cares how it was produced.
+The load-bearing idea: everything above the seam *produces* MLIR text; everything
+below *consumes* it and never changes. Phase 1 (a matmul) and Phase 2 (the `lutnn`
+dialect) are independent producers feeding the same seam.
 
 ```mermaid
 flowchart TD
-    spec["MatmulSpec(n)<br/><i>shape + interface</i>"]
-
-    subgraph ir ["src/lutc/ir — 'what to build'"]
-        gen["generate_matmul_mlir()<br/>emits MLIR as text"]
+    subgraph fe ["phases/phase2/lutc_phase2 — the lutnn front end"]
+        build["network.build_network / neuron_def<br/>importer.load_network (dict/JSON)"]
+        net["lutnn network<br/><i>func.func of lutnn.lut ops (verified)</i>"]
+        lower["lower.py<br/>each lutnn.lut → LUT primitive (mux tree);<br/>pack I/O onto one addr / one y;<br/>registered=True → clock + seq.compreg"]
+        build --> net --> lower
     end
 
-    mlir["MLIR text<br/><b>hw / comb / seq dialects</b><br/><i>the seam</i>"]
+    mm["phases/phase1: generate_matmul_mlir()<br/><i>the Phase 1 producer</i>"]
 
-    subgraph backend ["src/lutc/backend — 'how to build it'"]
+    mlir["MLIR text<br/><b>hw / comb / seq</b><br/><i>the seam — a plain str</i>"]
+
+    subgraph core ["core/lutc — the phase-independent spine"]
         emit["verilog.emit_verilog()"]
-        parse["CIRCT: ir.Module.parse"]
-        lower["CIRCT: lower-seq-to-sv<br/><i>seq.compreg → always_ff</i>"]
-        export["CIRCT: export_verilog"]
-        emit --> parse --> lower --> export
+        circt["CIRCT: parse → lower-seq-to-sv → export"]
+        emit --> circt
     end
 
     sv["SystemVerilog text"]
 
-    subgraph tools ["external tools (via backend/tools.py)"]
-        vl["Verilator<br/><i>build C++ sim</i>"]
-        ys["Yosys<br/><i>synthesize</i>"]
+    subgraph tools ["external tools (core/lutc/tools.py)"]
+        vl["Verilator"]
+        ys["Yosys (core/lutc/synth.py)"]
     end
 
-    sim["simulated outputs"]
+    sim["exhaustive sim<br/>== lower.evaluate() golden"]
     res["LUT / FF / DSP counts"]
 
-    spec --> gen --> mlir --> emit
-    export --> sv
+    lower --> mlir
+    mm --> mlir
+    mlir --> emit
+    circt --> sv
     sv --> vl --> sim
     sv --> ys --> res
 
-    future["future: lutnn dialect<br/>+ lowering passes (xDSL)"]
-    future -. "same seam, no back-end change" .-> mlir
-
     style mlir fill:#fde68a,stroke:#b45309,color:#000
-    style future fill:#e0e7ff,stroke:#4338ca,color:#000,stroke-dasharray: 5 5
+    style fe fill:#eef2ff,stroke:#4338ca,color:#000
 ```
 
-## 2. The gate probe (the point of Phase 1)
+The seam is why the `lutnn` dialect could be added without touching the back end:
+it lowers to the same `hw`/`comb`/`seq` text the matmul already produced.
 
-The gate question is: *does CIRCT parse, without modification, the MLIR text that
-xDSL prints?* Each of 14 ops is a tiny standalone module pushed through six stages,
-stopping at the first failure. See [`../src/lutc/roundtrip.py`](../src/lutc/roundtrip.py).
+## 2. The `lutnn` dialect (front end)
 
-```mermaid
-flowchart LR
-    src["hand-written<br/>MLIR fixture"]
+A network is a `func.func` whose entry-block arguments are the quantized inputs
+and whose body is a topologically ordered list of `lutnn.lut` ops.
 
-    s1["1. CIRCT parses source<br/><i>control</i>"]
-    s2["2. xDSL parses"]
-    s3["3. xDSL prints"]
-    s4["4. CIRCT parses<br/>xDSL output"]
-    s5["5. Verilog exports"]
-    s6["6. Verilog ==<br/>from-source Verilog"]
+- **`lutnn.lut`** (`dialect.py`, IRDL + verifier): variadic integer inputs, a
+  dense `table` attribute, one integer result. The address is the concatenation
+  of the inputs (input 0 = LSB); `out = table[address]`. The verifier checks
+  `len(table) == 2^(Σ input widths)` and value range.
+- **Connectivity is SSA dataflow** — a neuron's sparse fan-in is simply which
+  prior results are passed as its operands. No separate connectivity attribute.
+- **Build / import**: `network.build_network` (with `neuron_def` as the
+  weights→table bridge) or `importer.load_network` / `load_network_json` from a
+  neutral schema. The module is verified before lowering.
+- **Lower** (`lower.py`): walk the verified IR and emit `hw`/`comb` text; each
+  `lutnn.lut` becomes the LUT primitive (`lut.render_lut_module`) fed by a concat
+  of its operand wires. Network I/O is packed onto single `addr`/`y` ports so the
+  result drops straight onto the exhaustive simulator. `evaluate()` is the
+  software golden, walking the same IR.
 
-    src --> s1 --> s2 --> s3 --> s4 --> s5 --> s6 --> pass["PASS"]
-
-    s2 -. "fail: op not in xDSL" .-> fail["FAIL<br/><i>seq.firreg</i>"]
-
-    style s1 fill:#dbeafe,stroke:#1e40af,color:#000
-    style s4 fill:#fde68a,stroke:#b45309,color:#000
-    style s6 fill:#dcfce7,stroke:#15803d,color:#000
-    style fail fill:#fee2e2,stroke:#b91c1c,color:#000
-```
-
-Stage 1 is a **control**: it proves the fixture is valid CIRCT input, so a stage-4
-failure cannot be blamed on a bad hand-written snippet. Stage 4 is the **gate**.
-Stage 6 turns "CIRCT accepted it" into "nothing was lost" by comparing the final
-Verilog byte-for-byte against the Verilog built from the original source.
-
-Result: **13 / 14 pass.** The one exception, `seq.firreg`, fails at stage 2 — xDSL
-0.69.0 has no definition for the op — not at a syntax disagreement with CIRCT.
+Full spec: [`../phases/phase2/docs/lutnn-dialect-spec.md`](../phases/phase2/docs/lutnn-dialect-spec.md).
 
 ## 3. Module dependency map
 
 ```mermaid
 flowchart TD
-    subgraph src ["src/lutc"]
-        matmul["ir/matmul.py<br/>MatmulSpec, generate_matmul_mlir"]
-        verilog["backend/verilog.py<br/>emit_verilog, to_verilog"]
-        verilator["backend/verilator.py<br/>build_sim, run_sim"]
-        yosys["backend/yosys.py<br/>synthesize"]
-        toolsmod["backend/tools.py<br/>Toolchain (find & run tools)"]
-        golden["golden.py<br/>NumPy reference + bit packing"]
-        roundtrip["roundtrip.py<br/>the gate probe"]
+    subgraph coremod ["core/lutc (imported by phases; imports no phase)"]
+        verilog["verilog.py<br/>emit_verilog → CIRCT"]
+        toolsmod["tools.py<br/>Toolchain"]
+        synth["synth.py<br/>synthesize_sv, SynthResult"]
     end
 
-    ext_xdsl(["xDSL"])
+    subgraph p2 ["phases/phase2/lutc_phase2"]
+        dialect["dialect.py<br/>lutnn.lut (IRDL)"]
+        network["network.py<br/>build_network, neuron_def"]
+        importer["importer.py<br/>load_network(_json)"]
+        lowermod["lower.py<br/>lower, evaluate"]
+        lut["lut.py<br/>render_lut_module (primitive)"]
+        lutsim["lutsim.py<br/>simulate_combinational"]
+    end
+
     ext_circt(["CIRCT (in pycde)"])
-    ext_np(["NumPy"])
+    ext_xdsl(["xDSL"])
 
-    roundtrip --> verilog
-    roundtrip --> ext_xdsl
+    importer --> network --> dialect
+    network --> dialect
+    lowermod --> dialect
+    lowermod --> lut
+    dialect --> ext_xdsl
     verilog --> ext_circt
-    verilator --> verilog
-    verilator --> matmul
-    verilator --> golden
-    verilator --> toolsmod
-    yosys --> verilog
-    yosys --> matmul
-    yosys --> toolsmod
-    golden --> ext_np
-    golden --> matmul
+    synth --> toolsmod
+    lutsim --> verilog
+    lutsim --> toolsmod
+    lowermod --> verilog
 
-    style matmul fill:#fef3c7,stroke:#b45309,color:#000
     style verilog fill:#fef3c7,stroke:#b45309,color:#000
-    style golden fill:#dcfce7,stroke:#15803d,color:#000
+    style dialect fill:#eef2ff,stroke:#4338ca,color:#000
+    style lut fill:#dcfce7,stroke:#15803d,color:#000
 ```
 
-`golden.py` is the independent source of truth: it depends only on NumPy and the
-shape spec, never on the back end, so it can be trusted to check the back end.
+The arrow direction is the invariant: phase modules depend on `core/lutc`; the
+core depends on nothing in a phase. Phase 1 (`lutc_phase1`) is an independent
+peer, not shown here — it feeds the same seam via `generate_matmul_mlir`.
 
-## 4. Repository layout
+## 4. The seam property (why it is safe)
+
+Phase 1's gate probe (`phases/phase1/lutc_phase1/roundtrip.py`) established that
+CIRCT parses, unmodified, the `hw`/`comb`/`seq` text xDSL prints (13/14 ops;
+`seq.firreg` is an xfail — absent from xDSL 0.69.0). The `lutnn` lowering emits
+only ops from that verified set, so the front end inherits the guarantee.
+
+## 5. Repository layout
 
 ```mermaid
 flowchart TD
     root["lutnn-compiler/"]
+    root --> core["core/lutc/ — shared spine (verilog, tools, synth)"]
+    root --> phases["phases/ — one folder per phase"]
+    root --> docs["docs/ — architecture + reports/"]
 
-    root --> srcd["src/lutc/ — library (logic lives here)"]
-    root --> testsd["tests/ — proves the library"]
-    root --> scriptsd["scripts/ — generate docs & examples"]
-    root --> docsd["docs/ — deliverables"]
-    root --> examplesd["examples/ — sample .mlir / .sv"]
-    root --> cid[".github/workflows/ — CI"]
+    phases --> p1["phase1/ — matmul bring-up (complete)"]
+    phases --> p2["phase2/ — the lutnn dialect + primitive + sharing study"]
 
-    srcd --> ird["ir/ — produces MLIR"]
-    srcd --> backendd["backend/ — consumes MLIR"]
+    p1 --> p1pkg["lutc_phase1/ · tests/ · scripts/ · examples/ · docs/"]
+    p2 --> p2pkg["lutc_phase2/ · tests/ · scripts/ · docs/"]
 
-    scriptsd -->|generate| docsd
-    scriptsd -->|generate| examplesd
-    cid -->|re-runs| testsd
-    cid -->|checks not stale| docsd
-
-    style srcd fill:#fef3c7,stroke:#b45309,color:#000
-    style testsd fill:#dcfce7,stroke:#15803d,color:#000
+    style core fill:#fef3c7,stroke:#b45309,color:#000
+    style p2 fill:#eef2ff,stroke:#4338ca,color:#000
 ```
 
-Logic lives only in `src/`. Scripts are thin wrappers that call into the library,
-so the tests can reach everything. The `docs/` results tables are generated from
-live runs and CI fails if the committed copies drift.
+`pytest` discovers `phases/*/tests`; packaging installs the core plus one package
+per phase. Adding a phase is one folder under `phases/` and one line in
+`pyproject.toml`. The code, its tests, and each phase's `README.md` are the source
+of truth; the HTML reports under `docs/reports/` are point-in-time write-ups.
