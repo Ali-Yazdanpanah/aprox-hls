@@ -14,6 +14,10 @@ golden model and one simulator harness cover all of them):
 ``lutnn``
     A real ``lutnn`` dialect network -- one ``lutnn.lut`` per neuron, IRDL-verified,
     lowered by :func:`lutc.lower.lower`. The front end under test.
+``lutnn-decomp``
+    The same network with each neuron split into a tree of narrow tables
+    (:mod:`lutc.decompose`), so a neuron wider than the address-bit budget can be
+    built at all. Exact, so it must match the same golden model.
 The measurement loop for each variant is: emit MLIR -> Verilog (shared core) ->
 exhaustively simulate against the golden -> synthesize and count cells. A variant
 that fails the equivalence check is not reported as a cost number, because an
@@ -26,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lutc.arith import generate_matvec_mlir
+from lutc.decompose import decompose_layer
 from lutc.lower import evaluate, lower
 from lutc.network import NeuronDef, build_network
 from lutc.neuron import NeuronSpec, neuron_table, random_neurons
@@ -49,11 +54,14 @@ __all__ = [
 VARIANTS: dict[str, str] = {
     "arith": "multiply-accumulate + ReLU/clamp (baseline)",
     "lutnn": "lutnn dialect: one lutnn.lut per neuron",
+    "lutnn-decomp": "lutnn dialect: each neuron split into a tree of narrow tables",
 }
 
 #: Above this many address bits an exhaustive simulation stops being sensible.
-#: (:mod:`lutc.sim` refuses more than 20 outright.)
-MAX_EXHAUSTIVE_ADDR_BITS = 16
+#: 20 is :mod:`lutc.sim`'s own hard ceiling, and it is the real one: a million
+#: vectors costs Verilator almost nothing, but the Python golden has to build a
+#: 2^20-entry table per neuron to compare against, which is where the time goes.
+MAX_EXHAUSTIVE_ADDR_BITS = 20
 
 
 @dataclass(frozen=True)
@@ -149,7 +157,21 @@ def lutnn_module(spec: LayerSpec):
     )
 
 
-def build_variant(spec: LayerSpec, name: str) -> Variant:
+def decomposed_module(spec: LayerSpec, *, budget: int, group_size: int):
+    """The layer with every neuron split into tables of at most ``budget`` address bits.
+
+    Raises :class:`~lutc.decompose.DecompositionError` when even the split does not
+    fit, which is the interesting boundary rather than an error to paper over.
+    """
+    widths, neurons, outputs, _ = decompose_layer(
+        spec.neurons(), budget=budget, group_size=group_size
+    )
+    return build_network(widths, neurons, [("lut", o) for o in outputs], name="layer")
+
+
+def build_variant(
+    spec: LayerSpec, name: str, *, decomp_budget: int = 10, decomp_group: int = 5
+) -> Variant:
     """Emit MLIR text for one variant of ``spec``."""
     if name == "arith":
         a = generate_matvec_mlir(spec.neurons(), top="layer")
@@ -157,6 +179,9 @@ def build_variant(spec: LayerSpec, name: str) -> Variant:
     if name == "lutnn":
         lo = lower(lutnn_module(spec))
         return Variant("lutnn", lo.text, lo.top, lo.in_bits, lo.out_bits, lo.num_luts)
+    if name == "lutnn-decomp":
+        lo = lower(decomposed_module(spec, budget=decomp_budget, group_size=decomp_group))
+        return Variant(name, lo.text, lo.top, lo.in_bits, lo.out_bits, lo.num_luts)
     raise ValueError(f"unknown variant {name!r}; expected one of {sorted(VARIANTS)}")
 
 
@@ -204,13 +229,17 @@ class Comparison:
         m = self.measurements.get(name)
         return None if m is None else m.luts
 
+    def ratio_of(self, name: str) -> float | None:
+        """``name``'s LUTs divided by ``arith``'s. Below 1.0 means it beats the baseline."""
+        base, other = self.luts("arith"), self.luts(name)
+        if not base or other is None:
+            return None
+        return other / base
+
     @property
     def ratio(self) -> float | None:
         """``lutnn`` LUTs divided by ``arith`` LUTs. Below 1.0 means LUT-NN wins."""
-        base, lut = self.luts("arith"), self.luts("lutnn")
-        if not base or lut is None:
-            return None
-        return lut / base
+        return self.ratio_of("lutnn")
 
 
 def run_comparison(
@@ -222,6 +251,8 @@ def run_comparison(
     synthesize: bool = True,
     flow: str = "xilinx-nodsp",
     tools: Toolchain | None = None,
+    decomp_budget: int = 10,
+    decomp_group: int = 5,
 ) -> Comparison:
     """Build, verify, and measure each variant of ``spec``.
 
@@ -234,7 +265,7 @@ def run_comparison(
     result = Comparison(spec=spec, flow=flow)
 
     for name in variants:
-        variant = build_variant(spec, name)
+        variant = build_variant(spec, name, decomp_budget=decomp_budget, decomp_group=decomp_group)
         m = Measurement(variant=variant)
         work = build_root / spec.slug / name
 

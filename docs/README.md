@@ -14,6 +14,10 @@
   ≤ 10 address bits, with the means crossing near 13. How the comparison is kept
   fair, why one weight draw is not a measurement, and what the numbers do *not*
   say. Data: [`crossover-experiment.md`](crossover-experiment.md).
+- [`decomposition-findings.md`](decomposition-findings.md) — splitting a wide neuron
+  into a tree of narrow tables: it buys *reach* (fan-in 5 → 12 at a 10-bit budget)
+  but lands at parity with arithmetic, not ahead of it, and why that was predictable.
+  Data: [`decomposition-experiment.md`](decomposition-experiment.md).
 - [`sharing-findings.md`](sharing-findings.md) — cross-table sharing (identical and
   NPN-permutation) gives 0%, for a structural reason. Archived: the question is
   settled and the code was removed.

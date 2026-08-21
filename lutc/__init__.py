@@ -20,6 +20,7 @@ back end already emits::
     lower     walk a verified network -> hw/comb text, plus the software golden
     lut       one combinational table as MLIR -- the hardware primitive
     neuron    a low-bit neuron modeled as a truth table (weights -> table)
+    decompose split a neuron too wide to tabulate into a tree of narrow tables
 
 **Measurement.** The reason any of it is trustworthy: the same layer built more
 than one way, proven equivalent, and then costed::

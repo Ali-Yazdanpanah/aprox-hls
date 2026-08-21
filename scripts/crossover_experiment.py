@@ -25,6 +25,7 @@ Run:  uv run python scripts/crossover_experiment.py
 
 from __future__ import annotations
 
+import shutil
 import statistics
 from dataclasses import dataclass
 from pathlib import Path
@@ -113,6 +114,16 @@ class Row:
         return f"{min(values)}–{max(values)}" if min(values) != max(values) else str(min(values))
 
 
+def _discard(build_dir: Path) -> None:
+    """Delete a measured build tree. Called only after its numbers are recorded.
+
+    A run of this sweep builds a Verilator model per variant per seed; keeping them
+    all costs gigabytes for an output of a few dozen integers. On failure the
+    exception propagates before this runs, so the artifacts survive for debugging.
+    """
+    shutil.rmtree(build_dir, ignore_errors=True)
+
+
 def run() -> list[Row]:
     tools = toolchain()
     if not tools.has_yosys:
@@ -127,7 +138,8 @@ def run() -> list[Row]:
         lutnn: list[int] = []
         verified = True
         for seed in SEEDS:
-            c = run_comparison(cfg.spec(seed), BUILD, simulate=simulate, tools=tools)
+            spec = cfg.spec(seed)
+            c = run_comparison(spec, BUILD, simulate=simulate, tools=tools)
             a, lu = c.measurements["arith"], c.measurements["lutnn"]
             assert a.synth and lu.synth
             arith.append(a.synth.luts)
@@ -138,6 +150,7 @@ def run() -> list[Row]:
                 f"arith={a.synth.luts:6d} lutnn={lu.synth.luts:6d} LUT  "
                 f"ratio={lu.synth.luts / max(1, a.synth.luts):5.2f}x"
             )
+            _discard(BUILD / spec.slug)
         row = Row(cfg=cfg, arith=arith, lutnn=lutnn, verified=verified)
         lo, hi = row.ratio_range
         print(

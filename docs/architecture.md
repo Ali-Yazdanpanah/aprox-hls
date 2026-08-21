@@ -115,6 +115,7 @@ flowchart TD
         lowermod["lower.py<br/>lower, evaluate"]
         lut["lut.py<br/>render_lut_module (primitive)"]
         neuron["neuron.py<br/>neuron_table, random_neurons"]
+        decomp["decompose.py<br/>plan_shape, decompose_layer<br/><i>the one optimization pass</i>"]
     end
 
     subgraph measure ["measurement"]
@@ -143,6 +144,9 @@ flowchart TD
     bench --> sim
     bench --> synth
     arith --> neuron
+    decomp --> neuron
+    decomp --> network
+    bench --> decomp
 
     style verilog fill:#fef3c7,stroke:#b45309,color:#000
     style dialect fill:#eef2ff,stroke:#4338ca,color:#000
