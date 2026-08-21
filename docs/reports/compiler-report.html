@@ -245,6 +245,7 @@
   tbody tr:last-child td { border-bottom: none; }
   td.n, th.n { text-align: right; font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
   td.win { color: var(--win); font-weight: 600; }
+  .sp { color: var(--ink-faint); font-size: .87em; }
   td.loss { color: var(--gap); font-weight: 600; }
   tr.rule-above td { border-top: 1px solid var(--rule); }
 
@@ -316,11 +317,11 @@
       on an FPGA &mdash; and the measurement that says when doing so is actually
       cheaper than arithmetic.
     </p>
-    <p class="byline">Target: Xilinx Artix-7 XC7A100T &nbsp;·&nbsp; Yosys 0.68, Verilator 5.051, CIRCT cc5404666, xDSL 0.69.0</p>
+    <p class="byline">Intended part: Xilinx Artix-7 XC7A100T &nbsp;·&nbsp; measured with Yosys 0.68 (synth_xilinx -nodsp, no place-and-route), Verilator 5.051, CIRCT cc5404666, xDSL 0.69.0</p>
     <div class="chips">
       <span class="chip ok">62 tests passing</span>
       <span class="chip ok">every result bit-exact</span>
-      <span class="chip">~2,300 lines</span>
+      <span class="chip">5 weight draws per point</span>
       <span class="chip hot">latency not yet measured</span>
     </div>
   </header>
@@ -628,11 +629,11 @@ endmodule</code></pre>
     </div>
 
     <figure>
-      <svg viewBox="0 0 720 400" role="img" aria-label="LUT count versus neuron address width. The table implementation starts far below the arithmetic one at four address bits and crosses above it between twelve and fourteen bits.">
+      <svg viewBox="0 0 720 400" role="img" aria-label="LUT count versus neuron address width, averaged over five weight draws with min-max whiskers. The table implementation is far below the arithmetic one up to ten address bits and crosses above it near thirteen.">
         <g font-family="IBM Plex Sans Condensed, Arial, sans-serif" font-size="11.5">
 
-          <rect x="70" y="40" width="248" height="280" class="w-fill" opacity=".055"></rect>
-          <text x="194" y="60" text-anchor="middle" font-size="10.5" letter-spacing="1.2" class="w-fill">2.4&ndash;4&times; SMALLER</text>
+          <rect x="70" y="40" width="372" height="280" class="w-fill" opacity=".055"></rect>
+          <text x="256" y="60" text-anchor="middle" font-size="10.5" letter-spacing="1.2" class="w-fill">SMALLER IN EVERY DRAW</text>
 
           <g stroke="currentColor" opacity=".18" stroke-width=".5">
             <line x1="70" y1="320" x2="690" y2="320"></line>
@@ -643,10 +644,10 @@ endmodule</code></pre>
           </g>
           <g class="faint" font-size="10.5" text-anchor="end" font-family="IBM Plex Mono, monospace">
             <text x="60" y="324">0</text>
-            <text x="60" y="254">45</text>
-            <text x="60" y="184">90</text>
-            <text x="60" y="114">135</text>
-            <text x="60" y="44">180</text>
+            <text x="60" y="254">60</text>
+            <text x="60" y="184">120</text>
+            <text x="60" y="114">180</text>
+            <text x="60" y="44">240</text>
           </g>
           <text x="24" y="180" font-size="10.5" letter-spacing="1.2" class="faint" transform="rotate(-90 24 180)" text-anchor="middle">LUTs</text>
 
@@ -660,44 +661,58 @@ endmodule</code></pre>
           </g>
           <text x="380" y="362" text-anchor="middle" font-size="10.5" letter-spacing="1.2" class="faint">ADDRESS BITS PER NEURON &nbsp;(fan_in &times; in_bits)</text>
 
-          <polyline points="70,295 194,275 318,234 442,208 566,149 690,141"
+          <g stroke="currentColor" stroke-width="1" opacity=".45">
+            <line x1="70"  y1="301" x2="70"  y2="283"></line>
+            <line x1="194" y1="286" x2="194" y2="264"></line>
+            <line x1="318" y1="256" x2="318" y2="236"></line>
+            <line x1="442" y1="236" x2="442" y2="191"></line>
+            <line x1="566" y1="198" x2="566" y2="170"></line>
+            <line x1="690" y1="186" x2="690" y2="138"></line>
+          </g>
+          <polyline points="70,291 194,275 318,247 442,216 566,190 690,157"
                     fill="none" stroke="currentColor" stroke-width="1.6" opacity=".75"></polyline>
           <g fill="currentColor" opacity=".75">
-            <circle cx="70" cy="295" r="3.2"></circle>
+            <circle cx="70" cy="291" r="3.2"></circle>
             <circle cx="194" cy="275" r="3.2"></circle>
-            <circle cx="318" cy="234" r="3.2"></circle>
-            <circle cx="442" cy="208" r="3.2"></circle>
-            <circle cx="566" cy="149" r="3.2"></circle>
-            <circle cx="690" cy="141" r="3.2"></circle>
+            <circle cx="318" cy="247" r="3.2"></circle>
+            <circle cx="442" cy="216" r="3.2"></circle>
+            <circle cx="566" cy="190" r="3.2"></circle>
+            <circle cx="690" cy="157" r="3.2"></circle>
           </g>
-          <text x="600" y="132" font-size="11.5" font-weight="600" fill="currentColor">arith</text>
+          <text x="600" y="150" font-size="11.5" font-weight="600" fill="currentColor">arith</text>
 
-          <polyline points="70,314 194,303 318,284 442,238 566,202 690,59"
+          <g class="s-stroke" stroke-width="1" opacity=".5">
+            <line x1="70"  y1="318" x2="70"  y2="308"></line>
+            <line x1="194" y1="314" x2="194" y2="303"></line>
+            <line x1="318" y1="306" x2="318" y2="272"></line>
+            <line x1="442" y1="298" x2="442" y2="235"></line>
+            <line x1="566" y1="263" x2="566" y2="126"></line>
+            <line x1="690" y1="212" x2="690" y2="63"></line>
+          </g>
+          <polyline points="70,314 194,308 318,292 442,265 566,218 690,128"
                     fill="none" class="s-stroke" stroke-width="2.2"></polyline>
           <g class="s-fill">
             <circle cx="70" cy="314" r="3.4"></circle>
-            <circle cx="194" cy="303" r="3.4"></circle>
-            <circle cx="318" cy="284" r="3.4"></circle>
-            <circle cx="442" cy="238" r="3.4"></circle>
-            <circle cx="566" cy="202" r="3.4"></circle>
-            <circle cx="690" cy="59" r="3.4"></circle>
+            <circle cx="194" cy="308" r="3.4"></circle>
+            <circle cx="318" cy="292" r="3.4"></circle>
+            <circle cx="442" cy="265" r="3.4"></circle>
+            <circle cx="566" cy="218" r="3.4"></circle>
+            <circle cx="690" cy="128" r="3.4"></circle>
           </g>
-          <text x="618" y="52" font-size="11.5" font-weight="700" class="s-fill">lutnn</text>
+          <text x="640" y="118" font-size="11.5" font-weight="700" class="s-fill">lutnn</text>
 
-          <circle cx="566" cy="84" r="4" fill="none" class="s-stroke" stroke-width="1.6" stroke-dasharray="2.5 2"></circle>
-          <text x="556" y="80" text-anchor="end" font-size="10" class="s-fill">same 4,096 entries, 2&times; the cost</text>
-
-          <line x1="628" y1="40" x2="628" y2="320" class="g-stroke" stroke-width="1" stroke-dasharray="4 3"></line>
-          <text x="634" y="316" font-size="10.5" font-weight="600" class="g-fill">crossover</text>
+          <line x1="626" y1="40" x2="626" y2="320" class="g-stroke" stroke-width="1" stroke-dasharray="4 3"></line>
+          <text x="620" y="52" text-anchor="end" font-size="10.5" font-weight="600" class="g-fill">means cross ~13 bits</text>
         </g>
       </svg>
       <figcaption>
-        <b>The crossover sits between 12 and 14 address bits.</b> Both series are
-        the same eight layers, verified bit-identical to each other before being
-        synthesized with <code>synth_xilinx -nodsp</code>. The dashed marker is a
-        layer with the same table size as the 12-bit point but a less compressible
-        function &mdash; evidence that table <em>content</em> matters as much as
-        table size.
+        <b>Means over five weight draws; whiskers are the min&ndash;max across
+        draws.</b> Every point was verified bit-identical to its counterpart before
+        being synthesized with <code>synth_xilinx -nodsp</code>. In the shaded
+        region &mdash; all 25 draws at 10 address bits or fewer &mdash; the table
+        implementation was smaller <em>every single time</em>, worst case 0.74&times;.
+        From 12 bits the whiskers straddle parity, so which side wins depends on the
+        particular layer; the means cross near 13.
       </figcaption>
     </figure>
 
@@ -710,35 +725,60 @@ endmodule</code></pre>
             <th class="n">Table entries</th>
             <th class="n">arith LUT</th>
             <th class="n">lutnn LUT</th>
-            <th class="n">Ratio</th>
-            <th>Equivalence</th>
+            <th class="n">Mean ratio</th>
+            <th class="n">Per-draw</th>
           </tr>
         </thead>
         <tbody>
-          <tr><td>K=4, b=1</td><td class="n">4</td><td class="n">16</td><td class="n">33</td><td class="n">9</td><td class="n win">0.27&times;</td><td>bit-exact</td></tr>
-          <tr><td>K=2, b=2</td><td class="n">4</td><td class="n">16</td><td class="n">16</td><td class="n">4</td><td class="n win">0.25&times;</td><td>bit-exact</td></tr>
-          <tr><td>K=3, b=2</td><td class="n">6</td><td class="n">64</td><td class="n">29</td><td class="n">11</td><td class="n win">0.38&times;</td><td>bit-exact</td></tr>
-          <tr><td>K=4, b=2</td><td class="n">8</td><td class="n">256</td><td class="n">55</td><td class="n">23</td><td class="n win">0.42&times;</td><td>bit-exact</td></tr>
-          <tr class="rule-above"><td>K=5, b=2</td><td class="n">10</td><td class="n">1,024</td><td class="n">72</td><td class="n">53</td><td class="n win">0.74&times;</td><td>bit-exact</td></tr>
-          <tr><td>K=6, b=2</td><td class="n">12</td><td class="n">4,096</td><td class="n">110</td><td class="n">76</td><td class="n win">0.69&times;</td><td>bit-exact</td></tr>
-          <tr><td>K=4, b=3</td><td class="n">12</td><td class="n">4,096</td><td class="n">65</td><td class="n">152</td><td class="n loss">2.34&times;</td><td>bit-exact</td></tr>
-          <tr><td>K=7, b=2</td><td class="n">14</td><td class="n">16,384</td><td class="n">115</td><td class="n">168</td><td class="n loss">1.46&times;</td><td>bit-exact</td></tr>
+          <tr><td>K=4, b=1</td><td class="n">4</td><td class="n">16</td><td class="n">39.8 <span class="sp">(33&ndash;45)</span></td><td class="n">9.6 <span class="sp">(6&ndash;14)</span></td><td class="n win">0.24&times;</td><td class="n">0.15&ndash;0.33</td></tr>
+          <tr><td>K=2, b=2</td><td class="n">4</td><td class="n">16</td><td class="n">25.2 <span class="sp">(16&ndash;32)</span></td><td class="n">5.6 <span class="sp">(2&ndash;10)</span></td><td class="n win">0.22&times;</td><td class="n">0.09&ndash;0.40</td></tr>
+          <tr><td>K=3, b=2</td><td class="n">6</td><td class="n">64</td><td class="n">38.2 <span class="sp">(29&ndash;48)</span></td><td class="n">10.2 <span class="sp">(5&ndash;15)</span></td><td class="n win">0.27&times;</td><td class="n">0.10&ndash;0.41</td></tr>
+          <tr><td>K=4, b=2</td><td class="n">8</td><td class="n">256</td><td class="n">62.4 <span class="sp">(55&ndash;72)</span></td><td class="n">24.4 <span class="sp">(12&ndash;41)</span></td><td class="n win">0.39&times;</td><td class="n">0.20&ndash;0.57</td></tr>
+          <tr><td>K=5, b=2</td><td class="n">10</td><td class="n">1,024</td><td class="n">89.6 <span class="sp">(72&ndash;111)</span></td><td class="n">47.2 <span class="sp">(19&ndash;73)</span></td><td class="n win">0.53&times;</td><td class="n">0.24&ndash;0.74</td></tr>
+          <tr class="rule-above"><td>K=6, b=2</td><td class="n">12</td><td class="n">4,096</td><td class="n">111.6 <span class="sp">(105&ndash;129)</span></td><td class="n">87.8 <span class="sp">(49&ndash;166)</span></td><td class="n">0.79&times;</td><td class="n">0.46&ndash;1.55</td></tr>
+          <tr><td>K=4, b=3</td><td class="n">12</td><td class="n">4,096</td><td class="n">73.4 <span class="sp">(65&ndash;82)</span></td><td class="n">154.2 <span class="sp">(47&ndash;280)</span></td><td class="n loss">2.10&times;</td><td class="n">0.65&ndash;3.50</td></tr>
+          <tr><td>K=7, b=2</td><td class="n">14</td><td class="n">16,384</td><td class="n">139.4 <span class="sp">(115&ndash;156)</span></td><td class="n">165.0 <span class="sp">(93&ndash;220)</span></td><td class="n loss">1.18&times;</td><td class="n">0.65&ndash;1.62</td></tr>
         </tbody>
       </table>
     </div>
+    <p class="measure" style="font-size:.85rem; color:var(--ink-faint);">
+      N=8 neurons, W=4 output bits. LUT counts are means over five independent
+      weight draws, min&ndash;max in parentheses; every draw was verified bit-exact
+      before being counted. <b>Per-draw</b> is the ratio range across those draws.
+    </p>
+    </div>
 
     <div class="measure" style="display:flex; flex-direction:column; gap:1rem;">
-      <h3>Three things the numbers do not say</h3>
+      <h3>Four things the numbers do not say</h3>
       <p>
-        <strong>The crossover is not a clean law.</strong> The two 12-bit rows
-        differ by 2&times; at identical table size. With ternary weights and a
-        4-bit output, a fan-in of 6 saturates the clamp across most of the address
-        space, leaving large constant regions that Yosys folds away. Our own
-        favorable high-fan-in numbers are flattered by that; a less saturating
-        activation would move the crossover down.
+        <strong>One draw is not a measurement.</strong> The first version of this
+        study used a single set of weights per shape, and repeating it over five
+        showed the noise is comparable to the effect at the wide end: the same shape
+        varies 2&times; in <code>arith</code> LUTs and 5&times; in
+        <code>lutnn</code> LUTs purely by which weights were drawn. It also removed
+        a non-monotonic dip at 12 bits that the single-seed data had shown &mdash;
+        that dip was noise. Anything quoted from this work should be a mean with its
+        range.
       </p>
       <p>
-        <strong>LUT counts understate the table cost.</strong> Above 8 address bits
+        <strong>Above 10 bits the outcome depends on the layer, not just its
+        shape.</strong> The per-draw ranges straddle parity there, so a specific
+        12-bit layer can win or lose by a factor of three depending on its weights.
+        The budget is a rule of thumb in that region, not a guarantee &mdash; a pass
+        should measure rather than assume.
+      </p>
+      <p>
+        <strong>Table content matters, less crisply than it first looked.</strong>
+        The two 12-bit rows have identical table sizes and mean ratios 2.7&times;
+        apart. With ternary weights and a 4-bit output, a fan-in of 6 saturates the
+        clamp across most of the address space, leaving large constant regions that
+        Yosys folds away. But their per-draw ranges overlap, so this is sensitivity
+        to content rather than a clean separation. It is also a caveat on our own
+        favorable high-fan-in numbers: a less saturating activation would move the
+        crossover down.
+      </p>
+      <p>
+        <strong>LUT counts understate the table cost.</strong> From 8 address bits up,
         the mux trees start consuming MUXF7/MUXF8 cells &mdash; 9 at eight bits,
         rising to 93 at fourteen &mdash; which are not LUTs and so never appear in
         that column. The arithmetic baseline uses none.
@@ -753,16 +793,111 @@ endmodule</code></pre>
           <tbody>
             <tr><td>int8 matmul, 2&times;2&times;2</td><td class="n">8</td><td class="n">1,480</td><td class="n">185</td></tr>
             <tr><td>int8 matmul, 4&times;4&times;4</td><td class="n">64</td><td class="n">13,600</td><td class="n">213</td></tr>
-            <tr><td>2-bit layer, arith</td><td class="n">32</td><td class="n">55</td><td class="n">1.7</td></tr>
-            <tr><td>2-bit layer, lutnn</td><td class="n">32</td><td class="n">23</td><td class="n win">0.72</td></tr>
+            <tr><td>2-bit layer, arith (mean)</td><td class="n">32</td><td class="n">62.4</td><td class="n">2.0</td></tr>
+            <tr><td>2-bit layer, lutnn (mean)</td><td class="n">32</td><td class="n">24.4</td><td class="n win">0.76</td></tr>
           </tbody>
         </table>
       </div>
       <p>
         Going from int8 to 2-bit is worth roughly 100&times;; tabulating on top of
-        that is worth 2.4&times;. The matmul computes a different function, so this
+        that is worth 2.6&times;. The matmul computes a different function, so this
         is context rather than a controlled comparison &mdash; but it does say where
         the leverage is.
+      </p>
+
+      <h3>What that means on the actual part</h3>
+      <p>
+        The XC7A100T has <strong>63,400 6-input LUTs</strong>. Putting the numbers
+        above against that budget is what makes them concrete &mdash; and it reframes
+        which result matters:
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Design</th><th class="n">LUTs</th><th class="n">Share of XC7A100T</th></tr></thead>
+          <tbody>
+            <tr><td>int8 matmul, 16&times;16&times;16</td><td class="n">975,360</td><td class="n loss">15&times; the whole part</td></tr>
+            <tr><td>int8 matmul, 4&times;4&times;4</td><td class="n">13,600</td><td class="n">21%</td></tr>
+            <tr><td>2-bit layer, arith (K=4, N=8)</td><td class="n">62</td><td class="n">0.10%</td></tr>
+            <tr><td>2-bit layer, lutnn (K=4, N=8)</td><td class="n">24</td><td class="n win">0.04%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        A 16&times;16&times;16 int8 matmul does not fit in this part's fabric at all
+        &mdash; it wants fifteen of them. That is the real argument for the whole
+        approach, and it also sets the honest scale of what has been measured so far:
+        single layers occupying fractions of a percent. Nothing here has been
+        placed and routed, so these are cell counts against a cell budget, not
+        verified utilization.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <h2>What a real network demands</h2>
+    <div class="measure" style="display:flex; flex-direction:column; gap:1rem;">
+      <p>
+        The measured budget is about 10 address bits &mdash; five 2-bit inputs per
+        neuron, the widest point where every draw still favoured the table. Held
+        against a real network, that is a brutal constraint. Taking ResNet18 as the reference and reading each layer as a
+        matrix multiply, the inner dimension <code>K</code> is how many inputs one
+        output element depends on:
+      </p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ResNet18 layer</th>
+            <th>Shape</th>
+            <th class="n">K (inputs per output)</th>
+            <th class="n">Address bits at b=2</th>
+            <th class="n">Table entries</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>conv1</td><td>7&times;7&times;3 &rarr; 64</td><td class="n">147</td><td class="n">294</td><td class="n loss">2<sup>294</sup></td></tr>
+          <tr><td>layer1</td><td>3&times;3&times;64 &rarr; 64</td><td class="n">576</td><td class="n">1,152</td><td class="n loss">2<sup>1152</sup></td></tr>
+          <tr><td>layer2</td><td>3&times;3&times;128 &rarr; 128</td><td class="n">1,152</td><td class="n">2,304</td><td class="n loss">2<sup>2304</sup></td></tr>
+          <tr><td>layer3</td><td>3&times;3&times;256 &rarr; 256</td><td class="n">2,304</td><td class="n">4,608</td><td class="n loss">2<sup>4608</sup></td></tr>
+          <tr><td>layer4</td><td>3&times;3&times;512 &rarr; 512</td><td class="n">4,608</td><td class="n">9,216</td><td class="n loss">2<sup>9216</sup></td></tr>
+          <tr><td>fc</td><td>512 &rarr; 1000</td><td class="n">512</td><td class="n">1,024</td><td class="n loss">2<sup>1024</sup></td></tr>
+          <tr class="rule-above"><td><b>measured budget</b></td><td>K=5, b=2</td><td class="n">5</td><td class="n">10</td><td class="n win">1,024</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="measure" style="display:flex; flex-direction:column; gap:1rem;">
+      <p style="font-size:.9rem; color:var(--ink-faint);">
+        Dimensions derived from the ResNet18 architecture, read as im2col GEMMs
+        &mdash; not measured here.
+      </p>
+      <p>
+        The gap is not a factor of two, it is hundreds of orders of magnitude. So a
+        LUT-NN cannot simply be a tabulated version of an existing network: either
+        the network is <em>trained</em> so each neuron sees only a handful of inputs
+        (what LogicNets does), or the compiler <em>decomposes</em> a wide table into
+        a tree of narrow ones. Everything measured in this report lives at the
+        bottom row of that table.
+      </p>
+
+      <h3>The layers are not uniform, and that is an argument for a compiler</h3>
+      <p>
+        <code>K</code> ranges from 147 to 4,608 across ResNet18 &mdash; a 31&times;
+        spread &mdash; and the output dimension moves with it. A Transformer is the
+        opposite: its layers are near-uniform, so one hardware block sized once can
+        serve the whole model.
+      </p>
+      <p>
+        That difference decides how this work has to be built. Against uniform
+        layers you can hand-design a block and replicate it; against a 31&times;
+        spread, the right shape at one layer is the wrong shape at the next, and
+        every layer needs its own decision about how wide a table to allow, whether
+        to decompose it, and whether to tabulate at all. Hand-building that is
+        infeasible, which is precisely the case for a compiler carrying a cost
+        model &mdash; and it is why the crossover above is a deliverable rather
+        than a curiosity: it is the rule such a pass would consult.
       </p>
     </div>
   </section>
@@ -822,12 +957,12 @@ endmodule</code></pre>
         <div class="body">
           <h3>Real layers do not fit the budget</h3>
           <p>
-            The measured budget is about 8 address bits &mdash; roughly four 2-bit
-            inputs. A ResNet18 layer has 147 to 4,608 inputs per output; a table
-            over one of its dot products would have 2<sup>1176</sup> entries. Two
-            ways through: sparsity-constrained training, as LogicNets does, or
-            decomposing a wide table into a tree of narrow ones. The second is a
-            compiler pass, and the harness can measure it today.
+            As the table above shows, real layer widths exceed the measured budget
+            by hundreds of orders of magnitude. Two ways through:
+            sparsity-constrained training, as LogicNets does, or decomposing a wide
+            table into a tree of narrow ones. The second is a compiler pass, and
+            the harness can measure it today &mdash; which makes it the next thing
+            to build.
           </p>
         </div>
       </div>

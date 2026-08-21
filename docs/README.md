@@ -10,9 +10,10 @@
 ## Results
 
 - [`crossover-findings.md`](crossover-findings.md) — **the headline result.**
-  LUT-NN vs arithmetic for the same quantized layer: 2.4×–4× fewer LUTs below 8
-  address bits, losing by 14. How the comparison is kept fair, and what the
-  numbers do *not* say. Data: [`crossover-experiment.md`](crossover-experiment.md).
+  LUT-NN vs arithmetic for the same quantized layer: smaller in all 25 draws at
+  ≤ 10 address bits, with the means crossing near 13. How the comparison is kept
+  fair, why one weight draw is not a measurement, and what the numbers do *not*
+  say. Data: [`crossover-experiment.md`](crossover-experiment.md).
 - [`sharing-findings.md`](sharing-findings.md) — cross-table sharing (identical and
   NPN-permutation) gives 0%, for a structural reason. Archived: the question is
   settled and the code was removed.

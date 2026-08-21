@@ -92,9 +92,11 @@ arithmetic mat-vec in `arith.py` — with identical ports, so a golden model
 derived from neither lowering can arbitrate between them. **Area is only reported
 for a variant that first simulated bit-exact over every input.**
 
-Result: the `lutnn` path is 2.4×–4× smaller in LUTs while a neuron's address stays
-≤ 8 bits, and loses by 14 bits, where `2^(fan_in × in_bits)` overtakes the adder
-tree. Details and caveats: [`crossover-findings.md`](crossover-findings.md).
+Result, over five weight draws per shape: the `lutnn` path was smaller in **all
+25 draws at ≤ 10 address bits** (2.6×–4.5× on average), and the means cross near 13
+bits, where `2^(fan_in × in_bits)` overtakes the adder tree. Above 10 bits the
+per-draw spread straddles parity, so a pass should measure rather than assume.
+Details and caveats: [`crossover-findings.md`](crossover-findings.md).
 
 ## 4. Module map
 

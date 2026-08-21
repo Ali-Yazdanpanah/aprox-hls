@@ -40,7 +40,7 @@ docs/          architecture, the dialect spec, findings, generated data tables
 | MLIR text → CIRCT → SystemVerilog | Proven; 13/14 probed ops round-trip byte-identically |
 | int8 matmul (the reference arithmetic design) | Bit-exact in Verilator, synthesizes at 4×4×4 through 16×16×16 |
 | The `lutnn` dialect → hardware | IRDL-verified, lowered, bit-exact against the software golden |
-| **LUT-NN vs arithmetic, same function** | **2.4×–4× fewer LUTs below 8 address bits; loses by 14** |
+| **LUT-NN vs arithmetic, same function** | **Smaller in all 25 draws at ≤ 10 address bits (2.6×–4.5×); means cross near 13** |
 | Cross-table sharing as an area lever | Ruled out — 0%, for a structural reason |
 
 The headline measurement and its caveats: [`docs/crossover-findings.md`](docs/crossover-findings.md).

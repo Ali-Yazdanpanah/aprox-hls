@@ -100,7 +100,10 @@ class LayerSpec:
 
     @property
     def slug(self) -> str:
-        return f"n{self.num_neurons}_k{self.fan_in}_b{self.in_bits}_w{self.out_width}"
+        """Build-directory name. Includes the seed: two specs differing only by
+        seed are different layers, and sharing a build directory between them
+        would let one reuse the other's Verilator objects."""
+        return f"n{self.num_neurons}_k{self.fan_in}_b{self.in_bits}_w{self.out_width}_s{self.seed}"
 
     def neurons(self) -> list[NeuronSpec]:
         """The layer's weights. Both variants must be built from this one call."""

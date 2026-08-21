@@ -14,11 +14,18 @@ So LUT-NN must win for narrow neurons and lose for wide ones, and the useful
 output of this script is the crossover -- the design rule for how much fan-in a
 LUT-NN layer can afford.
 
+**Every configuration is run over several weight draws.** A single draw is not a
+measurement: with a small weight alphabet, whether a particular layer happens to
+saturate its clamp changes how much logic folds away, and that moves the area of
+both variants. Reporting one seed per point invites reading noise as trend, so
+each row below is a mean over ``SEEDS`` with the observed spread beside it.
+
 Run:  uv run python scripts/crossover_experiment.py
 """
 
 from __future__ import annotations
 
+import statistics
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,29 +36,81 @@ ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build-sim" / "crossover"
 DOC = ROOT / "docs" / "crossover-experiment.md"
 
-#: The sweep. Fan-in varies at fixed 2-bit activations (the address width the LUT
-#: pays for is ``fan_in * in_bits``), then activation width varies at fixed fan-in
-#: so the exponent can be reached from either direction.
-SPECS = [
-    LayerSpec(num_neurons=8, fan_in=2, in_bits=2, out_width=4),
-    LayerSpec(num_neurons=8, fan_in=3, in_bits=2, out_width=4),
-    LayerSpec(num_neurons=8, fan_in=4, in_bits=2, out_width=4),
-    LayerSpec(num_neurons=8, fan_in=5, in_bits=2, out_width=4),
-    LayerSpec(num_neurons=8, fan_in=6, in_bits=2, out_width=4),
-    LayerSpec(num_neurons=8, fan_in=7, in_bits=2, out_width=4),
-    LayerSpec(num_neurons=8, fan_in=4, in_bits=1, out_width=4),
-    LayerSpec(num_neurons=8, fan_in=4, in_bits=3, out_width=4),
+#: Weight draws per configuration. Each is an independent layer with the same
+#: shape, so the spread across them is the noise floor of a single measurement.
+SEEDS = (0, 1, 2, 3, 4)
+
+
+@dataclass(frozen=True)
+class Config:
+    """One layer shape, measured across every seed in :data:`SEEDS`."""
+
+    num_neurons: int
+    fan_in: int
+    in_bits: int
+    out_width: int = 4
+
+    def spec(self, seed: int) -> LayerSpec:
+        return LayerSpec(
+            num_neurons=self.num_neurons,
+            fan_in=self.fan_in,
+            in_bits=self.in_bits,
+            out_width=self.out_width,
+            seed=seed,
+        )
+
+    @property
+    def label(self) -> str:
+        return f"K={self.fan_in}, b={self.in_bits}"
+
+    @property
+    def addr_bits(self) -> int:
+        return self.fan_in * self.in_bits
+
+
+#: Fan-in varies at fixed 2-bit activations (the address width a table pays for is
+#: ``fan_in * in_bits``), then activation width varies at fixed fan-in, so the
+#: exponent can be approached from either direction.
+CONFIGS = [
+    Config(num_neurons=8, fan_in=4, in_bits=1),
+    Config(num_neurons=8, fan_in=2, in_bits=2),
+    Config(num_neurons=8, fan_in=3, in_bits=2),
+    Config(num_neurons=8, fan_in=4, in_bits=2),
+    Config(num_neurons=8, fan_in=5, in_bits=2),
+    Config(num_neurons=8, fan_in=6, in_bits=2),
+    Config(num_neurons=8, fan_in=4, in_bits=3),
+    Config(num_neurons=8, fan_in=7, in_bits=2),
 ]
 
 
 @dataclass
 class Row:
-    spec: LayerSpec
-    arith_luts: int
-    lut_luts: int
-    arith_carry: int
-    lut_muxf: int
+    cfg: Config
+    arith: list[int]
+    lutnn: list[int]
     verified: bool
+
+    @property
+    def arith_mean(self) -> float:
+        return statistics.fmean(self.arith)
+
+    @property
+    def lutnn_mean(self) -> float:
+        return statistics.fmean(self.lutnn)
+
+    @property
+    def ratio(self) -> float:
+        """Ratio of the means -- the aggregate cost of the layer shape."""
+        return self.lutnn_mean / max(1e-9, self.arith_mean)
+
+    @property
+    def ratio_range(self) -> tuple[float, float]:
+        """Smallest and largest per-draw ratio, i.e. how much one seed can mislead."""
+        per = [lu / max(1, a) for a, lu in zip(self.arith, self.lutnn, strict=True)]
+        return min(per), max(per)
+
+    def spread(self, values: list[int]) -> str:
+        return f"{min(values)}–{max(values)}" if min(values) != max(values) else str(min(values))
 
 
 def run() -> list[Row]:
@@ -63,27 +122,31 @@ def run() -> list[Row]:
         print("! verilator missing: reporting area without the equivalence check\n")
 
     rows: list[Row] = []
-    for spec in SPECS:
-        c = run_comparison(spec, BUILD, simulate=simulate, tools=tools)
-        a, lu = c.measurements["arith"], c.measurements["lutnn"]
-        verified = bool(a.correct and lu.correct)
-        assert a.synth and lu.synth
-        rows.append(
-            Row(
-                spec=spec,
-                arith_luts=a.synth.luts,
-                lut_luts=lu.synth.luts,
-                arith_carry=a.synth.carry,
-                lut_muxf=lu.synth.muxf,
-                verified=verified,
+    for cfg in CONFIGS:
+        arith: list[int] = []
+        lutnn: list[int] = []
+        verified = True
+        for seed in SEEDS:
+            c = run_comparison(cfg.spec(seed), BUILD, simulate=simulate, tools=tools)
+            a, lu = c.measurements["arith"], c.measurements["lutnn"]
+            assert a.synth and lu.synth
+            arith.append(a.synth.luts)
+            lutnn.append(lu.synth.luts)
+            verified = verified and bool(a.correct and lu.correct)
+            print(
+                f"  {cfg.label:12s} seed={seed}  "
+                f"arith={a.synth.luts:6d} lutnn={lu.synth.luts:6d} LUT  "
+                f"ratio={lu.synth.luts / max(1, a.synth.luts):5.2f}x"
             )
-        )
-        ratio = lu.synth.luts / max(1, a.synth.luts)
+        row = Row(cfg=cfg, arith=arith, lutnn=lutnn, verified=verified)
+        lo, hi = row.ratio_range
         print(
-            f"{spec.label:28s} entries={spec.table_entries:6d} | "
-            f"arith={a.synth.luts:6d} lutnn={lu.synth.luts:6d} LUT  "
-            f"ratio={ratio:5.2f}x  {'verified' if verified else 'NOT VERIFIED'}"
+            f"{cfg.label:12s} i{cfg.addr_bits:<3d} MEAN "
+            f"arith={row.arith_mean:7.1f} lutnn={row.lutnn_mean:7.1f} "
+            f"ratio={row.ratio:5.2f}x  (per-draw {lo:.2f}-{hi:.2f})  "
+            f"{'verified' if row.verified else 'NOT VERIFIED'}\n"
         )
+        rows.append(row)
     return rows
 
 
@@ -92,29 +155,40 @@ def write_doc(rows: list[Row]) -> None:
         "# LUT-NN vs arithmetic: crossover experiment (data)",
         "",
         "Auto-generated by `scripts/crossover_experiment.py`. Post-synthesis LUTs from",
-        "`synth_xilinx -nodsp`. Each row is one quantized layer built twice -- as a",
-        "multiply-accumulate mat-vec (`arith`) and as a `lutnn` dialect network of truth",
-        "tables (`lutnn`) -- both proven bit-exact against a shared golden model by",
-        "exhaustive simulation. `ratio` below 1.00 means LUT-NN is cheaper.",
+        "`synth_xilinx -nodsp` (Yosys mapping to Xilinx 7-series primitives; no",
+        "place-and-route, so these are cell counts rather than device utilization).",
+        "",
+        "Each row is one layer shape built two ways -- a multiply-accumulate mat-vec",
+        "(`arith`) and a `lutnn` dialect network of truth tables (`lutnn`) -- both proven",
+        "bit-exact against a shared golden model by exhaustive simulation before their",
+        f"area was recorded. Every row is a mean over {len(SEEDS)} independent weight",
+        "draws; `per-draw ratio` is the range across those draws, i.e. how far a",
+        "single-seed measurement could have missed. `ratio` below 1.00 favours LUT-NN.",
         "",
         "`N` neurons, `K` fan-in, `b` activation bits, `W` output bits; the table each",
         "neuron pays for has `2^(K*b)` entries.",
         "",
-        "| Config | Table entries | MACs | arith LUT | lutnn LUT | ratio "
-        "| arith CARRY | lutnn MUXF | Equivalence |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
+        "| Config | Addr bits | Table entries | arith LUT | lutnn LUT | ratio "
+        "| per-draw ratio | Equivalence |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |",
     ]
     for r in rows:
-        ratio = r.lut_luts / max(1, r.arith_luts)
+        lo, hi = r.ratio_range
+        entries = 1 << r.cfg.addr_bits
         lines.append(
-            f"| {r.spec.label} | {r.spec.table_entries} | {r.spec.macs} | "
-            f"{r.arith_luts} | {r.lut_luts} | {ratio:.2f}x | "
-            f"{r.arith_carry} | {r.lut_muxf} | "
+            f"| N={r.cfg.num_neurons} {r.cfg.label} | {r.cfg.addr_bits} | {entries} | "
+            f"{r.arith_mean:.1f} ({r.spread(r.arith)}) | "
+            f"{r.lutnn_mean:.1f} ({r.spread(r.lutnn)}) | "
+            f"{r.ratio:.2f}x | {lo:.2f}–{hi:.2f}x | "
             f"{'bit-exact' if r.verified else 'not checked'} |"
         )
-    lines.append("")
+    lines += [
+        "",
+        f"Seeds: {', '.join(str(s) for s in SEEDS)}. Parenthesised figures are the min-max",
+        "LUT count across draws of the same layer shape.",
+    ]
     DOC.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    print(f"\nwrote {DOC}")
+    print(f"wrote {DOC}")
 
 
 if __name__ == "__main__":
