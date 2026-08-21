@@ -11,6 +11,8 @@ deliverables (round-trip matrix, results, findings) live under each phase's own
   (low-bit LLMs → LUT hardware), what's built, and the plan.
 - [`architecture.md`](architecture.md) — the compiler architecture and the
   xDSL → CIRCT seam (Mermaid diagrams).
+- [`architecture-flow.html`](reports/architecture-flow.html) — a flowchart of the
+  architecture as built plus where it's headed (the planned extensions).
 - [`roadmap.html`](reports/roadmap.html) — the path from the current spine to the
   Phase 4 research contribution.
 
