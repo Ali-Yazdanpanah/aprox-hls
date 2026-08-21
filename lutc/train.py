@@ -408,14 +408,36 @@ class Classifier:
         picked = np.stack([acts[:, idx] for idx in self.out_wiring], axis=1)
         return np.einsum("ncf,cf->nc", picked, self.w_out) + self.b_out
 
-    def predict(self, x: np.ndarray) -> np.ndarray:
-        return np.argmax(self.logits(x), axis=1).astype(np.int64)
+    def quantized_logits(self, x: np.ndarray) -> np.ndarray:
+        """Logits computed through the activation quantizer, as the tables will."""
+        acts, _ = _quantize_act(self._acts(x), self.act_scale, self.act_bits)
+        picked = np.stack([acts[:, idx] for idx in self.out_wiring], axis=1)
+        return np.einsum("ncf,cf->nc", picked, self.w_out) + self.b_out
+
+    def predict(self, x: np.ndarray, *, quantized: bool = False) -> np.ndarray:
+        logits = self.quantized_logits(x) if quantized else self.logits(x)
+        return np.argmax(logits, axis=1).astype(np.int64)
 
 
 def _softmax(z: np.ndarray) -> np.ndarray:
     z = z - z.max(axis=1, keepdims=True)
     e = np.exp(z)
     return e / e.sum(axis=1, keepdims=True)
+
+
+def _quantize_act(values: np.ndarray, scale: float, act_bits: int) -> tuple[np.ndarray, np.ndarray]:
+    """The activation quantizer used in the QAT forward pass.
+
+    Returns the *dequantized* activation and the straight-through mask. This must agree
+    with :func:`tabulate_classifier` exactly -- it computes the same
+    ``clamp(round(a * scale), 0, top)`` and then divides by the scale, because that is
+    the value a downstream table's entry was computed from. If the two ever drift, the
+    network is trained against a function it does not ship.
+    """
+    top = (1 << act_bits) - 1
+    level = np.clip(np.rint(values * scale), 0, top)
+    passthrough = (values > 0.0) & (values * scale < top)
+    return level / scale, passthrough
 
 
 def train_classifier(
@@ -434,8 +456,21 @@ def train_classifier(
     momentum: float = 0.9,
     batch: int = 256,
     seed: int = 0,
+    qat: bool = True,
+    warmup: int | None = None,
 ) -> Classifier:
-    """SGD with momentum on softmax cross-entropy; all wiring drawn once and fixed."""
+    """SGD with momentum on softmax cross-entropy; all wiring drawn once and fixed.
+
+    With ``qat`` the activations are quantized *inside* the forward pass after a short
+    float warmup, and gradients pass through the quantizer (a straight-through
+    estimator). This matters more than it sounds: with post-training quantization,
+    training longer made the tabulated accuracy *worse* while float accuracy stayed
+    flat, because the weights drifted somewhere that rounds badly. Training against the
+    quantizer removes that failure mode.
+
+    ``warmup`` float epochs run first, because the activation scale has to come from
+    somewhere; it is then fixed for the rest of training so the objective stops moving.
+    """
     features = x.shape[1]
     rng = np.random.default_rng(seed + 991)
     hidden_wiring = [
@@ -464,18 +499,29 @@ def train_classifier(
     gathered = np.stack([xf[:, idx] for idx in hidden_wiring], axis=1)
     onehot = np.eye(classes)[y]
     n = xf.shape[0]
+    warmup_epochs = max(1, epochs // 5) if warmup is None else warmup
     v_wh = np.zeros_like(net.w_hidden)
     v_bh = np.zeros_like(net.b_hidden)
     v_wo = np.zeros_like(net.w_out)
     v_bo = np.zeros_like(net.b_out)
 
+    quantizing = False
     for epoch in range(epochs):
+        if qat and not quantizing and epoch >= warmup_epochs:
+            # Fix the scale from what the warmup actually produced, then train against
+            # the quantizer for the rest of the run.
+            peak = float(np.max(net._acts(xf)))
+            net.act_scale = ((1 << act_bits) - 1) / max(peak, 1e-9)
+            quantizing = True
         order = rng.permutation(n)
         for start in range(0, n, batch):
             sel = order[start : start + batch]
             g, target = gathered[sel], onehot[sel]
             pre = np.einsum("nhf,hf->nh", g, net.w_hidden) + net.b_hidden
             act = np.maximum(pre, 0.0)
+            ste = pre > 0
+            if quantizing:
+                act, ste = _quantize_act(act, net.act_scale, act_bits)
             picked = np.stack([act[:, idx] for idx in out_wiring], axis=1)
             logits = np.einsum("ncf,cf->nc", picked, net.w_out) + net.b_out
             d_logit = (_softmax(logits) - target) / len(sel)
@@ -486,7 +532,7 @@ def train_classifier(
             d_act = np.zeros_like(act)
             for c, idx in enumerate(out_wiring):
                 d_act[:, idx] += np.outer(d_logit[:, c], net.w_out[c])
-            back = d_act * (pre > 0)
+            back = d_act * ste  # straight through the quantizer where it is not clamped
             grad_wh = np.einsum("nh,nhf->hf", back, g)
             grad_bh = back.sum(axis=0)
 
@@ -500,10 +546,12 @@ def train_classifier(
             net.w_hidden -= step * v_wh
             net.b_hidden -= step * v_bh
 
-    # Quantization scales, both taken from the training data so the levels get used.
-    acts = net._acts(xf)
-    net.act_scale = ((1 << act_bits) - 1) / max(float(acts.max()), 1e-9)
-    logits = net.logits(xf)
+    # The activation scale is already fixed under QAT -- re-estimating it here would
+    # move the quantizer the network was just trained against.
+    if not quantizing:
+        acts = net._acts(xf)
+        net.act_scale = ((1 << act_bits) - 1) / max(float(acts.max()), 1e-9)
+    logits = net.quantized_logits(xf) if quantizing else net.logits(xf)
     net.logit_zero = float(logits.min())
     span = float(logits.max()) - net.logit_zero
     net.logit_scale = ((1 << out_bits) - 1) / max(span, 1e-9)
