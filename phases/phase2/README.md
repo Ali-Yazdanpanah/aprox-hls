@@ -1,11 +1,18 @@
 # Phase 2 — The LUTNN dialect
 
-**Status: groundwork landed; the dialect itself awaits the LUTNN representation.**
+**Status: the `lutnn` dialect (v1) is implemented and proven end-to-end.**
 
-This phase adds the front end: a dialect that represents a **low-bit LLM layer**
-as lookup-table operations, plus an importer from a trained model. It is the
+This phase is the front end: a dialect that represents a **low-bit network** as
+lookup-table operations, plus an import bridge from trained neurons. It is the
 left-hand side of the pipeline — everything to the right (emit Verilog, verify,
 synthesize) is the Phase 1 spine, reused unchanged.
+
+**Done — the `lutnn` dialect.** One op, `lutnn.lut` (a neuron as a truth table;
+connectivity is SSA dataflow), defined in xDSL with a verifier. A network builder
+assembles and verifies a `func.func` of these ops; the lowering walks it and emits
+`hw`/`comb` text that goes through the shared core to Verilog. The spec's example
+network (3 inputs → 2 hidden → 1 output) simulates **bit-identically to a software
+golden** across all input combinations. Spec: [`docs/lutnn-dialect-spec.md`](docs/lutnn-dialect-spec.md).
 
 **Done so far — the lookup-table primitive.** Independently of the eventual
 dialect, the foundational building block is proven: a combinational LUT is
@@ -25,9 +32,11 @@ description, not the circuit. The levers that remain are within-table compressio
 
 ## Plan
 
-1. **Define the `lutnn` dialect** in xDSL — table-lookup ops and low-bit types.
-2. **Import** a trained low-bit model and print it as `lutnn` MLIR.
-3. Represent first; the lowering and the table-sharing optimizations come after.
+1. ~~Define the `lutnn` dialect~~ — done (`dialect.py`, `network.py`, `lower.py`).
+2. **Broaden the importer** — from real trained LUT-NN exports, not just the
+   neuron stand-in; multi-output networks; a registered/pipelined lowering variant.
+3. Optimization is now understood: cross-table sharing is a dead end (see below);
+   the open levers are within-table compression and the sequential/BRAM regime.
 
 ## The one hard constraint
 
@@ -41,14 +50,17 @@ brief in the top-level `docs/`.
 
 ```
 lutc_phase2/
-  lut.py         a single combinational LUT, emitted as MLIR (the primitive)
+  dialect.py     the lutnn dialect: the lutnn.lut op (IRDL) + verifier
+  network.py     build & verify a lutnn network as xDSL IR (+ neuron import bridge)
+  lower.py       walk a lutnn network -> hw/comb text; software golden (evaluate)
+  lut.py         a single combinational LUT as MLIR (the primitive) + render_lut_module
   lutsim.py      exhaustive Verilator check of any addr->y combinational module
-  neuron.py      a low-bit neuron modeled as a truth table (front-end stand-in)
-  layer.py       a bank of neuron-LUTs lowered naive vs. table-shared
-  (dialect)      the lutnn dialect lands here once the spec arrives
-tests/           round-trip + bit-exact sim of the primitive and the layer
+  neuron.py      a low-bit neuron modeled as a truth table (import source)
+  layer.py       a bank of neuron-LUTs lowered naive / shared / npn
+  npn.py         input-permutation (NPN 'P') equivalence for sharing experiments
+tests/           dialect end-to-end, the primitive, the layer, the sharing study
 scripts/         sharing_experiment.py — the table-sharing measurement
-docs/            primitive.md, sharing-findings.md, sharing-experiment.md
+docs/            lutnn-dialect-spec.md, primitive.md, sharing-findings.md, sharing-experiment.md
 ```
 
 ## Run just this phase
