@@ -49,25 +49,13 @@ jobs:
       - name: Run the test suite
         run: uv run pytest -q
 
-      # The matrix is the phase deliverable, so a stale checked-in copy is a
-      # failure rather than a nuisance.
-      - name: Check phase 1 round-trip matrix is current
-        run: |
-          uv run python phases/phase1/scripts/gen_roundtrip_matrix.py
-          git diff --exit-code -- phases/phase1/docs/roundtrip-matrix.md
-
-      - name: Check phase 1 examples are current
-        run: |
-          uv run python phases/phase1/scripts/gen_examples.py
-          git diff --exit-code -- phases/phase1/examples/
-
       - name: Upload generated RTL on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: generated-rtl
           path: |
-            phases/**/build-sim/**/design.sv
-            phases/**/build-sim/**/design.mlir
-            phases/**/build-sim/**/yosys-*.log
+            build-sim/**/design.sv
+            build-sim/**/design.mlir
+            build-sim/**/yosys-*.log
           if-no-files-found: ignore

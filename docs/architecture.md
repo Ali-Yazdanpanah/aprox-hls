@@ -2,29 +2,33 @@
 
 The compiler turns a **low-bit LUT-based network** into synthesizable Verilog,
 verifies it bit-exact in simulation, and measures it through synthesis. It is
-split at one seam — a plain string of MLIR text — with a phase-independent back
-end below it and per-phase front ends above.
+split at one seam — a plain string of MLIR text — with a back end below it that
+does not change and front ends above it that do.
 
 ## 1. The compilation pipeline
 
 The load-bearing idea: everything above the seam *produces* MLIR text; everything
-below *consumes* it and never changes. Phase 1 (a matmul) and Phase 2 (the `lutnn`
-dialect) are independent producers feeding the same seam.
+below *consumes* it. The `lutnn` dialect and the int8 matmul are independent
+producers feeding the same seam, which is why the dialect could be added without
+touching a line of the proven Verilog path.
 
 ```mermaid
 flowchart TD
-    subgraph fe ["phases/phase2/lutc_phase2 — the lutnn front end"]
+    subgraph fe ["the lutnn front end"]
         build["network.build_network / neuron_def<br/>importer.load_network (dict/JSON)"]
         net["lutnn network<br/><i>func.func of lutnn.lut ops (verified)</i>"]
         lower["lower.py<br/>each lutnn.lut → LUT primitive (mux tree);<br/>pack I/O onto one addr / one y;<br/>registered=True → clock + seq.compreg"]
         build --> net --> lower
     end
 
-    mm["phases/phase1: generate_matmul_mlir()<br/><i>the Phase 1 producer</i>"]
+    subgraph base ["the arithmetic baselines"]
+        arith["arith.generate_matvec_mlir()<br/><i>same layer as MAC + ReLU + clamp</i>"]
+        mm["matmul.generate_matmul_mlir()<br/><i>the int8 reference design</i>"]
+    end
 
     mlir["MLIR text<br/><b>hw / comb / seq</b><br/><i>the seam — a plain str</i>"]
 
-    subgraph core ["core/lutc — the phase-independent spine"]
+    subgraph core ["the back end (verilog · tools · synth)"]
         emit["verilog.emit_verilog()"]
         circt["CIRCT: parse → lower-seq-to-sv → export"]
         emit --> circt
@@ -32,15 +36,16 @@ flowchart TD
 
     sv["SystemVerilog text"]
 
-    subgraph tools ["external tools (core/lutc/tools.py)"]
+    subgraph tools ["external tools (tools.py)"]
         vl["Verilator"]
-        ys["Yosys (core/lutc/synth.py)"]
+        ys["Yosys (synth.py)"]
     end
 
-    sim["exhaustive sim<br/>== lower.evaluate() golden"]
+    sim["exhaustive sim<br/>== bench.golden_outputs()"]
     res["LUT / FF / DSP counts"]
 
     lower --> mlir
+    arith --> mlir
     mm --> mlir
     mlir --> emit
     circt --> sv
@@ -51,8 +56,11 @@ flowchart TD
     style fe fill:#eef2ff,stroke:#4338ca,color:#000
 ```
 
-The seam is why the `lutnn` dialect could be added without touching the back end:
-it lowers to the same `hw`/`comb`/`seq` text the matmul already produced.
+Only ops in `verilog.VERIFIED_OPS` may cross the seam. That set is the recorded
+evidence that CIRCT parses, unmodified, the `hw`/`comb`/`seq` text xDSL prints —
+13 of 14 probed ops, with the emitted Verilog byte-identical either way
+([`roundtrip-matrix.md`](roundtrip-matrix.md)). The tests assert every generator
+stays inside it, so a new emitter cannot silently reach for something unproven.
 
 ## 2. The `lutnn` dialect (front end)
 
@@ -74,95 +82,85 @@ and whose body is a topologically ordered list of `lutnn.lut` ops.
   result drops straight onto the exhaustive simulator. `evaluate()` is the
   software golden, walking the same IR.
 
-Full spec: [`../phases/phase2/docs/lutnn-dialect-spec.md`](../phases/phase2/docs/lutnn-dialect-spec.md).
+Full spec: [`lutnn-dialect-spec.md`](lutnn-dialect-spec.md).
 
-### Does the dialect pay for itself?
+## 3. Does the dialect pay for itself?
 
-`bench.py` answers that by building one `LayerSpec` several ways and measuring
-each. The `arith` variant (`arith.py`) emits the same layer as a
-multiply-accumulate mat-vec — same ports, same function — so one independently
-derived golden model arbitrates between them, and area is only reported for a
-variant that simulated bit-exact. Result: the `lutnn` path is 2.4×–4× smaller in
-LUTs while a neuron's address stays ≤ 8 bits, and loses by 14 bits, where
-`2^(fan_in * in_bits)` overtakes the adder tree. Details:
-[`../phases/phase2/docs/crossover-findings.md`](../phases/phase2/docs/crossover-findings.md).
+`bench.py` answers that, and it is the reason the rest is trustworthy. One
+`LayerSpec` is built more than one way — as a `lutnn` network, and as the
+arithmetic mat-vec in `arith.py` — with identical ports, so a golden model
+derived from neither lowering can arbitrate between them. **Area is only reported
+for a variant that first simulated bit-exact over every input.**
 
-## 3. Module dependency map
+Result: the `lutnn` path is 2.4×–4× smaller in LUTs while a neuron's address stays
+≤ 8 bits, and loses by 14 bits, where `2^(fan_in × in_bits)` overtakes the adder
+tree. Details and caveats: [`crossover-findings.md`](crossover-findings.md).
+
+## 4. Module map
 
 ```mermaid
 flowchart TD
-    subgraph coremod ["core/lutc (imported by phases; imports no phase)"]
-        verilog["verilog.py<br/>emit_verilog → CIRCT"]
+    subgraph backend ["back end — the part that does not change"]
+        verilog["verilog.py<br/>emit_verilog → CIRCT<br/>VERIFIED_OPS"]
         toolsmod["tools.py<br/>Toolchain"]
         synth["synth.py<br/>synthesize_sv, SynthResult"]
     end
 
-    subgraph p2 ["phases/phase2/lutc_phase2"]
+    subgraph front ["front end"]
         dialect["dialect.py<br/>lutnn.lut (IRDL)"]
         network["network.py<br/>build_network, neuron_def"]
         importer["importer.py<br/>load_network(_json)"]
         lowermod["lower.py<br/>lower, evaluate"]
         lut["lut.py<br/>render_lut_module (primitive)"]
-        lutsim["lutsim.py<br/>simulate_combinational"]
-        arith["arith.py<br/>generate_matvec_mlir (MAC baseline)"]
-        bench["bench.py<br/>LayerSpec, run_comparison<br/><i>the comparison framework</i>"]
+        neuron["neuron.py<br/>neuron_table, random_neurons"]
+    end
+
+    subgraph measure ["measurement"]
+        arith["arith.py<br/>generate_matvec_mlir"]
+        matmul["matmul.py + golden.py<br/>int8 reference design"]
+        bench["bench.py<br/>LayerSpec, run_comparison"]
+        sim["sim.py<br/>combinational + clocked Verilator"]
     end
 
     ext_circt(["CIRCT (in pycde)"])
     ext_xdsl(["xDSL"])
 
     importer --> network --> dialect
-    network --> dialect
     lowermod --> dialect
     lowermod --> lut
+    network --> neuron
     dialect --> ext_xdsl
     verilog --> ext_circt
     synth --> toolsmod
-    lutsim --> verilog
-    lutsim --> toolsmod
+    sim --> verilog
+    sim --> toolsmod
+    sim --> matmul
     lowermod --> verilog
     bench --> lowermod
     bench --> arith
-    bench --> lutsim
+    bench --> sim
     bench --> synth
+    arith --> neuron
 
-    style bench fill:#fce7f3,stroke:#be185d,color:#000
     style verilog fill:#fef3c7,stroke:#b45309,color:#000
     style dialect fill:#eef2ff,stroke:#4338ca,color:#000
     style lut fill:#dcfce7,stroke:#15803d,color:#000
+    style bench fill:#fce7f3,stroke:#be185d,color:#000
 ```
 
-The arrow direction is the invariant: phase modules depend on `core/lutc`; the
-core depends on nothing in a phase. Phase 1 (`lutc_phase1`) is an independent
-peer, not shown here — it feeds the same seam via `generate_matmul_mlir`.
-
-## 4. The seam property (why it is safe)
-
-Phase 1's gate probe (`phases/phase1/lutc_phase1/roundtrip.py`) established that
-CIRCT parses, unmodified, the `hw`/`comb`/`seq` text xDSL prints (13/14 ops;
-`seq.firreg` is an xfail — absent from xDSL 0.69.0). The `lutnn` lowering emits
-only ops from that verified set, so the front end inherits the guarantee.
+The arrow direction is the invariant: the front end and the measurement harness
+depend on the back end; the back end depends on neither. Keeping `verilog.py` the
+only module that imports CIRCT is what makes that enforceable by inspection.
 
 ## 5. Repository layout
 
-```mermaid
-flowchart TD
-    root["lutnn-compiler/"]
-    root --> core["core/lutc/ — shared spine (verilog, tools, synth)"]
-    root --> phases["phases/ — one folder per phase"]
-    root --> docs["docs/ — architecture + reports/"]
-
-    phases --> p1["phase1/ — matmul bring-up (complete)"]
-    phases --> p2["phase2/ — the lutnn dialect + primitive + sharing study"]
-
-    p1 --> p1pkg["lutc_phase1/ · tests/ · scripts/ · examples/ · docs/"]
-    p2 --> p2pkg["lutc_phase2/ · tests/ · scripts/ · docs/"]
-
-    style core fill:#fef3c7,stroke:#b45309,color:#000
-    style p2 fill:#eef2ff,stroke:#4338ca,color:#000
+```
+lutc/          the compiler — back end, front end, measurement (see __init__.py)
+tests/         one suite; tool-dependent tests skip when Verilator/Yosys are absent
+scripts/       crossover_experiment.py · matmul_synthesis.py — regenerate the docs
+docs/          this file, the dialect spec, findings, and generated data tables
 ```
 
-`pytest` discovers `phases/*/tests`; packaging installs the core plus one package
-per phase. Adding a phase is one folder under `phases/` and one line in
-`pyproject.toml`. The code, its tests, and each phase's `README.md` are the source
-of truth; the HTML reports under `docs/reports/` are point-in-time write-ups.
+The code and its tests are the source of truth for current status; the `.md`
+findings are write-ups of settled questions, and `docs/reports/*.html` are
+point-in-time snapshots from development.
