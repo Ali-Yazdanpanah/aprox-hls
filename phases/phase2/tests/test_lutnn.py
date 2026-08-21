@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import pytest
 from lutc_phase2.dialect import LutOp
+from lutc_phase2.importer import load_network
 from lutc_phase2.lower import evaluate, lower
 from lutc_phase2.lutsim import simulate_combinational
 from lutc_phase2.network import NeuronDef, build_network, neuron_def
 from xdsl.dialects.builtin import IntegerType
 from xdsl.ir import Block
 
+from lutc import synthesize_sv
 from lutc.verilog import circt_parse_check, emit_verilog
 
 
@@ -64,3 +66,49 @@ def test_network_matches_golden(build_root, tools) -> None:
     )
     ref = [evaluate(mod, a) for a in range(1 << lo.in_bits)]
     assert out == ref
+
+
+# --- broadened importer / lowering ------------------------------------------
+
+_SPEC = {
+    "name": "net",
+    "inputs": [2, 2, 2],
+    "neurons": [
+        {"inputs": [["in", 0], ["in", 1]], "out_width": 4, "weights": [1, -1], "in_bits": 2},
+        {"inputs": [["in", 1], ["in", 2]], "out_width": 4, "weights": [1, 1], "in_bits": 2},
+        {"inputs": [["lut", 0], ["lut", 1]], "out_width": 4, "weights": [1, -1], "in_bits": 4},
+    ],
+    "outputs": [["lut", 2]],
+}
+
+
+def test_importer_matches_hand_built() -> None:
+    """A loaded network lowers to identical hardware as the hand-built one."""
+    assert lower(load_network(_SPEC)).text == lower(_net()).text
+
+
+def test_multi_output_network() -> None:
+    """Two outputs pack into one port; lowering and golden agree on the width."""
+    neurons = [
+        neuron_def((1, -1), [("in", 0), ("in", 1)], in_bits=2, out_width=4),
+        neuron_def((1, 1), [("in", 1), ("in", 2)], in_bits=2, out_width=4),
+        neuron_def((1, -1), [("lut", 0), ("lut", 1)], in_bits=4, out_width=4),
+    ]
+    mod = build_network([2, 2, 2], neurons, [("lut", 0), ("lut", 2)], name="multi")
+    lo = lower(mod)
+    assert lo.out_bits == 8  # two 4-bit outputs packed
+    circt_parse_check(lo.text)
+
+
+def test_registered_variant_emits_sequential() -> None:
+    lo = lower(_net(), registered=True)
+    circt_parse_check(lo.text)
+    assert "always_ff" in emit_verilog(lo.text)  # the output register lowered to a flop
+
+
+@pytest.mark.slow
+@pytest.mark.needs_yosys
+def test_registered_variant_synthesizes(build_root, tools) -> None:
+    lo = lower(_net(), registered=True)
+    r = synthesize_sv(emit_verilog(lo.text), lo.top, build_root / "lutnn_reg", tools=tools)
+    assert r.flip_flops >= lo.out_bits  # the output register is there
