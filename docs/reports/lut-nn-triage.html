@@ -224,6 +224,38 @@
     <div class="tl-item"><div class="yr">2024</div><div class="nm">DWN</div><div class="ax">lever: <b>training</b> &mdash; weightless/RAM, differentiable tables</div></div>
     <div class="tl-item" style="border-color:var(--verify); box-shadow:0 0 0 1px var(--verify), var(--shadow);"><div class="yr" style="color:var(--verify);">2025</div><div class="nm">NeuraLUT-Assemble</div><div class="ax">lever: <b>architecture</b> &mdash; <b style="color:var(--verify);">current post-P&amp;R SOTA</b></div></div>
     <div class="tl-item"><div class="yr">2025&ndash;26</div><div class="nm">SparseLUT / TreeLUT / AmigoLUT</div><div class="ax">lever: <b>training</b> &mdash; connectivity, boosted trees, ensembles</div></div>
+    <div class="tl-item" style="border-color:#f0b25a; box-shadow:0 0 0 1px #f0b25a, var(--shadow);"><div class="yr" style="color:#f0b25a;">2026</div><div class="nm">KANEL&Eacute;</div><div class="ax">lever: <b>architecture + training</b> &mdash; <b style="color:#f0b25a;">FPGA&rsquo;26 Best Paper</b>; KAN splines discretize into LUTs</div></div>
+  </div>
+
+  <div class="target" style="border-color:#f0b25a;">
+    <h3>2026 re-read &mdash; what changed since this triage was written</h3>
+    <p><b>The central claim holds.</b> Every method above still pulls a training or
+    architecture lever, upstream of where this project operates. The compile-time lane
+    &mdash; optimizing the hardware realization of an <i>already-trained</i> network
+    &mdash; is still thin: CompressedLUT, ReducedLUT, and don&rsquo;t-care synthesis
+    work.</p>
+    <p style="margin-top:12px;"><b>Three updates sharpen it.</b></p>
+    <p style="margin-top:8px;">1. <b>KANEL&Eacute; took FPGA&rsquo;26 Best Paper</b>
+    (<a href="https://arxiv.org/abs/2512.12850">arXiv:2512.12850</a>, MIT).
+    Kolmogorov&ndash;Arnold networks use learnable 1-D splines with fixed domains, which
+    discretize naturally into LUTs; training is co-optimized with quantization and
+    pruning. Reported on ToyADMOS at 29,981 LUTs / 0.07&nbsp;&micro;s /
+    0.01&nbsp;&micro;J, up to 2700&times; over prior KAN-on-FPGA work &mdash; a
+    different benchmark from the JSC/MNIST/UNSW set above, so that LUT figure is not
+    comparable to the rows in those tables. The point is where the prestige sits:
+    architecture and training.</p>
+    <p style="margin-top:8px;">2. <b>The field has named our lane as future work.</b>
+    The 2025 survey (<a href="https://arxiv.org/pdf/2506.07367">arXiv:2506.07367</a>)
+    lists &ldquo;advanced LUT compression strategies&rdquo; among its future directions
+    &mdash; and also LUT methods for <b>LLM acceleration</b>, which is this
+    project&rsquo;s stated end goal. Validating, and a warning: the uncrowded lane will
+    not stay uncrowded.</p>
+    <p style="margin-top:8px;">3. <b>One axis nobody is contesting: fault
+    resilience.</b> <a href="https://arxiv.org/pdf/2603.22770">arXiv:2603.22770</a>
+    finds logic/LUT networks behave differently from arithmetic ones under parameter
+    bit-flips. This project already builds both realizations of one function and
+    verifies them exhaustively, which is unusually well suited to measuring that
+    &mdash; and it does not require beating NeuraLUT-Assemble on LUTs.</p>
   </div>
 
   <h2>Where this project actually sits</h2>
@@ -243,9 +275,42 @@
       <p>We measured both. Deduplicating <i>identical</i> tables gives <b>0%</b> (Yosys already strashes them). NPN sharing of <i>permutation-equivalent</i> tables &mdash; which the tool cannot merge &mdash; collapsed 42 tables to 10 classes but also gave <b>0%</b>. One structural reason: in a fully-unrolled combinational design every parallel neuron needs its own cone, so sharing shrinks the description, not the circuit. Not a LUT-reduction lever here. See the sharing report.</p></div>
     </div>
     <div class="vc">
+      <span class="tag weak">Tested &mdash; parity, not a win</span>
+      <div class="vtext"><div class="vn">Table decomposition (wide neuron &rarr; tree of narrow tables)</div>
+      <p>Measured. Splitting buys <b>reach</b> &mdash; expressible fan-in goes from
+      K&le;5 to K&le;12 at a 10-bit budget, and a K=9 neuron becomes buildable where one
+      table would need 262k entries &mdash; but the area lands at <b>parity with
+      arithmetic</b> (1.05&times; at K=9), approaching from above without crossing. It
+      does beat the monolithic table where both exist (155.4 vs 165.0 at K=7). Reason,
+      predicted before the run: a tree of tables summing partial sums <i>is</i> an adder
+      tree, spelled as lookups. PolyLUT-Add reaches the same mechanism from the training
+      side. See the decomposition findings.</p></div>
+    </div>
+    <div class="vc" style="border-color:#f0b25a;">
+      <span class="tag maybe">The pattern across all three</span>
+      <div class="vtext"><div class="vn">A lever must exploit what the synthesizer cannot know</div>
+      <p>Identical sharing 0%, NPN sharing 0%, decomposition parity. Every
+      <i>exactness-preserving</i> restructuring tried so far is something Yosys already
+      does or cannot be beaten at. That is the generalization worth carrying forward, and
+      it is a hard filter on what to try next: the information has to come from outside
+      the circuit. <b>Don&rsquo;t-cares</b> (from the data distribution) and
+      <b>grouping/ordering choice</b> (our own data shows 2.7&times; spread at identical
+      table size) are the two candidates that pass it. Both need a trained network, which
+      makes importing one the gate on the whole optimization programme.</p></div>
+    </div>
+    <div class="vc">
       <span class="tag maybe">The remaining levers</span>
       <div class="vtext"><div class="vn">Within-table compression, or the BRAM regime</div>
-      <p>What&rsquo;s left after sharing is ruled out. <b>Within-table compression</b> (don&rsquo;t-cares + decomposition) <i>does</i> cut LUTs &mdash; but ReducedLUT/CompressedLUT own it, so the angle is to compose or extend. The <b>sequential/BRAM regime</b> trades latency for area and is where the NPN redundancy could finally pay off; unstudied for this family. Bar: a measurable LUT (or area&times;latency) win <b>at iso-accuracy</b>, post-P&amp;R, over a NeuraLUT-Assemble-class baseline.</p></div>
+      <p>What&rsquo;s left after sharing and decomposition. <b>Within-table
+      compression</b> <i>does</i> cut LUTs, and the mechanism is now confirmed:
+      <a href="https://arxiv.org/abs/2412.18579">ReducedLUT</a> (FPGA 2025) infers
+      don&rsquo;t-cares from the <i>training data</i> &mdash; input combinations absent
+      from the training set may take any output value &mdash; and uses that freedom to
+      fold more inputs onto existing sub-tables, for up to <b>36% / 39%</b> P-LUT
+      reduction on JSC-L / JSC-H against NeuraLUT. CompressedLUT is the
+      bitwidth/self-similarity variant. So the angle is to compose or extend, not
+      reinvent &mdash; and note it changes the verification contract: correctness can
+      only be checked on <i>reachable</i> inputs. The <b>sequential/BRAM regime</b> trades latency for area and is where the NPN redundancy could finally pay off; unstudied for this family. Bar: a measurable LUT (or area&times;latency) win <b>at iso-accuracy</b>, post-P&amp;R, over a NeuraLUT-Assemble-class baseline.</p></div>
     </div>
     <div class="vc">
       <span class="tag maybe">Framing-dependent</span>
@@ -266,12 +331,21 @@
 
   <div class="target">
     <h3>The one sentence you need to be able to write</h3>
-    <p>&ldquo;On <span class="fill">jet substructure / UNSW-NB15</span>, at equal accuracy and the same trained network, <span class="fill">within-table compression (or a BRAM-mapped variant)</span> reduces LUTs by <span class="fill">X%</span> over <span class="fill">NeuraLUT-Assemble</span>, measured post-place-and-route on <span class="fill">xcvu9p</span>.&rdquo;</p>
+    <p>&ldquo;On <span class="fill">jet substructure / UNSW-NB15</span>, at equal accuracy and the same trained network, <span class="fill">don&rsquo;t-care-driven within-table compression</span> reduces LUTs by <span class="fill">X%</span> over <span class="fill">NeuraLUT-Assemble</span>, measured post-place-and-route on <span class="fill">xcvu9p</span>.&rdquo;</p>
     <p style="margin-top:14px; color:#aeb9c9; font-size:.9rem;">If that sentence is plausibly true, you have an FPGA-venue paper. If it is not, the mechanism needs rethinking before any more infrastructure is built.</p>
   </div>
 
   <footer>
     <b>Sources:</b> PolyLUT / LogicNets / PolyLUT-Add / FINN / hls4ml / Duarte / Fahim / Murovic numbers from the PolyLUT-Add tables (<a href="https://arxiv.org/abs/2406.04910">arXiv:2406.04910</a>, ICFPT 2024), read post-place-and-route on <code>xcvu9p</code>. NeuraLUT: <a href="https://arxiv.org/abs/2403.00849">arXiv:2403.00849</a> (FPL 2024). <b>NeuraLUT-Assemble</b> (current post-P&amp;R SOTA): <a href="https://arxiv.org/abs/2504.00592">arXiv:2504.00592</a> (2025). DWN: <a href="https://arxiv.org/abs/2410.11112">arXiv:2410.11112</a> (ICML 2024) &mdash; its xcvu9p figures are out-of-context synthesis. Also relevant: NullaNet (arXiv:2104.05421), TreeLUT (arXiv:2501.01511), AmigoLUT (FPGA 2025), SparseLUT (arXiv:2503.12829 / 2601.09773).
+    <b>Added in the 2026 re-read:</b> KANEL&Eacute;
+    (<a href="https://arxiv.org/abs/2512.12850">arXiv:2512.12850</a>, FPGA&rsquo;26 Best
+    Paper, <a href="https://github.com/Duchstf/KANELE">code</a>); LUT-DNN survey
+    (<a href="https://arxiv.org/pdf/2506.07367">arXiv:2506.07367</a>); ReducedLUT
+    (<a href="https://arxiv.org/abs/2412.18579">arXiv:2412.18579</a>); bit-flip
+    resilience (<a href="https://arxiv.org/pdf/2603.22770">arXiv:2603.22770</a>); fully
+    trainable differentiable logic/LUT networks
+    (<a href="https://arxiv.org/html/2607.09399v1">arXiv:2607.09399</a>); Logic Shrinkage
+    (<a href="https://arxiv.org/pdf/2112.02346">arXiv:2112.02346</a>).
     <br><br><b>Caveats:</b> LUTNet is image-CNN-focused (IEEE Trans. Computers 2020, not TPAMI) and not directly comparable on these benchmarks. Baseline LUT counts vary a few percent between papers due to re-runs &mdash; cite the exact source table you pull. This subfield moves quarterly; verify against fresh primary sources before citing. A decision aid, not a substitute for reading the papers.
   </footer>
 </div>

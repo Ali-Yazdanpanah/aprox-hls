@@ -319,9 +319,10 @@
     </p>
     <p class="byline">Intended part: Xilinx Artix-7 XC7A100T &nbsp;·&nbsp; measured with Yosys 0.68 (synth_xilinx -nodsp, no place-and-route), Verilator 5.051, CIRCT cc5404666, xDSL 0.69.0</p>
     <div class="chips">
-      <span class="chip ok">62 tests passing</span>
+      <span class="chip ok">84 tests passing</span>
       <span class="chip ok">every result bit-exact</span>
       <span class="chip">5 weight draws per point</span>
+      <span class="chip">1 optimization pass</span>
       <span class="chip hot">latency not yet measured</span>
     </div>
   </header>
@@ -903,6 +904,97 @@ endmodule</code></pre>
   </section>
 
   <section>
+    <h2>The first optimization pass</h2>
+    <div class="measure" style="display:flex; flex-direction:column; gap:1rem;">
+      <p>
+        If a neuron is too wide to tabulate, split it. A neuron here is a sum
+        followed by a pointwise nonlinearity, and a sum is associative, so the
+        inputs can be cut into groups, each group tabulated into a partial sum, and
+        the partials added through a tree of two-input tables &mdash; with the ReLU
+        and clamp folded into the last one, so the nonlinearity is free.
+      </p>
+      <p>
+        The dialect needed no changes for this. Partial sums are signed, but every
+        value is produced by a table and consumed by a table, so the
+        two's-complement encoding is simply baked into both: one wide
+        <code>lutnn.lut</code> becomes a subgraph of narrow ones. The split is
+        derived from the <em>weights</em>, not from the table &mdash; factoring an
+        arbitrary truth table is a harder problem and a different piece of work.
+      </p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Budget</th>
+            <th class="n">One table</th>
+            <th class="n">Split into a tree</th>
+            <th class="n">Reach gained</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>8 address bits</td><td class="n">K &le; 4</td><td class="n">K &le; 5</td><td class="n">1.25&times;</td></tr>
+          <tr><td>10 address bits</td><td class="n">K &le; 5</td><td class="n">K &le; 12</td><td class="n win">2.4&times;</td></tr>
+          <tr><td>12 address bits</td><td class="n">K &le; 6</td><td class="n">K &le; 25</td><td class="n win">4.2&times;</td></tr>
+          <tr><td>14 address bits</td><td class="n">K &le; 7</td><td class="n">K &le; 50</td><td class="n win">7.1&times;</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="measure" style="font-size:.85rem; color:var(--ink-faint);">
+      Largest expressible fan-in at b=2, using the best group size for each budget.
+      Computed by walking the widths, without building any table.
+    </p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Fan-in</th>
+            <th class="n">Addr bits</th>
+            <th class="n">arith</th>
+            <th class="n">lutnn</th>
+            <th class="n">lutnn-decomp</th>
+            <th class="n">vs arith</th>
+            <th class="n">vs lutnn</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>K=5</td><td class="n">10</td><td class="n">89.6</td><td class="n">47.2</td><td class="n">47.2</td><td class="n win">0.53&times;</td><td class="n">1.00&times;</td></tr>
+          <tr><td>K=7</td><td class="n">14</td><td class="n">139.4</td><td class="n">165.0</td><td class="n">155.4</td><td class="n loss">1.11&times;</td><td class="n win">0.94&times;</td></tr>
+          <tr><td>K=9</td><td class="n">18</td><td class="n">182.4</td><td class="n"><em>not buildable</em></td><td class="n">191.2</td><td class="n loss">1.05&times;</td><td class="n">&mdash;</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="measure" style="display:flex; flex-direction:column; gap:1rem;">
+      <h3>It buys reach, not advantage</h3>
+      <p>
+        Splitting makes wide neurons <em>buildable</em>: at K=9 one table would be
+        262,144 entries per neuron, while the split is three tables totalling 2,304.
+        It also beats the monolithic table where both exist, and shrinks the emitted
+        MLIR fifteenfold. But the area lands at <strong>parity with
+        arithmetic</strong> &mdash; 1.11&times; at K=7, 1.05&times; at K=9,
+        approaching from above without crossing. It does not restore the 2&ndash;4&times;
+        advantage that narrow neurons enjoy.
+      </p>
+      <p>
+        The reason was predicted before the run, and it is worth stating plainly: a
+        tree of tables summing partial sums <em>is</em> an adder tree, spelled as
+        lookups. As fan-in grows the spelling stops mattering, so the pass converges
+        on the baseline it was built to beat. PolyLUT-Add (2024) arrives at the same
+        mechanism from the training side.
+      </p>
+      <p>
+        K=5 is a correctness result rather than a null one: <code>lutnn</code> and
+        <code>lutnn-decomp</code> are identical there because with groups of five
+        there is a single group, so the pass correctly does nothing when nothing
+        needs splitting.
+      </p>
+    </div>
+  </section>
+
+  <section>
     <h2>What we ruled out</h2>
     <div class="measure" style="display:flex; flex-direction:column; gap:1rem;">
       <p>
@@ -926,6 +1018,30 @@ endmodule</code></pre>
         That branch is closed, and the code implementing it was deleted rather than
         maintained.
       </p>
+
+      <h3>Three results, one pattern</h3>
+      <p>
+        Identical-table sharing: 0%. NPN sharing: 0%. Decomposition: parity. The
+        three together say something more useful than any of them alone &mdash;
+        <strong>every exactness-preserving restructuring tried so far is something
+        the synthesizer already does, or cannot be beaten at.</strong> Structural
+        hashing merges identical logic; a LUT6 absorbs input permutation for free; a
+        tree of sum-tables is an adder tree.
+      </p>
+      <p>
+        That is a hard filter on what to try next: a compile-time lever has to
+        exploit information the synthesizer structurally cannot have. Two candidates
+        pass it. <strong>Don't-cares</strong> &mdash; in a trained network most input
+        combinations never occur, so those table entries are free, and that is a
+        property of the data distribution rather than of the circuit (the mechanism
+        behind ReducedLUT's reported 36&ndash;39% reduction against NeuraLUT). And
+        <strong>grouping choice</strong> &mdash; our own measurements show 2.7&times;
+        spread at identical table size, and nothing searches over groupings globally.
+      </p>
+      <p>
+        Both need a trained network to mean anything, which makes importing one the
+        gate on the whole optimization programme rather than an item beside it.
+      </p>
     </div>
   </section>
 
@@ -943,12 +1059,13 @@ endmodule</code></pre>
       <div class="gap-item">
         <div class="num">1</div>
         <div class="body">
-          <h3>The optimization middle is empty</h3>
+          <h3>The optimization middle has one pass, and it does not win</h3>
           <p>
-            There is a front end, one lowering, and a back end &mdash; and zero
-            passes. The cost model exists and nothing reads it. Right now the tool
-            does not <em>decide</em> anything, which is the difference between a
-            compiler and a generator.
+            Decomposition is the first real transformation, and it reaches parity
+            rather than an advantage. Nothing yet reads the cost model to
+            <em>decide</em> per layer whether to tabulate, split, or stay
+            arithmetic &mdash; and on the evidence so far, the lever worth wiring to
+            that decision is don't-cares, not more exact restructuring.
           </p>
         </div>
       </div>
