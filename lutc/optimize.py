@@ -14,8 +14,20 @@ re-indexing by the cone is both smaller and exact. Measured at 0.21x-0.88x the L
 (``docs/dontcare-findings.md``).
 
 **Keep** it otherwise. That is the important half. A sparse network's neurons have
-small tables and wide cones, so fusing them would be far more expensive, and the pass
+small tables and wide cones, so fusing them would be more expensive, and the pass
 declines. A cost model that cannot say no is not a cost model.
+
+**The budget does not gate fusing, and an earlier version of this rule was wrong to
+let it.** The address-bit budget answers "should this be a table at all, or
+arithmetic?" -- but fusing chooses between a table and a *wider* table, so refusing it
+leaves the worse of the two in place. On a trained model that mistake cost a 36x
+reduction: a 15-bit table whose cone was 12 bits was left alone because 12 exceeded a
+10-bit budget, when fusing it would have taken 1,981 LUTs to 55. What the budget does
+now is *flag* neurons whose best table is still too wide, since those want arithmetic
+rather than a table -- advice, not a veto.
+
+Fusing is capped by ``ceiling`` instead: a 25-bit cone would need a 33-million-entry
+table, which is not a thing to emit however much narrower it is than the alternative.
 
 Neurons left with nothing referring to them are then removed, which is where most of
 the saving actually lands: fusing an output usually orphans the whole hidden layer.
@@ -67,14 +79,17 @@ class Decision:
     cone_bits: int
     reason: str
 
+    over_budget: bool = False
+
     @property
     def stranded(self) -> bool:
-        """Kept only because every table realization is over budget.
+        """No table realization of this neuron fits the budget.
 
-        Worth counting separately from an ordinary ``keep``: it is the pass saying it
-        has no good option, which is a gap in the rule rather than a decision.
+        Set whether it was kept or fused: what it means is that the neuron wants an
+        arithmetic datapath, which this pass cannot emit. Counted separately from the
+        choice, because it is a gap in the compiler rather than a decision.
         """
-        return self.choice == "keep" and self.cone_bits < self.addr_bits
+        return self.over_budget
 
     @property
     def entries_before(self) -> int:
@@ -120,39 +135,39 @@ class Report:
         )
 
 
-def plan(net: Net, *, budget: int) -> list[Decision]:
+def plan(net: Net, *, budget: int, ceiling: int = 20) -> list[Decision]:
     """Decide, per neuron, whether re-indexing by its cone is worth it.
 
-    Fusing is chosen only when it is *both* affordable (cone within ``budget``) and
-    cheaper than what is already there. Both conditions matter: the first keeps the
-    pass from emitting something the crossover says will not pay, and the second keeps
-    it from "optimizing" a sparse network into a much larger one.
+    Fuse when the cone is strictly narrower than the address: that is always fewer
+    entries and always exact. ``budget`` only annotates the outcome -- a neuron whose
+    best table is still wider than the budget wants an arithmetic datapath, which this
+    pass cannot emit. ``ceiling`` is the real limit on fusing, since the table has to
+    be materializable at all.
     """
     widths = net.input_widths
     decisions: list[Decision] = []
     for i, (neuron, cone) in enumerate(zip(net.neurons, cones(net), strict=True)):
         addr_bits = sum(net._width(ref) for ref in neuron.inputs)
         cone_bits = sum(widths[j] for j in cone)
-        if cone_bits > budget:
+
+        if cone_bits >= addr_bits:
             choice: Choice = "keep"
-            if cone_bits < addr_bits:
-                # Fusing would shrink the table, but only into another one the
-                # crossover says is too wide to pay. Neither realization is good, and
-                # the answer is arithmetic or decomposition -- neither wired in here.
-                reason = (
-                    f"cone ({cone_bits} bits) is narrower than the address "
-                    f"({addr_bits}) but still over the {budget}-bit budget: "
-                    f"no table realization of this neuron pays"
-                )
-            else:
-                reason = f"cone of {cone_bits} bits exceeds the {budget}-bit budget"
-        elif cone_bits >= addr_bits:
-            choice = "keep"
             reason = f"cone ({cone_bits} bits) is no narrower than the address ({addr_bits})"
+        elif cone_bits > ceiling:
+            choice = "keep"
+            reason = (
+                f"cone ({cone_bits} bits) is narrower than the address ({addr_bits}), but a "
+                f"{1 << cone_bits}-entry table is not materializable (ceiling {ceiling} bits)"
+            )
         else:
             choice = "fuse"
             reason = f"cone ({cone_bits} bits) is narrower than the address ({addr_bits})"
-        decisions.append(Decision(i, choice, addr_bits, cone_bits, reason))
+
+        best_bits = cone_bits if choice == "fuse" else addr_bits
+        over = best_bits > budget
+        if over:
+            reason += f"; best table is still {best_bits} bits, over the {budget}-bit budget"
+        decisions.append(Decision(i, choice, addr_bits, cone_bits, reason, over_budget=over))
     return decisions
 
 
@@ -194,14 +209,14 @@ def _live(net: Net, neurons: list[NeuronDef]) -> set[int]:
     return live
 
 
-def optimize(net: Net, *, budget: int = 10) -> tuple[Net, Report]:
+def optimize(net: Net, *, budget: int = 10, ceiling: int = 20) -> tuple[Net, Report]:
     """Apply the plan, drop what it orphans, and report what happened.
 
     The result computes the same function as ``net`` -- fusing is exact and removing an
     unreferenced neuron changes nothing -- which the tests check by exhaustive
     comparison rather than by assertion.
     """
-    decisions = plan(net, budget=budget)
+    decisions = plan(net, budget=budget, ceiling=ceiling)
     cone_sets = cones(net)
 
     rebuilt: list[NeuronDef] = []

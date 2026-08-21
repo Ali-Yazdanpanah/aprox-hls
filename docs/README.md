@@ -14,6 +14,10 @@
   ≤ 10 address bits, with the means crossing near 13. How the comparison is kept
   fair, why one weight draw is not a measurement, and what the numbers do *not*
   say. Data: [`crossover-experiment.md`](crossover-experiment.md).
+- [`benchmark-findings.md`](benchmark-findings.md) — **the reality check on a real
+  benchmark.** Jet substructure: the compiler handles it end to end, but the network is
+  13 points short of the published operating point and the pass finds nothing on a real
+  sparse architecture. Read this before quoting any area number.
 - [`optimize-findings.md`](optimize-findings.md) — **the cost-driven pass.** The four
   thresholds wired into one decision: up to 4.8× fewer LUTs where the rule applies,
   exactly 1.00× where it declines. Data: [`optimize-experiment.md`](optimize-experiment.md).

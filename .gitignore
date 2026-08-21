@@ -12,3 +12,6 @@ build-sim/
 obj_dir/
 *.vcd
 *.log
+
+# downloaded benchmark data (not committed)
+data/

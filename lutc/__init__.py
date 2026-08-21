@@ -23,7 +23,8 @@ back end already emits::
     decompose split a neuron too wide to tabulate into a tree of narrow tables
     dontcare  exploit table entries that can never be addressed (fills, fusion)
     optimize  the cost-driven pass: decide per neuron how to realize it
-    train     train a small sparse network, quantize it, and tabulate it
+    train     train a sparse network (binary or multi-class), quantize, tabulate
+    benchmark load the field's benchmarks -- jet substructure, quantized
 
 **Measurement.** The reason any of it is trustworthy: the same layer built more
 than one way, proven equivalent, and then costed::

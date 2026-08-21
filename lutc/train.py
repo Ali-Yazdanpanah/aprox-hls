@@ -40,7 +40,12 @@ from lutc.dontcare import Net
 from lutc.network import NeuronDef
 
 __all__ = [
+    "Classifier",
     "Dataset",
+    "classifier_accuracy",
+    "classifier_predict",
+    "tabulate_classifier",
+    "train_classifier",
     "observed_addresses",
     "TrainedNet",
     "accuracy_report",
@@ -357,3 +362,208 @@ def accuracy_report(net: TrainedNet, tables: Net, data: Dataset) -> AccuracyRepo
         ),
         table_test=acc(table_predict(tables, data.x_test, net.in_bits, net.out_bits), data.y_test),
     )
+
+
+# --- multi-class, sparse in both layers -------------------------------------
+#
+# The binary path above is enough for a synthetic two-class task, but the field's
+# benchmarks are multi-class, and their architectures are sparse in *every* layer --
+# a LogicNets output neuron reads a handful of hidden values, not all of them. That
+# keeps every table small, which is the whole point, so it is mirrored here rather
+# than approximated with a dense output layer.
+
+
+@dataclass
+class Classifier:
+    """A trained sparse multi-class network, in float, plus its quantization scale."""
+
+    hidden_wiring: list[list[int]]  # which features each hidden neuron reads
+    out_wiring: list[list[int]]  # which hidden neurons each class output reads
+    w_hidden: np.ndarray  # (hidden, fan_in)
+    b_hidden: np.ndarray  # (hidden,)
+    w_out: np.ndarray  # (classes, out_fan_in)
+    b_out: np.ndarray  # (classes,)
+    in_bits: int
+    act_bits: int
+    out_bits: int
+    features: int
+    act_scale: float = 1.0
+    logit_scale: float = 1.0
+    logit_zero: float = 0.0
+
+    @property
+    def hidden(self) -> int:
+        return len(self.hidden_wiring)
+
+    @property
+    def classes(self) -> int:
+        return len(self.out_wiring)
+
+    def _acts(self, x: np.ndarray) -> np.ndarray:
+        g = np.stack([x[:, idx] for idx in self.hidden_wiring], axis=1)
+        return np.maximum(np.einsum("nhf,hf->nh", g, self.w_hidden) + self.b_hidden, 0.0)
+
+    def logits(self, x: np.ndarray) -> np.ndarray:
+        acts = self._acts(x)
+        picked = np.stack([acts[:, idx] for idx in self.out_wiring], axis=1)
+        return np.einsum("ncf,cf->nc", picked, self.w_out) + self.b_out
+
+    def predict(self, x: np.ndarray) -> np.ndarray:
+        return np.argmax(self.logits(x), axis=1).astype(np.int64)
+
+
+def _softmax(z: np.ndarray) -> np.ndarray:
+    z = z - z.max(axis=1, keepdims=True)
+    e = np.exp(z)
+    return e / e.sum(axis=1, keepdims=True)
+
+
+def train_classifier(
+    x: np.ndarray,
+    y: np.ndarray,
+    *,
+    classes: int,
+    in_bits: int,
+    hidden: int = 12,
+    fan_in: int = 4,
+    out_fan_in: int = 4,
+    act_bits: int = 2,
+    out_bits: int = 4,
+    epochs: int = 20,
+    lr: float = 0.3,
+    momentum: float = 0.9,
+    batch: int = 256,
+    seed: int = 0,
+) -> Classifier:
+    """SGD with momentum on softmax cross-entropy; all wiring drawn once and fixed."""
+    features = x.shape[1]
+    rng = np.random.default_rng(seed + 991)
+    hidden_wiring = [
+        sorted(rng.choice(features, size=fan_in, replace=False).tolist()) for _ in range(hidden)
+    ]
+    out_wiring = [
+        sorted(rng.choice(hidden, size=min(out_fan_in, hidden), replace=False).tolist())
+        for _ in range(classes)
+    ]
+    scale = 1.0 / max(1, (1 << in_bits) - 1)
+
+    net = Classifier(
+        hidden_wiring=hidden_wiring,
+        out_wiring=out_wiring,
+        w_hidden=rng.normal(0, 0.7, size=(hidden, fan_in)),
+        b_hidden=np.zeros(hidden),
+        w_out=rng.normal(0, 0.7, size=(classes, len(out_wiring[0]))),
+        b_out=np.zeros(classes),
+        in_bits=in_bits,
+        act_bits=act_bits,
+        out_bits=out_bits,
+        features=features,
+    )
+
+    xf = x.astype(np.float64) * scale
+    gathered = np.stack([xf[:, idx] for idx in hidden_wiring], axis=1)
+    onehot = np.eye(classes)[y]
+    n = xf.shape[0]
+    v_wh = np.zeros_like(net.w_hidden)
+    v_bh = np.zeros_like(net.b_hidden)
+    v_wo = np.zeros_like(net.w_out)
+    v_bo = np.zeros_like(net.b_out)
+
+    for epoch in range(epochs):
+        order = rng.permutation(n)
+        for start in range(0, n, batch):
+            sel = order[start : start + batch]
+            g, target = gathered[sel], onehot[sel]
+            pre = np.einsum("nhf,hf->nh", g, net.w_hidden) + net.b_hidden
+            act = np.maximum(pre, 0.0)
+            picked = np.stack([act[:, idx] for idx in out_wiring], axis=1)
+            logits = np.einsum("ncf,cf->nc", picked, net.w_out) + net.b_out
+            d_logit = (_softmax(logits) - target) / len(sel)
+
+            grad_wo = np.einsum("nc,ncf->cf", d_logit, picked)
+            grad_bo = d_logit.sum(axis=0)
+            # scatter the class gradients back onto the hidden activations
+            d_act = np.zeros_like(act)
+            for c, idx in enumerate(out_wiring):
+                d_act[:, idx] += np.outer(d_logit[:, c], net.w_out[c])
+            back = d_act * (pre > 0)
+            grad_wh = np.einsum("nh,nhf->hf", back, g)
+            grad_bh = back.sum(axis=0)
+
+            step = lr * (1.0 - 0.9 * epoch / max(1, epochs - 1))
+            v_wo = momentum * v_wo + grad_wo
+            v_bo = momentum * v_bo + grad_bo
+            v_wh = momentum * v_wh + grad_wh
+            v_bh = momentum * v_bh + grad_bh
+            net.w_out -= step * v_wo
+            net.b_out -= step * v_bo
+            net.w_hidden -= step * v_wh
+            net.b_hidden -= step * v_bh
+
+    # Quantization scales, both taken from the training data so the levels get used.
+    acts = net._acts(xf)
+    net.act_scale = ((1 << act_bits) - 1) / max(float(acts.max()), 1e-9)
+    logits = net.logits(xf)
+    net.logit_zero = float(logits.min())
+    span = float(logits.max()) - net.logit_zero
+    net.logit_scale = ((1 << out_bits) - 1) / max(span, 1e-9)
+    return net
+
+
+def tabulate_classifier(net: Classifier) -> Net:
+    """Materialize the classifier as tables: one per hidden neuron, one per class."""
+    levels = 1 << net.in_bits
+    scale = 1.0 / max(1, levels - 1)
+    act_levels = 1 << net.act_bits
+    top_act = act_levels - 1
+    top_out = (1 << net.out_bits) - 1
+    neurons: list[NeuronDef] = []
+
+    for h, idx in enumerate(net.hidden_wiring):
+        fan_in = len(idx)
+        table: list[int] = []
+        for address in range(levels**fan_in):
+            digits = np.array([(address // levels**k) % levels for k in range(fan_in)])
+            pre = float(digits * scale @ net.w_hidden[h]) + net.b_hidden[h]
+            level = int(np.clip(round(max(pre, 0.0) * net.act_scale), 0, top_act))
+            table.append(level)
+        neurons.append(NeuronDef([("in", j) for j in idx], table, net.act_bits))
+
+    for c, idx in enumerate(net.out_wiring):
+        fan_in = len(idx)
+        table = []
+        for address in range(act_levels**fan_in):
+            digits = np.array(
+                [(address // act_levels**k) % act_levels for k in range(fan_in)],
+                dtype=np.float64,
+            )
+            logit = float(digits / net.act_scale @ net.w_out[c]) + net.b_out[c]
+            word = int(np.clip(round((logit - net.logit_zero) * net.logit_scale), 0, top_out))
+            table.append(word)
+        neurons.append(NeuronDef([("lut", h) for h in idx], table, net.out_bits))
+
+    return Net(
+        input_widths=[net.in_bits] * net.features,
+        neurons=neurons,
+        outputs=[("lut", net.hidden + c) for c in range(net.classes)],
+        name="net",
+    )
+
+
+def classifier_predict(tables: Net, net: Classifier, x: np.ndarray) -> np.ndarray:
+    """Argmax over the class words the hardware produces.
+
+    Ties go to the lowest class index, which is what a hardware argmax tree that
+    compares in order would do.
+    """
+    mask = (1 << net.out_bits) - 1
+    out = np.empty(x.shape[0], dtype=np.int64)
+    for i, address in enumerate(pack(x, net.in_bits)):
+        packed = tables.evaluate(int(address))
+        words = [(packed >> (c * net.out_bits)) & mask for c in range(net.classes)]
+        out[i] = int(np.argmax(words))
+    return out
+
+
+def classifier_accuracy(tables: Net, net: Classifier, x: np.ndarray, y: np.ndarray) -> float:
+    return float((classifier_predict(tables, net, x) == y).mean())
