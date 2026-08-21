@@ -29,9 +29,14 @@
   probe that produced it has been removed; the op set it validated now lives in
   code as `lutc.verilog.VERIFIED_OPS`, asserted by the tests.
 
-## Reports (point-in-time HTML)
+## Reports (HTML)
 
-The `reports/*.html` files are self-contained, styled write-ups produced during
+- [`compiler-report.html`](reports/compiler-report.html) — **current.** What the
+  compiler does, the architecture and its one seam, a worked compile from weights
+  to RTL, the crossover measurement, and the open gaps. Written against the
+  single-package layout.
+
+The remaining `reports/*.html` files are self-contained write-ups produced during
 development — open them in a browser.
 
 - [`project-brief.html`](reports/project-brief.html) — motivation: low-bit LLMs →
@@ -46,7 +51,7 @@ development — open them in a browser.
   [`phase2-report.html`](reports/phase2-report.html),
   [`sharing-report.html`](reports/sharing-report.html).
 
-> **These reports predate the single-package refactor** and still describe the old
+> **The reports below `compiler-report.html` predate the single-package refactor** and still describe the old
 > `core/` + `phases/phase1/` + `phases/phase2/` layout, so their file paths and
 > module names are stale. Their *findings* are still valid. The code, the tests,
 > and the markdown above are the source of truth for current status.
