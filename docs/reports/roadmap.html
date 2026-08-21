@@ -203,8 +203,8 @@
         <div class="i-head">
           <span class="i-badge p2">Phase 2</span>
           <div class="i-headtext">
-            <h2 class="i-title">Define the lutnn dialect</h2>
-            <p class="i-goal">A dialect that represents a LUT-based low-bit neural-network layer: table-lookup ops, low-bit types, layer structure.</p>
+            <h2 class="i-title">Define the lutnn dialect &mdash; done ✓</h2>
+            <p class="i-goal">A dialect representing a LUT-based low-bit network. v1 is implemented and proven end-to-end (one op <code>lutnn.lut</code> + verifier, network builder, lowering, importer; bit-exact vs a software golden).</p>
           </div>
           <div class="i-meta">
             <span class="pill"><b>effort</b> medium</span>
@@ -294,8 +294,8 @@
           <div class="block approach">
             <h4>Approach</h4>
             <ul>
-              <li><b>Symmetry-aware sharing</b> &mdash; reuse one table across neurons equal under input permutation/negation. (Plain identical-table sharing was tested and gives 0%: Yosys already dedups it &mdash; see the Phase 2 report.)</li>
-              <li><b>LUT-vs-BRAM mapping</b> &mdash; decide per table where it should live (needs the memory op from step&nbsp;Now).</li>
+              <li><b>Within-table compression</b> &mdash; shrink each table via don&rsquo;t-cares + decomposition (compose with/extend ReducedLUT). This is the sharing-adjacent lever that actually cuts LUTs. (Cross-table sharing &mdash; identical <i>and</i> NPN-permutation &mdash; was tested and gives 0%; see the sharing report.)</li>
+              <li><b>LUT-vs-BRAM / time-multiplex</b> &mdash; trade latency for area by mapping shared tables to memory (needs the memory op from step&nbsp;Now); where the measured NPN redundancy could finally pay off.</li>
               <li><b>Automatic retiming</b> &mdash; move registers to shorten the critical path.</li>
               <li>A <b>design-space exploration driver</b> that sweeps configurations and reads area/timing back from the Yosys harness.</li>
             </ul>

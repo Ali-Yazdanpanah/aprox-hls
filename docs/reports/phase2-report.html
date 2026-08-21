@@ -115,13 +115,13 @@
 <div class="wrap">
   <p class="eyebrow">Phase 2 &middot; report</p>
   <h1>The lookup-table primitive, proven</h1>
-  <p class="lede">Phase 2 builds the front end &mdash; a <b>LUTNN dialect</b> for low-bit LLM layers. That dialect awaits its representation. But its <b>foundational building block</b> is already done and verified: a lookup table lowered to correct hardware, through the exact spine Phase 1 validated, checked bit-exact on every address.</p>
+  <p class="lede">Phase 2 builds the front end &mdash; a <b>LUTNN dialect</b> for low-bit networks. It is now <b>implemented and proven end-to-end</b>: a verified network of table-lookup ops lowers through the Phase 1 spine to Verilog that simulates bit-identically to a software golden. This report also carries the phase&rsquo;s foundational primitive and its table-sharing study.</p>
 
   <div class="status">
     <span class="pill done"><span class="dot"></span>LUT primitive — proven end-to-end</span>
     <span class="pill done"><span class="dot"></span>Repo split into shared core + per-phase folders</span>
-    <span class="pill pend"><span class="dot"></span>Plain table sharing — measured, 0% (a useful negative)</span>
-    <span class="pill pend"><span class="dot"></span>LUTNN dialect — awaiting the representation</span>
+    <span class="pill done"><span class="dot"></span>LUTNN dialect — implemented &amp; proven end-to-end</span>
+    <span class="pill pend"><span class="dot"></span>Table sharing — ruled out (identical &amp; NPN both 0%)</span>
   </div>
 
   <h2>Why prove a table before the dialect</h2>
@@ -188,27 +188,27 @@
     <h3>The finding — a useful negative</h3>
     <p style="margin:0; font-size:.95rem; color:var(--body);">Plain table sharing buys <b style="color:var(--ink)">nothing</b>. The layers have heavy natural duplication (32 neurons, only 16 distinct tables) and the naive design is genuinely <b style="color:var(--ink)">twice the RTL</b> of the shared one &mdash; yet both synthesize to the <b style="color:var(--ink)">identical LUT count</b>. Yosys flattens and structurally hashes the logic, collapsing the duplicates itself. Identical-table dedup competes with a synthesis pass that already wins.</p>
   </div>
-  <p class="tx" style="margin-top:18px;">This is exactly what the track existed to find: a fast, decisive answer that rules out the obvious approach cheaply. The real lever has to be something the synthesis tool does <i>not</i> do on its own:</p>
+  <p class="tx" style="margin-top:18px;">We then tested the harder case &mdash; <b>NPN sharing</b>, tables equal up to an input permutation, which structural hashing <i>cannot</i> merge. It collapsed 42 tables to 10 permutation classes, yet still gave <b>0%</b>. Both zeros are one structural fact: in a fully-unrolled combinational design every parallel neuron needs its own logic cone, so sharing shrinks the description, not the circuit. Full write-up: the dedicated table-sharing report. That leaves two levers, both of which the synthesizer does <i>not</i> do for you:</p>
   <div class="cards">
-    <div class="card"><p class="k">Lever 1</p><h3>Symmetry equivalence</h3><p>Tables equal only after reordering (or negating) their inputs are <i>different netlists</i> &mdash; structural hashing misses them. Canonicalizing first could find merges Yosys can't. Cheapest to test next.</p></div>
-    <div class="card"><p class="k">Lever 2</p><h3>BRAM mapping</h3><p>One physical memory behind many uses is a resource/scheduling decision, not combinational dedup &mdash; the LUT-vs-BRAM trade, not something <code>synth_xilinx</code> settles at this altitude.</p></div>
-    <div class="card"><p class="k">Lever 3</p><h3>Scale</h3><p>Global flatten-and-hash gets expensive. When a real layer is too large to dedup monolithically, doing it structurally upstream may be what makes synthesis tractable at all.</p></div>
+    <div class="card"><p class="k">Lever 1</p><h3>Within-table compression</h3><p>Shrink each table via don&rsquo;t-cares + decomposition. This <i>does</i> cut LUTs (it makes the cone smaller) &mdash; but ReducedLUT/CompressedLUT already own it, so our angle is to extend or compose, not reinvent.</p></div>
+    <div class="card"><p class="k">Lever 2</p><h3>Sequential / BRAM</h3><p>Trade latency for area: time-multiplex a shared table or map it to block RAM. This is where the NPN redundancy we measured (42&rarr;10) can finally pay off &mdash; a shared physical unit is truly reused. Unstudied for this family.</p></div>
+    <div class="card"><p class="k">Ruled out</p><h3>Cross-table sharing</h3><p>Identical <i>and</i> NPN, both 0%. A clean negative with a reason that generalizes &mdash; it also explains why the field compresses within tables instead.</p></div>
   </div>
 
   <h2>The structure it lives in</h2>
   <p class="tx">Phase 2 arrived with a reorganization: the repo is now <b>one folder per phase over a single shared spine</b>. <code>core/lutc</code> holds the phase-independent back end (MLIR&rarr;CIRCT&rarr;Verilog + the tool driver); each <code>phases/phaseN/lutc_phaseN</code> holds that phase's own work. The rule that keeps it stable: <b>a phase imports the core; the core never imports a phase</b>. Phase 2's package imports <code>lutc</code> and nothing from Phase 1.</p>
 
   <div class="pending">
-    <h3>Not yet done</h3>
+    <h3>Done since / still ahead</h3>
     <ul>
-      <li><b>The <code>lutnn</code> dialect itself</b> — the actual front end. Blocked on the LUTNN representation; it will lower <i>into</i> this LUT primitive.</li>
-      <li><b>Area / synthesis of tables</b> — the Yosys harness is still Phase-1 (matmul) specific. Its common parts move into the core once Phase 2 has settled needs, with two real consumers to shape the abstraction rather than a guessed-at one.</li>
-      <li><b>The winning optimization</b> — plain sharing is now ruled out; next is symmetry-aware equivalence, then BRAM mapping. These rewrite at the primitive level proven here and are the research contribution.</li>
+      <li><b>Done — the <code>lutnn</code> dialect.</b> One op (<code>lutnn.lut</code>, IRDL + verifier), a network builder, a lowering into this LUT primitive, an import bridge, and a neutral load-from-JSON path. The example network simulates bit-exact to a software golden; a registered variant emits and synthesizes.</li>
+      <li><b>Ahead — a broader importer</b> from real trained LUT-NN exports, and per-layer pipelining (only a single registered-output variant exists today).</li>
+      <li><b>Ahead — the optimization bet.</b> Cross-table sharing is ruled out; the open levers are within-table compression (compose with ReducedLUT) and the sequential/BRAM regime.</li>
     </ul>
   </div>
 
   <footer>
-    <b>Status of this report:</b> reflects the Phase 2 work committed this session — the LUT primitive (<code>lutc_phase2/lut.py</code>, <code>lutsim.py</code>), the table-sharing experiment (<code>neuron.py</code>, <code>layer.py</code>, <code>sharing_experiment.py</code>), and the suite at 91 passed, run through Verilator and Yosys on OSS CAD Suite via WSL. Sharing numbers are post-place synthesis (<code>synth_xilinx -nodsp</code>); see <code>docs/sharing-findings.md</code>. The <code>lutnn</code> dialect that produces these tables is still ahead and needs the LUTNN representation. All numbers are from live runs, not estimates.
+    <b>Status of this report:</b> reflects Phase 2 as committed — the LUT primitive, the table-sharing study (both experiments 0%; see <code>docs/sharing-findings.md</code> and the sharing report), and the <code>lutnn</code> dialect (<code>dialect.py</code>, <code>network.py</code>, <code>lower.py</code>, <code>importer.py</code>) proven bit-exact end-to-end. Suite at 104 passed, run through Verilator and Yosys on OSS CAD Suite via WSL. All numbers are from live runs, not estimates.
   </footer>
 </div>
 

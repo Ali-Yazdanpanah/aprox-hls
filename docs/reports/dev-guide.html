@@ -131,7 +131,7 @@
   <p class="tx">One idea explains the whole architecture: <b>the compiler is split at a seam, and the seam is a plain string of MLIR text.</b></p>
   <pre><code>your front end  ──▶  MLIR text (hw / comb / seq dialects)  ──▶  CIRCT  ──▶  SystemVerilog
                      └── the seam: just a str ──┘                └── verify (Verilator) / measure (Yosys)</code></pre>
-  <p class="tx">Everything left of the seam <i>produces</i> MLIR text. Everything right of it <i>consumes</i> text and is industrial, verified, and never changes. That right-hand side is the <b>core</b> (<code>core/lutc</code>). The left-hand side is a <b>phase</b> (<code>phases/phaseN/lutc_phaseN</code>) &mdash; Phase 1 emits a matmul, Phase 2 emits LUTs, a future phase emits a real <code>lutnn</code> dialect.</p>
+  <p class="tx">Everything left of the seam <i>produces</i> MLIR text. Everything right of it <i>consumes</i> text and is industrial, verified, and never changes. That right-hand side is the <b>core</b> (<code>core/lutc</code>). The left-hand side is a <b>phase</b> (<code>phases/phaseN/lutc_phaseN</code>) &mdash; Phase 1 emits a matmul; Phase 2 is the <code>lutnn</code> dialect (a network of table-lookup ops) that lowers into LUT hardware.</p>
   <div class="callout v"><p><b>The one rule that keeps this stable:</b> a phase package imports the <code>lutc</code> core; <b>the core never imports a phase</b>. That one-way dependency is why you can add or rewrite a phase without touching &mdash; or reverifying &mdash; the back end.</p></div>
   <p class="tx">The second idea is the working method: <b>prove everything through the spine.</b> Phase 1 didn't assume CIRCT would accept xDSL's output &mdash; it measured it (the "gate"). Phase 2 didn't assume a table becomes correct hardware &mdash; it simulated every address. When you add something, you extend that chain of evidence rather than trusting it.</p>
 
@@ -153,12 +153,17 @@ phases/
       verilator.py  matmul simulation harness
       yosys.py      matmul synthesis harness (thin wrapper over core/synth)
     tests/  scripts/  examples/  docs/  README.md
-  phase2/                              <span class="c"># LUT primitive proven; dialect pending</span>
+  phase2/                              <span class="c"># the lutnn dialect — implemented & proven</span>
     lutc_phase2/
-      lut.py        one combinational LUT as MLIR (mux tree)
+      dialect.py    the lutnn dialect: lutnn.lut op (IRDL) + verifier
+      network.py    build & verify a lutnn network as xDSL IR (+ import bridge)
+      lower.py      walk a network → hw/comb text; software golden (evaluate)
+      importer.py   load a network from a neutral dict/JSON schema
+      lut.py        one combinational LUT as MLIR (the primitive) + render_lut_module
       lutsim.py     exhaustive Verilator check of any addr→y module
-      neuron.py     low-bit neuron modeled as a truth table (front-end stand-in)
-      layer.py      a bank of neuron-LUTs, lowered naive vs. table-shared
+      neuron.py     low-bit neuron as a truth table (import source)
+      layer.py      a bank of neuron-LUTs, lowered naive / shared / npn
+      npn.py        input-permutation equivalence (the sharing study)
     tests/  scripts/  docs/  README.md
 
 docs/              architecture.md + reports/ (the HTML write-ups)
@@ -206,8 +211,16 @@ build-sim/         generated RTL + sim/synth objects (gitignored, per phase)</co
     <div class="doc">Each <code>Case(op, mlir, note)</code> is one op as a complete module. <code>run_case</code> runs six <code>STAGES</code> (CIRCT-parses-source, xDSL-parses, xDSL-prints, <b><code>GATE_STAGE</code></b>=circt-parses-xDSL-output, verilog-exports, verilog-matches-source), stopping at the first failure. The gate result is what <code>scripts/gen_roundtrip_matrix.py</code> tabulates. <b>13/14 ops pass</b>; <code>seq.firreg</code> is an xfail (xDSL 0.69.0 has no such op).</div></div>
   <p class="tx"><code>golden.py</code> holds the NumPy reference (<code>golden_matmul</code>, <code>random_operands</code>) and the bit-packing contract (<code>pack_matrix</code>/<code>unpack_matrix</code>/<code>value_to_words</code>/<code>words_to_value</code>). <code>verilator.py</code> builds a C++ testbench and runs it (<code>build_sim</code>, <code>run_sim</code>, <code>simulate_matmul</code>); <code>yosys.py</code>'s <code>synthesize(spec, build_dir, ...)</code> is now a thin wrapper over <code>synthesize_sv</code>.</p>
 
-  <h2 id="phase2"><span class="n">05</span> Phase 2 &mdash; LUTs, layers, and the sharing experiment</h2>
-  <p class="path">lutc_phase2/lut.py &mdash; the primitive</p>
+  <h2 id="phase2"><span class="n">05</span> Phase 2 &mdash; the lutnn dialect</h2>
+  <p class="path">lutc_phase2/dialect.py &mdash; the front-end op</p>
+  <div class="api"><div class="sig"><b>LutOp</b> &nbsp;(<code>lutnn.lut</code>) &nbsp;&mdash;&nbsp; variadic integer <b>inputs</b>, <b>table</b> attr, one integer <b>out</b></div>
+    <div class="doc">A neuron as a truth table, IRDL-defined with a verifier (<code>len(table) == 2**Σ input widths</code>; entries fit the output). Address = concat of inputs, input 0 in the LSBs; <code>out = table[address]</code>. Connectivity is SSA dataflow.</div></div>
+  <p class="path">lutc_phase2/network.py &amp; lower.py &mdash; build, verify, lower</p>
+  <div class="api"><div class="sig"><b>build_network</b>(input_widths, neurons, outputs, *, name) -> ModuleOp &nbsp;·&nbsp; <b>neuron_def</b>(weights, inputs, *, in_bits, out_width)</div>
+    <div class="doc">Assemble a verified <code>func.func</code> of <code>lutnn.lut</code> ops (topo-order checked). <code>neuron_def</code> is the import bridge (weights → table). <code>importer.load_network(dict)</code> / <code>load_network_json</code> load from a neutral schema.</div></div>
+  <div class="api"><div class="sig"><b>lower</b>(module, *, registered=False) -> LoweredNet &nbsp;·&nbsp; <b>evaluate</b>(module, addr) -> int</div>
+    <div class="doc">Walk the network and emit <code>hw</code>/<code>comb</code> text (each <code>lutnn.lut</code> → the LUT primitive; inputs/outputs packed onto one <code>addr</code>/<code>y</code> so it drops onto <code>simulate_combinational</code>). <code>registered=True</code> adds a clock + output <code>seq.compreg</code>. <code>evaluate</code> is the software golden, walking the same IR.</div></div>
+  <p class="path">lutc_phase2/lut.py &mdash; the primitive the dialect lowers into</p>
   <div class="api"><div class="sig"><b>LutSpec</b>(name, addr_bits, out_width, table: tuple[int,...]) &nbsp; <b>generate_lut_mlir</b>(spec) -> str</div>
     <div class="doc">One combinational table, realized as a balanced <code>comb.mux</code> tree over <code>hw.constant</code> leaves selected by the address bits (LSB first). <code>table</code> must have <code>2**addr_bits</code> entries, each an unsigned <code>out_width</code>-bit value. <code>render_lut_module(name, addr_bits, out_width, table)</code> returns just the module (reused to emit many). <code>lut_eval(spec, addr)</code> is the reference. Every op used passed the Phase 1 gate.</div></div>
   <p class="path">lutc_phase2/lutsim.py &mdash; exhaustive simulation</p>
@@ -215,10 +228,10 @@ build-sim/         generated RTL + sim/synth objects (gitignored, per phase)</co
     <div class="doc">Build a Verilator model of any module with ports <code>%addr : iK</code> / <code>y : iW</code> and drive <b>every</b> address, returning the output per address. <code>simulate_lut(spec, build_dir)</code> wraps it. Guards: <code>addr_bits &le; 20</code>, <code>out_width &le; 64</code>.</div></div>
   <p class="path">lutc_phase2/neuron.py + layer.py &mdash; the front-end stand-in and the experiment</p>
   <div class="api"><div class="sig"><b>random_layer</b>(num_neurons, *, fan_in, in_bits, out_width, weight_levels=(-1,0,1), seed=0) -> list[LutSpec]</div>
-    <div class="doc"><code>NeuronSpec(weights, in_bits, out_width)</code> + <code>neuron_table</code> model a low-bit neuron (ReLU'd weighted sum) as a table. <code>random_layer</code> makes a deterministic bank of them &mdash; a stand-in with realistic table statistics until the real LUTNN lands.</div></div>
+    <div class="doc"><code>NeuronSpec(weights, in_bits, out_width)</code> + <code>neuron_table</code> model a low-bit neuron (ReLU'd weighted sum) as a table &mdash; the import source that <code>neuron_def</code> feeds into the dialect. <code>random_layer</code> makes a deterministic bank of them for the sharing study.</div></div>
   <div class="api"><div class="sig"><b>generate_layer_mlir</b>(specs, *, share: bool, top="layer") -> LayerMLIR</div>
     <div class="doc">Lower a layer two ways: <code>share=False</code> emits one module per neuron; <code>share=True</code> emits each distinct table once. Returns <code>.text</code>, <code>.top</code>, <code>.addr_bits</code>, <code>.out_width</code>, <code>.num_neurons</code>, <code>.num_modules</code>. <code>scripts/sharing_experiment.py</code> synthesizes both and compares.</div></div>
-  <div class="callout"><p><b>Live finding baked into the code:</b> plain identical-table sharing yields <b>0% LUT saving</b> &mdash; Yosys already dedups it. The open research lever is <i>symmetry-aware</i> equivalence (tables equal under input permutation/negation), which structural hashing misses. See <code>docs/reports/phase2-report.html</code>.</p></div>
+  <div class="callout"><p><b>Live finding baked into the code:</b> cross-table sharing gives <b>0% LUT saving</b> &mdash; both identical (Yosys dedups) and NPN permutation-equivalent (<code>npn.py</code>: collapses 42 tables to 10 classes, still 0%). In a fully-unrolled design sharing shrinks the description, not the circuit. The open levers are within-table compression and the sequential/BRAM regime. See <code>docs/reports/sharing-report.html</code>.</p></div>
 
   <h2 id="run"><span class="n">06</span> Setup &amp; running</h2>
   <pre><code><span class="c"># install (Python 3.12); pulls xdsl, pycde/CIRCT, numpy, pytest, ruff</span>
@@ -283,7 +296,7 @@ print(r.luts, r.flip_flops, r.total_cells)</code></pre></div>
   <div class="callout"><p><b>Where to start:</b> read <code>core/lutc/verilog.py</code> (small, and the heart of the system), then <code>phases/phase2/lutc_phase2/lut.py</code> (the clearest example of generating MLIR and proving it). A good first change: add an op to the gate, or add a table shape to the Phase 2 sim tests &mdash; both are self-contained and let you watch the whole prove-through-the-spine loop run.</p></div>
 
   <footer>
-    <b>Scope:</b> reflects the repository as committed &mdash; core spine + phase 1 (complete) + phase 2 (LUT primitive and the table-sharing experiment; the <code>lutnn</code> dialect is not yet built). Line counts and results are from live runs this session. The code, its tests, and each phase's <code>README.md</code> are the source of truth; this guide points you into them.
+    <b>Scope:</b> reflects the repository as committed &mdash; core spine + phase 1 (complete) + phase 2 (the <code>lutnn</code> dialect, proven end-to-end; the LUT primitive; the table-sharing study). Results are from live runs this session. The code, its tests, and each phase's <code>README.md</code> are the source of truth; this guide points you into them.
   </footer>
 </div>
 
