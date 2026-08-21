@@ -14,6 +14,10 @@
   ≤ 10 address bits, with the means crossing near 13. How the comparison is kept
   fair, why one weight draw is not a measurement, and what the numbers do *not*
   say. Data: [`crossover-experiment.md`](crossover-experiment.md).
+- [`dontcare-findings.md`](dontcare-findings.md) — **the first compile-time lever
+  that wins.** Structurally unreachable table entries: *filling* them makes the
+  circuit 2.6–6.4× worse, while *re-indexing* so they never exist wins up to 4.8×,
+  losslessly. Data: [`dontcare-experiment.md`](dontcare-experiment.md).
 - [`decomposition-findings.md`](decomposition-findings.md) — splitting a wide neuron
   into a tree of narrow tables: it buys *reach* (fan-in 5 → 12 at a 10-bit budget)
   but lands at parity with arithmetic, not ahead of it, and why that was predictable.

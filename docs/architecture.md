@@ -92,6 +92,13 @@ arithmetic mat-vec in `arith.py` — with identical ports, so a golden model
 derived from neither lowering can arbitrate between them. **Area is only reported
 for a variant that first simulated bit-exact over every input.**
 
+Three measurements now compose into a decision procedure, each threshold expressed in
+address bits: **fuse** when an output's whole cone fits the budget (0.21–0.88×),
+**tabulate** per neuron below ~10 bits (2.6–4.5× vs arithmetic), **split** a wider
+neuron into a tree (parity), and **stay arithmetic** beyond that. See
+[`dontcare-findings.md`](dontcare-findings.md) and
+[`decomposition-findings.md`](decomposition-findings.md).
+
 Result, over five weight draws per shape: the `lutnn` path was smaller in **all
 25 draws at ≤ 10 address bits** (2.6×–4.5× on average), and the means cross near 13
 bits, where `2^(fan_in × in_bits)` overtakes the adder tree. Above 10 bits the
@@ -115,7 +122,8 @@ flowchart TD
         lowermod["lower.py<br/>lower, evaluate"]
         lut["lut.py<br/>render_lut_module (primitive)"]
         neuron["neuron.py<br/>neuron_table, random_neurons"]
-        decomp["decompose.py<br/>plan_shape, decompose_layer<br/><i>the one optimization pass</i>"]
+        decomp["decompose.py<br/>plan_shape, decompose_layer<br/><i>split a wide neuron</i>"]
+        dc["dontcare.py<br/>fuse, fill_unreachable<br/><i>exploit unreachable entries</i>"]
     end
 
     subgraph measure ["measurement"]
@@ -147,6 +155,8 @@ flowchart TD
     decomp --> neuron
     decomp --> network
     bench --> decomp
+    dc --> network
+    dc --> neuron
 
     style verilog fill:#fef3c7,stroke:#b45309,color:#000
     style dialect fill:#eef2ff,stroke:#4338ca,color:#000
