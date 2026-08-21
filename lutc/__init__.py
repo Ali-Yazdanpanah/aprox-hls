@@ -22,6 +22,8 @@ back end already emits::
     neuron    a low-bit neuron modeled as a truth table (weights -> table)
     decompose split a neuron too wide to tabulate into a tree of narrow tables
     dontcare  exploit table entries that can never be addressed (fills, fusion)
+    optimize  the cost-driven pass: decide per neuron how to realize it
+    train     train a small sparse network, quantize it, and tabulate it
 
 **Measurement.** The reason any of it is trustworthy: the same layer built more
 than one way, proven equivalent, and then costed::

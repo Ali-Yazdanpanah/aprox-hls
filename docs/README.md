@@ -14,6 +14,12 @@
   ≤ 10 address bits, with the means crossing near 13. How the comparison is kept
   fair, why one weight draw is not a measurement, and what the numbers do *not*
   say. Data: [`crossover-experiment.md`](crossover-experiment.md).
+- [`optimize-findings.md`](optimize-findings.md) — **the cost-driven pass.** The four
+  thresholds wired into one decision: up to 4.8× fewer LUTs where the rule applies,
+  exactly 1.00× where it declines. Data: [`optimize-experiment.md`](optimize-experiment.md).
+- [`training-findings.md`](training-findings.md) — **the accuracy axis, and a reality
+  check.** A trained network: quantizing to tables costs 1.6 accuracy points, and both
+  passes correctly find no opportunity on a realistically sparse model.
 - [`dontcare-findings.md`](dontcare-findings.md) — **the first compile-time lever
   that wins.** Structurally unreachable table entries: *filling* them makes the
   circuit 2.6–6.4× worse, while *re-indexing* so they never exist wins up to 4.8×,

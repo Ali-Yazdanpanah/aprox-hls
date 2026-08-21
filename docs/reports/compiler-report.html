@@ -319,10 +319,10 @@
     </p>
     <p class="byline">Intended part: Xilinx Artix-7 XC7A100T &nbsp;·&nbsp; measured with Yosys 0.68 (synth_xilinx -nodsp, no place-and-route), Verilator 5.051, CIRCT cc5404666, xDSL 0.69.0</p>
     <div class="chips">
-      <span class="chip ok">84 tests passing</span>
+      <span class="chip ok">110 tests passing</span>
       <span class="chip ok">every result bit-exact</span>
       <span class="chip">5 weight draws per point</span>
-      <span class="chip">1 optimization pass</span>
+      <span class="chip">2 optimization passes</span>
       <span class="chip hot">latency not yet measured</span>
     </div>
   </header>
@@ -995,6 +995,102 @@ endmodule</code></pre>
   </section>
 
   <section>
+    <h2>The lever that wins</h2>
+    <div class="measure" style="display:flex; flex-direction:column; gap:1rem;">
+      <p>
+        The pattern above says a compile-time lever must exploit something the
+        synthesizer cannot know. Unreachable table entries are exactly that. In a
+        two-layer network the second layer is addressed by the first layer's
+        <em>outputs</em>, which are functions of the primary inputs rather than free
+        variables &mdash; so with eight primary input bits feeding twelve-bit hidden
+        boundaries, only <strong>13&ndash;14%</strong> of a second-layer table can
+        ever be reached. The rest may hold anything.
+      </p>
+      <p>
+        These are stronger don't-cares than the ones ReducedLUT harvests from training
+        data. Those are statistical &mdash; combinations absent from the training set
+        &mdash; so changing them trades accuracy for area. These are
+        <strong>structurally unreachable</strong>, so changing them cannot alter the
+        output on any input at all. Every number below is from hardware proven
+        bit-identical by exhaustive simulation, with no accuracy risk to argue about.
+      </p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Config</th>
+            <th class="n">Out table</th>
+            <th class="n">reachable</th>
+            <th class="n">exact</th>
+            <th class="n">zero</th>
+            <th class="n">majority</th>
+            <th class="n">propagate</th>
+            <th class="n">fused</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>K=4 H=3 Wh=3</td><td class="n">i9</td><td class="n">56.9%</td><td class="n">22.0</td><td class="n loss">65.4</td><td class="n loss">61.0</td><td class="n loss">57.6</td><td class="n win">19.4</td></tr>
+          <tr><td>K=4 H=3 Wh=4</td><td class="n">i12</td><td class="n">13.2%</td><td class="n">89.4</td><td class="n loss">191.6</td><td class="n loss">206.8</td><td class="n loss">171.8</td><td class="n win">18.8</td></tr>
+          <tr><td>K=4 H=4 Wh=3</td><td class="n">i12</td><td class="n">14.4%</td><td class="n">40.4</td><td class="n loss">254.2</td><td class="n loss">260.4</td><td class="n loss">239.4</td><td class="n win">27.8</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="measure" style="font-size:.85rem; color:var(--ink-faint);">
+      Mean LUTs over five weight draws. <b>exact</b> is the control &mdash; the true
+      values, taking no freedom. Every variant is lossless and was verified before
+      being counted.
+    </p>
+
+    <div class="measure" style="display:flex; flex-direction:column; gap:1rem;">
+      <h3>Filling the dead entries makes it 2.6&ndash;6.4&times; worse</h3>
+      <p>
+        This was the surprise, and it held for every fill and every draw. The reason is
+        the mechanism that has governed every result here: <strong>the true table folds
+        extremely well</strong>, because a neuron's function is a smooth monotone sum.
+        Overwriting the unreachable region with a constant destroys that structure and
+        leaves &ldquo;mostly one value with scattered exceptions&rdquo; &mdash; harder
+        logic than the smooth function it replaced. The synthesizer must implement
+        whatever sits in an entry; it has no way to know the entry is dead.
+      </p>
+      <p>
+        So the freedom is not a reduction waiting to be collected, it is a
+        <em>search problem</em>, and the naive point in that space is much worse than
+        doing nothing. Which is also why ReducedLUT works where this does not: it
+        spends the freedom surgically, making sub-tables identical so they can be
+        shared, rather than flattening them and hoping.
+      </p>
+
+      <h3>Re-indexing wins by up to 4.8&times;</h3>
+      <p>
+        If only 13% of a table's addresses can occur, the table is indexed by the wrong
+        thing. Those reachable states are a function of the primary inputs, so indexing
+        each output by the primary inputs directly costs 512 entries instead of 8,960
+        &mdash; and the LUT count follows, down to <strong>0.21&times;</strong>. Note
+        that the fused cost is nearly flat across configurations (18.8&ndash;27.8)
+        while the two-layer cost swings from 22 to 89: fusion depends only on the
+        input cone, not on how wide the hidden layer is, which is why it wins more as
+        that boundary grows.
+      </p>
+      <p>
+        Fusing sub-networks into one table is NeuraLUT's architectural idea. The
+        difference here is that it is decided <em>after</em> training, from the shape
+        of the network, by a compiler rather than by an architect.
+      </p>
+      <p>
+        <strong>The catch, stated plainly.</strong> The shape that makes fusion win is
+        not the shape a sparse LUT-NN has. Here every hidden neuron reads every primary
+        input, so the hidden tables already cost 2^(primary bits) each and replacing
+        them is a strict improvement. Where cones are wide, fusion is far more
+        expensive &mdash; and the hard limit is the cone itself: fusion needs
+        2^(cone bits) entries, which for a real layer with hundreds of inputs does not
+        exist. That is what makes it a decision rather than a rewrite.
+      </p>
+    </div>
+  </section>
+
+  <section>
     <h2>What we ruled out</h2>
     <div class="measure" style="display:flex; flex-direction:column; gap:1rem;">
       <p>
@@ -1039,8 +1135,25 @@ endmodule</code></pre>
         spread at identical table size, and nothing searches over groupings globally.
       </p>
       <p>
-        Both need a trained network to mean anything, which makes importing one the
-        gate on the whole optimization programme rather than an item beside it.
+        The first of those two is measured above. What the four results now add up to
+        is a <strong>decision procedure</strong> &mdash; the thing a compiler needs and
+        this one did not have:
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Condition</th><th>Choice</th><th class="n">Measured</th></tr></thead>
+          <tbody>
+            <tr><td>output's whole cone &le; budget</td><td><b>fuse</b> into one table</td><td class="n win">0.21&ndash;0.88&times;</td></tr>
+            <tr><td>single neuron &le; ~10 address bits</td><td><b>tabulate</b> per neuron</td><td class="n win">2.6&ndash;4.5&times; vs arithmetic</td></tr>
+            <tr><td>neuron wider than the budget</td><td><b>split</b> into a tree</td><td class="n">parity</td></tr>
+            <tr><td>wider still</td><td><b>stay arithmetic</b></td><td class="n">&mdash;</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Every row is a measurement rather than an assumption, and every threshold is in
+        the same unit &mdash; address bits &mdash; which is what makes them composable
+        into one pass.
       </p>
     </div>
   </section>
@@ -1059,13 +1172,13 @@ endmodule</code></pre>
       <div class="gap-item">
         <div class="num">1</div>
         <div class="body">
-          <h3>The optimization middle has one pass, and it does not win</h3>
+          <h3>The decision procedure is measured but only partly wired</h3>
           <p>
-            Decomposition is the first real transformation, and it reaches parity
-            rather than an advantage. Nothing yet reads the cost model to
-            <em>decide</em> per layer whether to tabulate, split, or stay
-            arithmetic &mdash; and on the evidence so far, the lever worth wiring to
-            that decision is don't-cares, not more exact restructuring.
+            Two passes exist now &mdash; decomposition (parity) and cone fusion
+            (0.21&times;) &mdash; and the thresholds that choose between them are
+            measured. What is still missing is the arithmetic fallback: a neuron whose
+            cone is narrow enough to shrink but still over budget has no good table
+            realization at all, and the pass can only report that rather than fix it.
           </p>
         </div>
       </div>

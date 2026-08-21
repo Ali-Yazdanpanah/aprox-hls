@@ -274,6 +274,19 @@
       <div class="vtext"><div class="vn">Cross-table sharing (identical <i>and</i> NPN)</div>
       <p>We measured both. Deduplicating <i>identical</i> tables gives <b>0%</b> (Yosys already strashes them). NPN sharing of <i>permutation-equivalent</i> tables &mdash; which the tool cannot merge &mdash; collapsed 42 tables to 10 classes but also gave <b>0%</b>. One structural reason: in a fully-unrolled combinational design every parallel neuron needs its own cone, so sharing shrinks the description, not the circuit. Not a LUT-reduction lever here. See the sharing report.</p></div>
     </div>
+    <div class="vc" style="border-color:#15803d;">
+      <span class="tag" style="color:#15803d; border-color:#15803d;">Tested &mdash; a win</span>
+      <div class="vtext"><div class="vn">Unreachable entries: re-index, do not fill</div>
+      <p>Measured, and it splits in two. <b>Filling</b> structurally unreachable entries
+      &mdash; what &ldquo;don&rsquo;t-care optimization&rdquo; sounds like it means &mdash; makes the
+      circuit <b>2.6&ndash;6.4&times; worse</b>, because the true table is a smooth monotone sum
+      that folds well and a constant fill destroys that structure. <b>Re-indexing</b> so the dead
+      entries never exist wins <b>up to 4.8&times;</b> (0.21&times; LUTs), losslessly, verified
+      exhaustively. Caveat: the win needs an output&rsquo;s whole cone to fit the address budget,
+      which a real wide layer&rsquo;s does not, and the shape measured here (dense hidden layer)
+      flatters it. Also note this is NeuraLUT&rsquo;s idea applied post-training rather than chosen
+      as an architecture. See the don&rsquo;t-care findings.</p></div>
+    </div>
     <div class="vc">
       <span class="tag weak">Tested &mdash; parity, not a win</span>
       <div class="vtext"><div class="vn">Table decomposition (wide neuron &rarr; tree of narrow tables)</div>
@@ -289,14 +302,16 @@
     <div class="vc" style="border-color:#f0b25a;">
       <span class="tag maybe">The pattern across all three</span>
       <div class="vtext"><div class="vn">A lever must exploit what the synthesizer cannot know</div>
-      <p>Identical sharing 0%, NPN sharing 0%, decomposition parity. Every
-      <i>exactness-preserving</i> restructuring tried so far is something Yosys already
-      does or cannot be beaten at. That is the generalization worth carrying forward, and
-      it is a hard filter on what to try next: the information has to come from outside
-      the circuit. <b>Don&rsquo;t-cares</b> (from the data distribution) and
-      <b>grouping/ordering choice</b> (our own data shows 2.7&times; spread at identical
-      table size) are the two candidates that pass it. Both need a trained network, which
-      makes importing one the gate on the whole optimization programme.</p></div>
+      <p>Identical sharing 0%, NPN sharing 0%, decomposition parity &mdash; every
+      <i>exactness-preserving</i> restructuring of the <i>same</i> logic is something Yosys
+      already does or cannot be beaten at. The filter that produced: a lever must exploit
+      information the synthesizer cannot have. Unreachable entries pass that filter and
+      <b>won</b> (card above), which confirms the filter rather than the pessimism. What is
+      left untried on the same principle: <b>grouping and input ordering</b> (our own data
+      shows 2.7&times; spread at identical table size, and nothing searches over groupings
+      globally), and <b>data-driven don&rsquo;t-cares</b> in ReducedLUT&rsquo;s surgical form
+      &mdash; making sub-tables equal rather than flattening them. The second needs a
+      trained network.</p></div>
     </div>
     <div class="vc">
       <span class="tag maybe">The remaining levers</span>

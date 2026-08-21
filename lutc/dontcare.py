@@ -48,6 +48,7 @@ __all__ = [
     "coverage",
     "fill_unreachable",
     "reachable_addresses",
+    "sparse_two_layer_net",
     "two_layer_net",
 ]
 
@@ -312,3 +313,82 @@ def two_layer_net(
     ]
     outputs: list[Ref] = [("lut", len(hidden) + j) for j in range(len(output))]
     return Net([in_bits] * fan_in, neurons, outputs, name=name)
+
+
+def sparse_two_layer_net(
+    *,
+    inputs: int,
+    in_bits: int,
+    hidden: int,
+    hidden_fan_in: int,
+    hidden_width: int,
+    outputs: int,
+    out_fan_in: int,
+    out_width: int,
+    weight_levels: tuple[int, ...] = (0, 1, 2),
+    seed: int = 0,
+    name: str = "net",
+) -> Net:
+    """The realistic counterpart to :func:`two_layer_net`: neurons read a *few* inputs.
+
+    A LogicNets-style network is sparse -- each neuron sees a handful of signals, not
+    all of them -- which is the case where re-indexing by the cone does *not* pay,
+    because the tables are already small and the cones widen with depth. Included so
+    the cost-driven pass can be shown declining as well as accepting.
+
+    Connectivity is a sliding window, which is deterministic and keeps the cones
+    small and overlapping in the way real sparse connectivity does. Output windows
+    stride by their fan-in so every hidden neuron feeds something: an unused neuron
+    would be dead code, and a pass that removed it would look like a win without
+    having optimized anything.
+    """
+    from lutc.neuron import random_neurons
+
+    if hidden_fan_in > inputs or out_fan_in > hidden:
+        raise ValueError("fan-in cannot exceed the number of available signals")
+
+    h_specs = random_neurons(
+        hidden,
+        fan_in=hidden_fan_in,
+        in_bits=in_bits,
+        out_width=hidden_width,
+        weight_levels=weight_levels,
+        seed=seed,
+    )
+    o_specs = random_neurons(
+        outputs,
+        fan_in=out_fan_in,
+        in_bits=hidden_width,
+        out_width=out_width,
+        weight_levels=weight_levels,
+        seed=seed + 1000,
+    )
+
+    neurons: list[NeuronDef] = []
+    for i, spec in enumerate(h_specs):
+        window = [(i + k) % inputs for k in range(hidden_fan_in)]
+        neurons.append(
+            NeuronDef(
+                inputs=[("in", j) for j in window],
+                table=list(neuron_table(spec)),
+                out_width=hidden_width,
+            )
+        )
+    for j, spec in enumerate(o_specs):
+        # Stride by the fan-in so the windows tile the hidden layer rather than
+        # overlapping around a fixed start, which would leave later hidden neurons
+        # feeding nothing at all.
+        window = [(j * out_fan_in + k) % hidden for k in range(out_fan_in)]
+        neurons.append(
+            NeuronDef(
+                inputs=[("lut", h) for h in window],
+                table=list(neuron_table(spec)),
+                out_width=out_width,
+            )
+        )
+    return Net(
+        input_widths=[in_bits] * inputs,
+        neurons=neurons,
+        outputs=[("lut", hidden + j) for j in range(outputs)],
+        name=name,
+    )

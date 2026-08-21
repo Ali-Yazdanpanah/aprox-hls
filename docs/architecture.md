@@ -124,6 +124,8 @@ flowchart TD
         neuron["neuron.py<br/>neuron_table, random_neurons"]
         decomp["decompose.py<br/>plan_shape, decompose_layer<br/><i>split a wide neuron</i>"]
         dc["dontcare.py<br/>fuse, fill_unreachable<br/><i>exploit unreachable entries</i>"]
+        opt["optimize.py<br/>plan, optimize<br/><i>the cost-driven decision</i>"]
+        trainmod["train.py<br/>train, tabulate, accuracy_report"]
     end
 
     subgraph measure ["measurement"]
@@ -157,6 +159,8 @@ flowchart TD
     bench --> decomp
     dc --> network
     dc --> neuron
+    opt --> dc
+    trainmod --> dc
 
     style verilog fill:#fef3c7,stroke:#b45309,color:#000
     style dialect fill:#eef2ff,stroke:#4338ca,color:#000
