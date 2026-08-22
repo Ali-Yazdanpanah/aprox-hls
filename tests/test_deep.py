@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from lutc.deep import predict_tables, quantize_activation, tabulate, train_deep
+from lutc.deep import monomials, predict_tables, quantize_activation, tabulate, train_deep
 from lutc.lower import lower
 from lutc.verilog import circt_parse_check
 
@@ -24,13 +24,46 @@ def _toy(n: int = 1500, features: int = 8, classes: int = 3, seed: int = 0):
     return x, y
 
 
-def test_quantizer_clamps_and_passes_through() -> None:
+def test_quantizer_returns_a_bounded_representation() -> None:
+    """Values land in [0, 1] whatever the scale, which is what keeps monomials bounded."""
     values = np.array([[-1.0, 0.5, 10.0]])
-    dequantized, mask = quantize_activation(values, scale=2.0, act_bits=2)
-    assert dequantized[0, 0] == 0.0  # negative clamps to zero
-    assert dequantized[0, 2] == 1.5  # saturates at level 3 / scale 2
-    assert not mask[0, 0] and not mask[0, 2]  # no gradient through a clamp
-    assert mask[0, 1]
+    quantized, grad = quantize_activation(values, scale=2.0, act_bits=2)
+    assert quantized[0, 0] == 0.0  # negative clamps to zero
+    assert quantized[0, 2] == 1.0  # saturates at the top level, not at level/scale
+    assert 0.0 < quantized[0, 1] < 1.0
+    assert grad[0, 0] == 0.0 and grad[0, 2] == 0.0  # no gradient through a clamp
+    assert grad[0, 1] > 0.0
+
+
+def test_polynomial_costs_no_extra_hardware() -> None:
+    """The whole point: a richer function per table, identical table sizes."""
+    x, y = _toy()
+    sizes = {}
+    for degree in (1, 2, 3):
+        net = train_deep(
+            x,
+            y,
+            classes=3,
+            in_bits=2,
+            layers=(8, 8),
+            fan_in=3,
+            out_fan_in=3,
+            act_bits=2,
+            degree=degree,
+            epochs=4,
+            seed=0,
+        )
+        tables = tabulate(net)
+        sizes[degree] = sum(len(n.table) for n in tables.neurons)
+        assert net.weights[0].shape[1] == len(monomials(3, degree))
+    assert sizes[1] == sizes[2] == sizes[3]
+
+
+def test_monomials_are_the_expected_terms() -> None:
+    assert monomials(3, 1) == [(0,), (1,), (2,)]
+    assert (0, 0) in monomials(3, 2) and (0, 1) in monomials(3, 2)
+    assert len(monomials(4, 2)) == 14  # 4 linear + 10 quadratic
+    assert len(monomials(4, 3)) == 34
 
 
 @pytest.mark.parametrize("layers", [(8,), (8, 8), (12, 8, 6)])

@@ -91,7 +91,39 @@ The gap is explained, not mysterious, and every cause is upstream of the compile
    Note also what was *not* the bottleneck: widening the class-score word from 4 to 8
    bits changed tabulated accuracy by 0.01 points. I expected that to be the culprit and
    it was not.
-4. **The trainer is sixty lines of SGD.** No regularization, no architecture search, no
+4. **Richer functions per table — tried, and no gain either.** The field's accuracy has
+   come mostly from putting a more expressive function inside the same table: PolyLUT
+   (arXiv:2309.02334) stores a piecewise *polynomial* where LogicNets stores a linear
+   function, NeuraLUT a whole sub-network. Since a table's cost is fixed by its address
+   width, that expressivity is free. Our neurons computed exactly LogicNets' function, so
+   this looked like the most promising remaining lever.
+
+   `degree` in `lutc/deep.py` implements it: every monomial up to degree D over a
+   neuron's inputs, expanded before the dot product. It is verified — the tables match
+   the forward exactly at every degree, and the emitted table sizes are *identical*
+   (1,216 entries at degree 1, 2 and 3 on the same shape), so the hardware genuinely does
+   not change.
+
+   | degree | terms/neuron | tabulated accuracy |
+   | ---: | ---: | ---: |
+   | 1 (linear) | 5 | **62.68%** |
+   | 2 | 20 | 61.98% |
+   | 3 | 55 | 61.58% |
+
+   No improvement. Two failures on the way there were real and worth recording: at first
+   degree 2 was 14 points *worse* and degree 3 overflowed, because deeper-layer inputs
+   were handed on as `level / act_scale`, which is unbounded — cubing it diverges. The
+   quantizer now returns `level / top`, which carries the same information (a linear
+   layer cannot tell them apart) but bounds every monomial by 1 at any depth. The
+   remaining degree-3 divergence was the learning rate: 20 to 55 parameters per neuron
+   need a smaller step than 5 do.
+
+   This does not refute PolyLUT. Their headline is *the same accuracy with fewer layers
+   and LUTs* — 72% at 12,436 LUTs against LogicNets' 37,931 — which is an area win at
+   fixed accuracy, and we cannot make that comparison because we cannot reach their
+   accuracy. What it says is that expressivity per table is not our binding constraint.
+
+5. **The trainer is sixty lines of SGD.** No regularization, no architecture search, no
    tuning. Float accuracy swings 34–69% across architectures, which is a trainer
    artifact rather than an architecture finding.
 
@@ -123,13 +155,19 @@ field cares about, cone fusion has no purchase at all.
   and synthesizes, with a measured accuracy and a measured area.
 - **The optimization result does not generalize** to the benchmark architecture. Worth
   stating before any headline number, not after it.
-- **Two suspects eliminated, and the plateau holds.** Quantization was worth 4 points
-  (QAT) and depth about 1 (once normalization made it trainable at all). Neither closed
-  the gap: we sit at roughly 61–63% against 72%. What is left is the training recipe
-  itself — learned sparse connectivity rather than random wiring (which is what
-  SparseLUT exists for), per-layer precision, and a tuned optimizer. That is a
-  machine-learning engineering project, squarely in the lane the triage identified as
-  crowded, and it is not compiler work.
+- **Three suspects eliminated, and the plateau holds at 61–63%.** Quantization method
+  was worth 4 points (QAT), depth about 1 (once normalization made it trainable), and
+  polynomial expressivity nothing at all. Each was the field's own answer to this
+  problem, each is now implemented and verified here, and the gap to 72% is essentially
+  unchanged.
+
+  What has *not* been tried is learned sparse connectivity — but the literature bounds
+  that too: SparseLUT, which exists precisely to replace random wiring, reports **+0.94%
+  on this benchmark**. So it is worth about one point, not nine.
+
+  That leaves the training recipe itself, and the honest reading after three attempts is
+  that closing 9 points is a machine-learning engineering project of unknown size, in the
+  lane the triage identified as crowded, with no compiler content.
 - **No paper claim survives this.** Area cannot be compared at unequal accuracy, and the
   pass contributes nothing at the operating point that matters.
 

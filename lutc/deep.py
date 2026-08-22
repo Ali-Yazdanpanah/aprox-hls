@@ -21,6 +21,16 @@ in hardware: it is an affine transform applied before the activation, so it fold
 the neuron's table like everything else. This is why LogicNets puts batch norm between
 its layers.
 
+**A table can hold far more than a weighted sum.** A neuron with ten address bits has
+a 1024-entry table that could represent *any* function of those ten bits, and its cost
+is fixed by the address width no matter what goes in it. Storing only a linear function
+there -- which is what LogicNets does, and what this trainer did originally -- wastes
+almost all of that capacity. ``degree`` raises each neuron to a piecewise *polynomial*
+over its inputs, expanding them into every monomial up to that degree before the dot
+product. The hardware does not change at all: same tables, same widths, same area. This
+is PolyLUT's idea (arXiv:2309.02334), and the reason it works is that the multiplies
+never reach the fabric -- they are folded into a table that was already paid for.
+
 **The quantizer is the contract.** :func:`tabulate` materializes each neuron by
 evaluating it over every combination of its quantized inputs, so the forward pass has
 to quantize identically or the network ships a different function than it trained.
@@ -30,6 +40,7 @@ Both call :func:`quantize_activation`; neither rounds on its own.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import combinations_with_replacement
 
 import numpy as np
 
@@ -38,6 +49,8 @@ from lutc.network import NeuronDef
 
 __all__ = [
     "DeepClassifier",
+    "expand",
+    "monomials",
     "accuracy",
     "predict_tables",
     "quantize_activation",
@@ -49,16 +62,69 @@ __all__ = [
 def quantize_activation(
     values: np.ndarray, scale: float, act_bits: int
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Quantize activations, returning the dequantized value and a gradient mask.
+    """Quantize activations to ``[0, 1]``, with the straight-through gradient factor.
 
-    The mask is the straight-through estimator: gradients flow where the quantizer is
-    not saturated and are blocked where it is, which is what stops the optimizer from
-    pushing weights further into a clamp that cannot respond.
+    The value handed downstream is ``level / top``, not ``level / scale``. Both carry
+    the same information and a linear layer cannot tell them apart -- the weights absorb
+    the difference -- but a *polynomial* layer can: ``level / scale`` is unbounded, so
+    cubing it diverges, which is exactly how degree 3 first blew up here. Keeping the
+    representation in ``[0, 1]`` bounds every monomial by 1 at every depth.
+
+    The second return value is the straight-through estimator: the local derivative
+    where the quantizer can respond, and zero where it is clamped.
     """
     top = (1 << act_bits) - 1
     level = np.clip(np.rint(values * scale), 0, top)
     passthrough = (values > 0.0) & (values * scale < top)
-    return level / scale, passthrough
+    return level / top, passthrough * (scale / top)
+
+
+def monomials(fan_in: int, degree: int) -> list[tuple[int, ...]]:
+    """Every monomial over ``fan_in`` variables up to ``degree``, excluding the constant.
+
+    The constant term is the neuron's bias, so it is not repeated here. Degree 1 gives
+    back exactly the linear terms, which is why ``degree=1`` reproduces the original
+    behaviour.
+    """
+    out: list[tuple[int, ...]] = []
+    for d in range(1, degree + 1):
+        out.extend(combinations_with_replacement(range(fan_in), d))
+    return out
+
+
+def _derivative_terms(
+    monos: list[tuple[int, ...]],
+) -> list[list[tuple[int, float, tuple[int, ...]]]]:
+    """For each monomial, how it differentiates: ``(variable, coefficient, remainder)``.
+
+    ``x*y`` differentiates to ``y`` with respect to ``x``; ``x*x`` to ``2x``. Precomputed
+    because the backward pass needs it once per batch and the tuples never change.
+    """
+    table: list[list[tuple[int, float, tuple[int, ...]]]] = []
+    for mono in monos:
+        terms: list[tuple[int, float, tuple[int, ...]]] = []
+        for variable in sorted(set(mono)):
+            count = mono.count(variable)
+            remainder = list(mono)
+            remainder.remove(variable)
+            terms.append((variable, float(count), tuple(remainder)))
+        table.append(terms)
+    return table
+
+
+def _product(gathered: np.ndarray, indices: tuple[int, ...]) -> np.ndarray:
+    """Product of the selected input slices; an empty product is one."""
+    if not indices:
+        return np.ones(gathered.shape[:-1])
+    out = gathered[..., indices[0]].copy()
+    for i in indices[1:]:
+        out = out * gathered[..., i]
+    return out
+
+
+def expand(gathered: np.ndarray, monos: list[tuple[int, ...]]) -> np.ndarray:
+    """Turn raw inputs into monomial features: ``(..., fan_in) -> (..., monomials)``."""
+    return np.stack([_product(gathered, mono) for mono in monos], axis=-1)
 
 
 @dataclass
@@ -73,6 +139,7 @@ class DeepClassifier:
     out_bits: int
     features: int
     classes: int
+    degree: int = 1
     act_scale: list[float] = field(default_factory=list)  # one per hidden layer
     norm_mean: list[np.ndarray] = field(default_factory=list)  # per hidden layer, per neuron
     norm_std: list[np.ndarray] = field(default_factory=list)
@@ -94,12 +161,17 @@ class DeepClassifier:
     def _gather(self, values: np.ndarray, layer: int) -> np.ndarray:
         return np.stack([values[:, idx] for idx in self.wiring[layer]], axis=1)
 
+    def _features(self, values: np.ndarray, layer: int) -> np.ndarray:
+        """Gathered inputs, expanded into the monomials this layer's weights expect."""
+        width = len(self.wiring[layer][0])
+        return expand(self._gather(values, layer), monomials(width, self.degree))
+
     def forward(self, x: np.ndarray, *, quantized: bool) -> np.ndarray:
         """Class scores. ``quantized`` runs the activation quantizer, as tables do."""
         values = x
         for layer in range(self.depth):
             pre = (
-                np.einsum("nhf,hf->nh", self._gather(values, layer), self.weights[layer])
+                np.einsum("nhm,hm->nh", self._features(values, layer), self.weights[layer])
                 + self.biases[layer]
             )
             pre = self.normalize(pre, layer)
@@ -107,7 +179,7 @@ class DeepClassifier:
             if quantized:
                 values, _ = quantize_activation(values, self.act_scale[layer], self.act_bits)
         return (
-            np.einsum("nhf,hf->nh", self._gather(values, self.depth), self.weights[self.depth])
+            np.einsum("nhm,hm->nh", self._features(values, self.depth), self.weights[self.depth])
             + self.biases[self.depth]
         )
 
@@ -148,6 +220,7 @@ def train_deep(
     out_fan_in: int = 4,
     act_bits: int = 2,
     out_bits: int = 4,
+    degree: int = 1,
     epochs: int = 40,
     lr: float = 0.3,
     momentum: float = 0.9,
@@ -175,7 +248,10 @@ def train_deep(
         wiring.append(
             [sorted(rng.choice(below, size=width, replace=False).tolist()) for _ in range(count)]
         )
-        weights.append(rng.normal(0, 0.7, size=(count, width)))
+        terms = len(monomials(width, degree))
+        # Scale the init down as the term count grows, or a degree-3 neuron starts with
+        # a pre-activation several times larger than a linear one.
+        weights.append(rng.normal(0, 0.7 / max(1.0, (terms / width) ** 0.5), size=(count, terms)))
         biases.append(np.zeros(count))
     out_width = min(out_fan_in, sizes[-1])
     wiring.append(
@@ -184,7 +260,10 @@ def train_deep(
             for _ in range(classes)
         ]
     )
-    weights.append(rng.normal(0, 0.7, size=(classes, out_width)))
+    out_terms = len(monomials(out_width, degree))
+    weights.append(
+        rng.normal(0, 0.7 / max(1.0, (out_terms / out_width) ** 0.5), size=(classes, out_terms))
+    )
     biases.append(np.zeros(classes))
 
     net = DeepClassifier(
@@ -196,6 +275,7 @@ def train_deep(
         out_bits=out_bits,
         features=features,
         classes=classes,
+        degree=degree,
         act_scale=[1.0] * len(layers),
     )
 
@@ -207,6 +287,8 @@ def train_deep(
     net.norm_mean = [np.zeros(count) for count in layers]
     net.norm_std = [np.ones(count) for count in layers]
     _fit_normalization(net, xf)
+    mono_tables = [monomials(len(w[0]), degree) for w in net.wiring]
+    deriv_tables = [_derivative_terms(table) for table in mono_tables]
     velocity_w = [np.zeros_like(w) for w in net.weights]
     velocity_b = [np.zeros_like(b) for b in net.biases]
     quantizing = False
@@ -229,38 +311,50 @@ def train_deep(
             # forward, keeping what the backward pass needs
             activations = [batch_x]
             masks: list[np.ndarray] = []
+            gathered_per_layer: list[np.ndarray] = []
             values = batch_x
             for layer in range(net.depth):
                 gathered = net._gather(values, layer)
-                pre = np.einsum("nhf,hf->nh", gathered, net.weights[layer]) + net.biases[layer]
+                feats = expand(gathered, mono_tables[layer])
+                pre = np.einsum("nhm,hm->nh", feats, net.weights[layer]) + net.biases[layer]
                 pre = net.normalize(pre, layer)
                 values = np.maximum(pre, 0.0)
-                mask = pre > 0
+                mask = (pre > 0).astype(np.float64)
                 if quantizing:
                     values, mask = quantize_activation(values, net.act_scale[layer], act_bits)
                 activations.append(values)
                 masks.append(mask)
+                gathered_per_layer.append(gathered)
             gathered_out = net._gather(values, net.depth)
+            feats_out = expand(gathered_out, mono_tables[net.depth])
+            gathered_per_layer.append(gathered_out)
             logits = (
-                np.einsum("nhf,hf->nh", gathered_out, net.weights[net.depth])
-                + net.biases[net.depth]
+                np.einsum("nhm,hm->nh", feats_out, net.weights[net.depth]) + net.biases[net.depth]
             )
 
             # backward
             delta = (_softmax(logits) - target) / len(sel)
             grads_w = [None] * len(net.weights)
             grads_b = [None] * len(net.biases)
-            grads_w[net.depth] = np.einsum("nc,ncf->cf", delta, gathered_out)
+            grads_w[net.depth] = np.einsum("nc,ncm->cm", delta, feats_out)
             grads_b[net.depth] = delta.sum(axis=0)
 
             for layer in range(net.depth, 0, -1):
+                # d(pre)/d(input) has to go through the monomials, not just the weights
+                contribution = _input_gradient(
+                    delta,
+                    net.weights[layer],
+                    gathered_per_layer[layer],
+                    deriv_tables[layer],
+                )
                 below = np.zeros_like(activations[layer])
-                contribution = np.einsum("nh,hf->nhf", delta, net.weights[layer])
                 for neuron, idx in enumerate(net.wiring[layer]):
                     below[:, idx] += contribution[:, neuron, :]
                 delta = below * masks[layer - 1] / net.norm_std[layer - 1]
                 grads_w[layer - 1] = np.einsum(
-                    "nh,nhf->hf", delta, net._gather(activations[layer - 1], layer - 1)
+                    "nh,nhm->hm",
+                    delta,
+                    expand(gathered_per_layer[layer - 1], mono_tables[layer - 1]),
                 )
                 grads_b[layer - 1] = delta.sum(axis=0)
 
@@ -280,6 +374,26 @@ def train_deep(
     return net
 
 
+def _input_gradient(
+    delta: np.ndarray,
+    weights: np.ndarray,
+    gathered: np.ndarray,
+    deriv_table: list[list[tuple[int, float, tuple[int, ...]]]],
+) -> np.ndarray:
+    """Gradient of a polynomial neuron with respect to its own inputs.
+
+    For a linear neuron this is just the weight; for ``x*y`` it is ``y``, and the chain
+    rule has to see that. Loops run over monomials rather than samples, so the cost is
+    the term count -- fifteen for degree 2 over four inputs -- not the batch size.
+    """
+    out = np.zeros_like(gathered)
+    for m, terms in enumerate(deriv_table):
+        scaled = delta * weights[:, m]  # (n, neurons)
+        for variable, coefficient, remainder in terms:
+            out[..., variable] += coefficient * scaled * _product(gathered, remainder)
+    return out
+
+
 def _fit_normalization(net: DeepClassifier, xf: np.ndarray, *, sample: int = 8192) -> None:
     """Estimate per-neuron pre-activation statistics, layer by layer.
 
@@ -291,7 +405,7 @@ def _fit_normalization(net: DeepClassifier, xf: np.ndarray, *, sample: int = 819
     values = batch
     for layer in range(net.depth):
         pre = (
-            np.einsum("nhf,hf->nh", net._gather(values, layer), net.weights[layer])
+            np.einsum("nhm,hm->nh", net._features(values, layer), net.weights[layer])
             + net.biases[layer]
         )
         net.norm_mean[layer] = pre.mean(axis=0)
@@ -309,7 +423,7 @@ def _fit_scales(net: DeepClassifier, xf: np.ndarray) -> None:
     values = xf
     for layer in range(net.depth):
         pre = net.normalize(
-            np.einsum("nhf,hf->nh", net._gather(values, layer), net.weights[layer])
+            np.einsum("nhm,hm->nh", net._features(values, layer), net.weights[layer])
             + net.biases[layer],
             layer,
         )
@@ -341,8 +455,9 @@ def tabulate(net: DeepClassifier) -> Net:
                 digits = np.array(
                     [(address // levels**k) % levels for k in range(width)], dtype=np.float64
                 )
-                values = digits * scale if layer == 0 else digits / net.act_scale[layer - 1]
-                raw = float(values @ net.weights[layer][neuron]) + net.biases[layer][neuron]
+                values = digits * scale if layer == 0 else digits / top_act
+                feats = expand(values, monomials(width, net.degree))
+                raw = float(feats @ net.weights[layer][neuron]) + net.biases[layer][neuron]
                 if not is_output:
                     # fold the normalization in: free, because it is affine
                     raw = (raw - net.norm_mean[layer][neuron]) / net.norm_std[layer][neuron]
