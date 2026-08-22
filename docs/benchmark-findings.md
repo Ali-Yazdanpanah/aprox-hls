@@ -62,8 +62,25 @@ The gap is explained, not mysterious, and every cause is upstream of the compile
    goes up. The QAT forward is written to match `tabulate_classifier` exactly, because
    training against a different function than you ship is the one way this could quietly
    lie.
-2. **Two layers.** LogicNets and PolyLUT use four or more. Depth is where their accuracy
-   comes from.
+2. **~~Two layers~~ — tried, and depth is not the answer either.** `lutc/deep.py`
+   generalizes the trainer to any number of sparse layers. Depth first made things
+   *worse*, dramatically: three hidden layers scored 24.35% and five scored 19.98%
+   against a 20.3% floor. That was a real bug — without normalization the
+   pre-activations shrink layer by layer, so a four-level quantizer maps almost
+   everything to zero and the network trains to chance. Per-neuron normalization fixes
+   it, and it is free in hardware because an affine transform before the activation
+   folds into the table (which is why LogicNets puts batch norm between its layers):
+
+   | hidden layers | tabulated, before normalization | after |
+   | --- | ---: | ---: |
+   | (16,) | 55.65% | 56.63% |
+   | (32, 32) | 59.60% | 60.27% |
+   | (32, 32, 32) | **24.35%** | **61.38%** |
+   | (48, 32, 24, 16) | 44.65% | 60.53% |
+   | (64, 48, 32, 24, 16) | **19.98%** | 53.17% |
+
+   With that fixed, depth buys about **one point** — 61.38% at three layers against
+   60.27% at two — and five layers still degrades. So the plateau is not depth.
 3. **Width buys a little, at a cost nobody would pay.** With quantization nearly free,
    wider features and activations were worth trying: 3-bit input features and 3-bit
    activations reach **62.98%** tabulated (from 60.77%), but the output tables go to 18
@@ -106,11 +123,13 @@ field cares about, cone fusion has no purchase at all.
   and synthesizes, with a measured accuracy and a measured area.
 - **The optimization result does not generalize** to the benchmark architecture. Worth
   stating before any headline number, not after it.
-- **QAT was necessary and is not sufficient.** It recovered 4 points and made
-  tabulation free, which removes quantization from the list of suspects. The remaining
-  9 points are **depth** — two layers against the four or more LogicNets and PolyLUT use
-  — and general training quality. Still upstream of the compiler, and still the lane the
-  triage identified as crowded.
+- **Two suspects eliminated, and the plateau holds.** Quantization was worth 4 points
+  (QAT) and depth about 1 (once normalization made it trainable at all). Neither closed
+  the gap: we sit at roughly 61–63% against 72%. What is left is the training recipe
+  itself — learned sparse connectivity rather than random wiring (which is what
+  SparseLUT exists for), per-layer precision, and a tuned optimizer. That is a
+  machine-learning engineering project, squarely in the lane the triage identified as
+  crowded, and it is not compiler work.
 - **No paper claim survives this.** Area cannot be compared at unequal accuracy, and the
   pass contributes nothing at the operating point that matters.
 
@@ -124,6 +143,10 @@ field cares about, cone fusion has no purchase at all.
   discipline.
 - Accuracy is measured on 8,000 test jets for the tabulated model (the Python table
   interpreter is slow), 40,000 for the float model.
-- One seed, one architecture family, no sweep over depth.
+- One seed per configuration. Depth is swept, but connectivity is drawn at random and
+  never optimized — the single most likely reason for the plateau.
+- Under QAT the "float" accuracy column stops being meaningful: the network is trained
+  *with* the quantizer, so the unquantized forward is no longer the function it
+  converged to. The quantized number is the model.
 - Yosys cell counts, no place-and-route, so no Fmax or latency — the axes the field
   reports alongside accuracy.

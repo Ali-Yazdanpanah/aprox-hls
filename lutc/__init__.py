@@ -25,6 +25,7 @@ back end already emits::
     optimize  the cost-driven pass: decide per neuron how to realize it
     train     train a sparse network (binary or multi-class), quantize, tabulate
     benchmark load the field's benchmarks -- jet substructure, quantized
+    deep      sparse networks of any depth, trained quantization-aware
 
 **Measurement.** The reason any of it is trustworthy: the same layer built more
 than one way, proven equivalent, and then costed::
