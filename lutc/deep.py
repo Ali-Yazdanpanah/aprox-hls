@@ -225,6 +225,8 @@ def train_deep(
     lr: float = 0.3,
     momentum: float = 0.9,
     batch: int = 256,
+    optimizer: str = "sgd",
+    weight_decay: float = 0.0,
     seed: int = 0,
     qat: bool = True,
     warmup: int | None = None,
@@ -234,6 +236,10 @@ def train_deep(
     ``layers`` gives the neuron count per hidden layer. Wiring is drawn once per layer
     and fixed: each neuron reads ``fan_in`` outputs of the layer below, chosen without
     replacement, so no neuron wastes an input on itself twice.
+
+    ``optimizer`` selects SGD with momentum or Adam. LogicNets trains these networks with
+    Adam, weight decay and a thousand epochs; matching that recipe matters more than any
+    architectural choice tried here, so both are available rather than assumed.
     """
     features = x.shape[1]
     rng = np.random.default_rng(seed + 991)
@@ -291,6 +297,12 @@ def train_deep(
     deriv_tables = [_derivative_terms(table) for table in mono_tables]
     velocity_w = [np.zeros_like(w) for w in net.weights]
     velocity_b = [np.zeros_like(b) for b in net.biases]
+    # Adam needs a second moment as well; kept alongside so the two optimizers share
+    # the same update site rather than duplicating the loop.
+    second_w = [np.zeros_like(w) for w in net.weights]
+    second_b = [np.zeros_like(b) for b in net.biases]
+    adam = optimizer.lower() == "adam"
+    steps = 0
     quantizing = False
 
     for epoch in range(epochs):
@@ -358,12 +370,33 @@ def train_deep(
                 )
                 grads_b[layer - 1] = delta.sum(axis=0)
 
+            steps += 1
             step = lr * (1.0 - 0.9 * epoch / max(1, epochs - 1))
             for layer in range(len(net.weights)):
-                velocity_w[layer] = momentum * velocity_w[layer] + grads_w[layer]
-                velocity_b[layer] = momentum * velocity_b[layer] + grads_b[layer]
-                net.weights[layer] -= step * velocity_w[layer]
-                net.biases[layer] -= step * velocity_b[layer]
+                gw = grads_w[layer] + weight_decay * net.weights[layer]
+                gb = grads_b[layer]
+                if adam:
+                    velocity_w[layer] = 0.9 * velocity_w[layer] + 0.1 * gw
+                    velocity_b[layer] = 0.9 * velocity_b[layer] + 0.1 * gb
+                    second_w[layer] = 0.999 * second_w[layer] + 0.001 * gw * gw
+                    second_b[layer] = 0.999 * second_b[layer] + 0.001 * gb * gb
+                    bias1 = 1.0 - 0.9**steps
+                    bias2 = 1.0 - 0.999**steps
+                    net.weights[layer] -= (
+                        step
+                        * (velocity_w[layer] / bias1)
+                        / (np.sqrt(second_w[layer] / bias2) + 1e-8)
+                    )
+                    net.biases[layer] -= (
+                        step
+                        * (velocity_b[layer] / bias1)
+                        / (np.sqrt(second_b[layer] / bias2) + 1e-8)
+                    )
+                else:
+                    velocity_w[layer] = momentum * velocity_w[layer] + gw
+                    velocity_b[layer] = momentum * velocity_b[layer] + gb
+                    net.weights[layer] -= step * velocity_w[layer]
+                    net.biases[layer] -= step * velocity_b[layer]
 
     if not quantizing:
         _fit_scales(net, xf)

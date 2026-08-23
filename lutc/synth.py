@@ -12,6 +12,15 @@ Two flows are provided because one number alone would mislead:
 ``xilinx-nodsp``
     ``synth_xilinx -nodsp``, forcing arithmetic into fabric. This is the LUT/FF
     number a LUT-based accelerator actually cares about, and the default.
+
+Alongside the cell counts, :attr:`SynthResult.depth` reports the longest topological
+path through the mapped netlist, in levels of logic. It is **not** a timing number --
+there is no timing model and no place-and-route here, so nanoseconds are out of reach
+in this flow. What it is, is the one latency-shaped quantity available without a
+vendor tool, and it is the right shape for the question this project keeps asking: a
+lookup table is one or two levels deep whatever it computes, while an adder tree grows
+with its operand count. Routing delay, which post-place-and-route would add, is
+invisible here and would not favour the wider designs.
 """
 
 from __future__ import annotations
@@ -38,6 +47,7 @@ class SynthResult:
     flow: str
     total_cells: int
     cells: dict[str, int] = field(default_factory=dict)
+    depth: int = 0  # longest topological path, in levels of logic
     seconds: float = 0.0
     log: str = ""
 
@@ -94,6 +104,16 @@ def _parse_hierarchical_stat(log: str) -> tuple[int, dict[str, int]]:
     return total, cells
 
 
+def _parse_longest_path(log: str) -> int:
+    """Levels of logic on the longest path, from an ``ltp`` report.
+
+    Zero when ``ltp`` found nothing to report, which happens for a design that
+    optimized away entirely -- worth distinguishing from a genuinely shallow one.
+    """
+    matches = re.findall(r"[Ll]ongest topological path.*?\(length=(\d+)\)", log)
+    return max((int(m) for m in matches), default=0)
+
+
 def synthesize_sv(
     sv_text: str,
     top: str,
@@ -119,6 +139,9 @@ def synthesize_sv(
             "read_verilog -sv design.sv",
             FLOWS[flow].format(top=top),
             f"stat -top {top}",
+            # -noff so registers break the path, which is what makes the number a
+            # per-cycle depth rather than a walk through the whole design.
+            "ltp -noff",
         ]
     )
 
@@ -135,6 +158,7 @@ def synthesize_sv(
         flow=flow,
         total_cells=total,
         cells=cells,
+        depth=_parse_longest_path(log),
         seconds=elapsed,
         log=log,
     )
