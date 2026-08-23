@@ -70,53 +70,56 @@ def test_jsc_split_is_deterministic() -> None:
 @needs_data
 def test_jsc_trains_above_the_floor() -> None:
     """A quick run must beat majority-class guessing, or the pipeline is broken."""
-    from lutc.train import train_classifier
+    from lutc.deep import train_deep
 
     b = load_jsc(bits=2, train_size=20000, test_size=5000, seed=0)
-    net = train_classifier(
+    net = train_deep(
         b.x_train,
         b.y_train,
         classes=b.classes,
         in_bits=b.in_bits,
-        hidden=16,
+        layers=(16,),
         fan_in=5,
-        out_fan_in=6,
+        out_fan_in=5,
         act_bits=2,
-        epochs=8,
+        epochs=10,
         seed=0,
     )
     scale = 1.0 / (b.levels - 1)
-    accuracy = float((net.predict(b.x_test.astype(np.float64) * scale) == b.y_test).mean())
+    accuracy = float(
+        (net.predict(b.x_test.astype(float) * scale, quantized=True) == b.y_test).mean()
+    )
     assert accuracy > b.majority_rate + 0.15, f"{accuracy:.3f} vs floor {b.majority_rate:.3f}"
 
 
 @needs_data
-def test_qat_beats_post_training_quantization() -> None:
-    """QAT must cost less accuracy than rounding afterwards, or it is not worth having.
+def test_qat_costs_less_than_rounding_afterwards() -> None:
+    """QAT must lose less to quantization than post-training rounding does.
 
-    Checked on the *tabulated* model, since that is what ships. Under PTQ this gap grows
-    with training length; under QAT it does not, which is the property being asserted.
+    Checked on the tabulated model, since that is what ships. Under post-training
+    quantization this gap grows with training length; under QAT it does not.
     """
-    from lutc.train import classifier_accuracy, tabulate_classifier, train_classifier
+    from lutc.deep import accuracy as table_accuracy
+    from lutc.deep import tabulate, train_deep
 
-    b = load_jsc(bits=2, train_size=30000, test_size=4000, seed=0)
+    b = load_jsc(bits=2, train_size=20000, test_size=4000, seed=0)
+    scale = 1.0 / (b.levels - 1)
     costs = {}
     for qat in (False, True):
-        net = train_classifier(
+        net = train_deep(
             b.x_train,
             b.y_train,
             classes=b.classes,
             in_bits=b.in_bits,
-            hidden=16,
+            layers=(16,),
             fan_in=5,
-            out_fan_in=6,
+            out_fan_in=5,
             act_bits=2,
-            epochs=30,
+            epochs=20,
             seed=0,
             qat=qat,
         )
-        scale = 1.0 / (b.levels - 1)
-        float_acc = float((net.predict(b.x_test.astype(np.float64) * scale) == b.y_test).mean())
-        table_acc = classifier_accuracy(tabulate_classifier(net), net, b.x_test, b.y_test)
-        costs[qat] = float_acc - table_acc
-    assert costs[True] < costs[False], f"QAT cost {costs[True]:.3f}, PTQ cost {costs[False]:.3f}"
+        unquantized = float((net.predict(b.x_test.astype(float) * scale) == b.y_test).mean())
+        deployed = table_accuracy(tabulate(net), net, b.x_test[:2000], b.y_test[:2000])
+        costs[qat] = unquantized - deployed
+    assert costs[True] < costs[False], f"QAT {costs[True]:.3f} vs PTQ {costs[False]:.3f}"

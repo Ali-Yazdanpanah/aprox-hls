@@ -11,7 +11,6 @@ from xdsl.ir import Block
 
 from lutc import synthesize_sv
 from lutc.dialect import LutOp
-from lutc.importer import load_network
 from lutc.lower import evaluate, lower
 from lutc.network import NeuronDef, build_network, neuron_def
 from lutc.sim import simulate_combinational
@@ -83,22 +82,6 @@ def test_network_matches_golden(build_root, tools) -> None:
 
 
 # --- broadened importer / lowering ------------------------------------------
-
-_SPEC = {
-    "name": "net",
-    "inputs": [2, 2, 2],
-    "neurons": [
-        {"inputs": [["in", 0], ["in", 1]], "out_width": 4, "weights": [1, -1], "in_bits": 2},
-        {"inputs": [["in", 1], ["in", 2]], "out_width": 4, "weights": [1, 1], "in_bits": 2},
-        {"inputs": [["lut", 0], ["lut", 1]], "out_width": 4, "weights": [1, -1], "in_bits": 4},
-    ],
-    "outputs": [["lut", 2]],
-}
-
-
-def test_importer_matches_hand_built() -> None:
-    """A loaded network lowers to identical hardware as the hand-built one."""
-    assert lower(load_network(_SPEC)).text == lower(_net()).text
 
 
 def test_multi_output_network() -> None:

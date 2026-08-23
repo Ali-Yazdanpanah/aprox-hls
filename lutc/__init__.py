@@ -1,49 +1,44 @@
-"""lutc — a LUT-based neural-network hardware compiler.
+"""lutc -- a compiler from trained LUT networks to verified FPGA hardware.
 
-One package, three layers, and a single seam between them.
+A trained, quantized network of truth tables goes in; synthesizable SystemVerilog
+comes out, proven bit-exact against a software model and measured on a real part.
 
-**Back end** (the part nothing else may depend on the internals of). MLIR text in
-the ``hw``/``comb``/``seq`` dialects goes in, synthesizable SystemVerilog comes out
-via CIRCT; the external EDA tools are located and driven through
-:class:`~lutc.tools.Toolchain`::
+**Back end.** MLIR text in the ``hw``/``comb``/``seq`` dialects is the seam: everything
+above produces it, everything below consumes it and does not change.
 
-    verilog   emit_verilog, to_verilog -- the only module that touches CIRCT
-    tools     Toolchain -- finds and runs Verilator / Yosys (incl. via WSL)
-    synth     synthesize_sv -- Yosys and the cell accounting
+    verilog   emit_verilog -- the only module that touches CIRCT
+    tools     locating and running the external EDA tools
+    synth     Yosys cell accounting
+    vivado    post-place-and-route utilization, F_max, latency
+    sim       Verilator harnesses: exhaustive combinational, and pipelined
 
-**Front end.** A trained, quantized LUT network as MLIR, lowered into the ops the
-back end already emits::
+**Front end.** The network as MLIR, lowered into ops the back end already emits.
 
-    dialect   the lutnn dialect: the lutnn.lut op (IRDL) and its verifier
+    dialect   the lutnn.lut op (IRDL) and its verifier
     network   build and verify a network as xDSL IR
-    importer  load a network from a neutral dict / JSON description
-    lower     walk a verified network -> hw/comb text, plus the software golden
-    lut       one combinational table as MLIR -- the hardware primitive
-    neuron    a low-bit neuron modeled as a truth table (weights -> table)
-    decompose split a neuron too wide to tabulate into a tree of narrow tables
-    dontcare  exploit table entries that can never be addressed (fills, fusion)
-    optimize  the cost-driven pass: decide per neuron how to realize it
-    train     train a sparse network (binary or multi-class), quantize, tabulate
-    benchmark load the field's benchmarks -- jet substructure, quantized
+    lut       one table as a mux tree -- the hardware primitive
+    lower     walk a verified network -> hw/comb/seq text, plus the software golden
+    neuron    weights -> truth table
+
+**Optimization.** One pass, and it decides rather than always firing.
+
+    dontcare  which table entries can never be addressed, and re-indexing past them
+    optimize  the cost-driven choice: fuse a neuron, or leave it alone
+
+**Training and benchmarks.**
+
     deep      sparse networks of any depth, trained quantization-aware
+    benchmark the field's benchmarks -- jet substructure, quantized
 
-**Measurement.** The reason any of it is trustworthy: the same layer built more
-than one way, proven equivalent, and then costed::
-
-    arith     the arithmetic baseline -- a layer as multiply-accumulate hardware
-    matmul    the int8 matrix multiplier (the reference arithmetic design)
-    golden    NumPy reference model + the matmul bit-packing contract
-    bench     LayerSpec -> variants -> verify -> synthesize -> compare
-    sim       Verilator harnesses: exhaustive combinational, and clocked
-
-The one rule: everything above the seam *produces* MLIR text; the back end
-*consumes* it and does not change. That is what let the ``lutnn`` dialect be added
-without touching a line of the proven Verilog path.
+Findings from work that is no longer in the tree -- the arithmetic crossover, table
+decomposition, don't-care fills, cross-table sharing, and learned tables -- are written
+up under ``docs/``. Each was measured, each is documented, and each was removed once it
+stopped being on the path forward. Git history has the code.
 """
 
 from lutc.synth import FLOWS, SynthResult, synthesize_sv
 from lutc.tools import Toolchain, ToolError, toolchain
-from lutc.verilog import CirctError, circt_parse_check, emit_verilog, to_verilog
+from lutc.verilog import CirctError, circt_parse_check, emit_verilog
 
 __all__ = [
     "FLOWS",
@@ -54,6 +49,5 @@ __all__ = [
     "circt_parse_check",
     "emit_verilog",
     "synthesize_sv",
-    "to_verilog",
     "toolchain",
 ]

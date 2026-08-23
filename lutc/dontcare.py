@@ -26,41 +26,29 @@ it nevertheless recovers the same benefit by flattening is an empirical question
 it is exactly the question that killed table sharing. So this module measures rather
 than assumes.
 
-The compiler's actual decision is **what to put in the unreachable entries**, since
-the choice changes how much logic folds away. That is what :class:`FillStrategy`
-enumerates.
+**Filling those entries does not work, and that was measured.** Choosing values for
+the dead entries -- zero, the majority value, or repeating the previous one -- made the
+circuit 2.6x to 6.4x *worse*, because the true table is a smooth monotone function that
+folds well and a constant fill destroys that structure. What works is :func:`fuse`:
+re-index the table so the dead entries never exist. See ``docs/dontcare-findings.md``;
+the fill code is gone, the finding is not.
 """
 
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass
-from typing import Literal
 
 from lutc.network import NeuronDef, Ref, build_network
 from lutc.neuron import NeuronSpec, neuron_table
 
 __all__ = [
-    "FILL_STRATEGIES",
-    "fuse",
-    "FillStrategy",
     "Net",
     "coverage",
-    "fill_unreachable",
+    "fuse",
     "reachable_addresses",
     "sparse_two_layer_net",
     "two_layer_net",
 ]
-
-#: What to write into entries that can never be addressed.
-#:
-#: ``exact``      leave the true function value (the control -- no freedom taken)
-#: ``zero``       clear them; a naive choice, included to show the choice matters
-#: ``majority``   the most common reachable value, maximising one constant region
-#: ``propagate``  repeat the previous reachable value, extending runs of equal
-#:                entries so whole branches of the mux tree collapse
-FillStrategy = Literal["exact", "zero", "majority", "propagate"]
-FILL_STRATEGIES: tuple[FillStrategy, ...] = ("exact", "zero", "majority", "propagate")
 
 
 @dataclass(frozen=True)
@@ -174,57 +162,6 @@ def coverage(net: Net, reachable: list[set[int]] | None = None) -> Coverage:
             (len(seen), len(neuron.table))
             for seen, neuron in zip(reachable, net.neurons, strict=True)
         ]
-    )
-
-
-def _fill_table(
-    table: list[int], seen: set[int], strategy: FillStrategy, out_width: int
-) -> list[int]:
-    if strategy == "exact" or len(seen) == len(table):
-        return list(table)
-    if strategy == "zero":
-        return [table[i] if i in seen else 0 for i in range(len(table))]
-    if strategy == "majority":
-        if not seen:
-            return [0] * len(table)
-        common = Counter(table[i] for i in seen).most_common(1)[0][0]
-        return [table[i] if i in seen else common for i in range(len(table))]
-    if strategy == "propagate":
-        out: list[int] = []
-        last = table[min(seen)] if seen else 0
-        for i in range(len(table)):
-            if i in seen:
-                last = table[i]
-                out.append(last)
-            else:
-                out.append(last)
-        return out
-    raise ValueError(f"unknown fill strategy {strategy!r}; expected one of {FILL_STRATEGIES}")
-
-
-def fill_unreachable(
-    net: Net, strategy: FillStrategy, reachable: list[set[int]] | None = None
-) -> Net:
-    """Rewrite unreachable table entries; reachable ones are never touched.
-
-    The returned network computes the same function as ``net`` on every input, by
-    construction. :func:`lutc.dontcare.Net.evaluate` on both is the cheap check, and
-    the hardware is checked again by exhaustive simulation.
-    """
-    reachable = reachable if reachable is not None else reachable_addresses(net)
-    neurons = [
-        NeuronDef(
-            inputs=list(neuron.inputs),
-            table=_fill_table(neuron.table, seen, strategy, neuron.out_width),
-            out_width=neuron.out_width,
-        )
-        for neuron, seen in zip(net.neurons, reachable, strict=True)
-    ]
-    return Net(
-        input_widths=list(net.input_widths),
-        neurons=neurons,
-        outputs=list(net.outputs),
-        name=net.name,
     )
 
 

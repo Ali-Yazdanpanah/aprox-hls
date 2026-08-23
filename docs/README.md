@@ -74,3 +74,11 @@ development — open them in a browser.
 > `core/` + `phases/phase1/` + `phases/phase2/` layout, so their file paths and
 > module names are stale. Their *findings* are still valid. The code, the tests,
 > and the markdown above are the source of truth for current status.
+
+## A note on what is no longer in the tree
+
+Several findings below were produced by code that has since been deleted: the arithmetic
+crossover, table decomposition, don't-care fills, cross-table sharing, and learned
+tables. Each was measured, each is written up here, and each was removed once it stopped
+being on the path forward — the repository is meant to hold the compiler, not a museum of
+its experiments. Git history has every line if a number needs re-deriving.

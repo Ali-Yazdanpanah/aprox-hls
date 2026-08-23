@@ -1,9 +1,12 @@
-"""Filling table entries that can never be addressed.
+"""Table entries that can never be addressed, and re-indexing past them.
 
-The entire claim rests on one property: the rewrite is *lossless*. If a fill ever
-touches a reachable entry the network's function changes, and an area win from a
-network that computes something else is worthless. So that property is tested from
-several directions, including against the dialect's own interpreter.
+The claim rests on one property: the rewrite is *lossless*. An area win from a network
+that computes something else is worthless, so exactness is checked from several
+directions including against the dialect's own interpreter.
+
+Filling those entries with chosen values was measured and made the circuit 2.6x to 6.4x
+worse; that code is gone and the finding is in ``docs/dontcare-findings.md``. What is
+left is the part that worked: reachability analysis and fusion.
 """
 
 from __future__ import annotations
@@ -12,16 +15,8 @@ import re
 
 import pytest
 
-from lutc.dontcare import (
-    FILL_STRATEGIES,
-    Net,
-    coverage,
-    fill_unreachable,
-    fuse,
-    reachable_addresses,
-    two_layer_net,
-)
-from lutc.lower import evaluate, lower
+from lutc.dontcare import Net, coverage, fuse, reachable_addresses, two_layer_net
+from lutc.lower import lower
 from lutc.network import NeuronDef
 from lutc.neuron import random_neurons
 from lutc.verilog import VERIFIED_OPS, circt_parse_check
@@ -59,114 +54,11 @@ def test_hidden_neurons_are_fully_reachable() -> None:
         assert len(seen) == len(neuron.table)
 
 
-@pytest.mark.parametrize("strategy", FILL_STRATEGIES)
-def test_every_fill_is_lossless(strategy: str) -> None:
-    """The whole basis of the claim: the function must not move."""
-    net = _net()
-    reach = reachable_addresses(net)
-    filled = fill_unreachable(net, strategy, reach)
-    before = [net.evaluate(a) for a in range(1 << net.in_bits)]
-    after = [filled.evaluate(a) for a in range(1 << net.in_bits)]
-    assert after == before
-
-
-@pytest.mark.parametrize("strategy", FILL_STRATEGIES)
-def test_reachable_entries_are_never_touched(strategy: str) -> None:
-    """Stronger than checking the outputs: the live entries must be identical."""
-    net = _net()
-    reach = reachable_addresses(net)
-    filled = fill_unreachable(net, strategy, reach)
-    for original, new, seen in zip(net.neurons, filled.neurons, reach, strict=True):
-        for addr in seen:
-            assert new.table[addr] == original.table[addr]
-
-
-@pytest.mark.parametrize("strategy", FILL_STRATEGIES)
-def test_the_dialect_interpreter_agrees(strategy: str) -> None:
-    """Checked through the IR as well, not only through the Python model."""
-    net = _net()
-    filled = fill_unreachable(net, strategy)
-    module = filled.module()  # build_network verifies every LutOp
-    assert [evaluate(module, a) for a in range(1 << net.in_bits)] == [
-        net.evaluate(a) for a in range(1 << net.in_bits)
-    ]
-
-
-def test_a_fill_actually_changes_something() -> None:
-    """Otherwise the lossless tests above would pass trivially."""
-    net = _net()
-    reach = reachable_addresses(net)
-    exact = fill_unreachable(net, "exact", reach)
-    zero = fill_unreachable(net, "zero", reach)
-    changed = sum(
-        1
-        for a, b in zip(exact.neurons, zero.neurons, strict=True)
-        for x, y in zip(a.table, b.table, strict=True)
-        if x != y
-    )
-    assert changed > 0
-
-
-def test_filled_network_lowers_to_verified_ops() -> None:
-    net = fill_unreachable(_net(), "propagate")
-    text = lower(net.module()).text
-    circt_parse_check(text)
-    used = set(re.findall(r"(?<![!\w.])((?:hw|comb|seq)\.[a-z_]+)\b", text))
-    assert used and used <= VERIFIED_OPS
-
-
-def test_unknown_strategy_is_refused() -> None:
-    with pytest.raises(ValueError, match="unknown fill strategy"):
-        fill_unreachable(_net(), "wishful")  # type: ignore[arg-type]
-
-
 def test_two_layer_net_validates_its_arguments() -> None:
     h = random_neurons(3, fan_in=4, in_bits=2, out_width=4, seed=0)
     wrong = random_neurons(2, fan_in=2, in_bits=4, out_width=4, seed=1)  # reads 2, not 3
     with pytest.raises(ValueError, match="every hidden neuron"):
         two_layer_net(h, wrong, in_bits=2)
-
-
-def test_fully_reachable_table_is_left_alone() -> None:
-    """A single-layer network has no don't-cares, so no fill may change it."""
-    net = Net(
-        input_widths=[2, 2, 2],
-        neurons=[
-            NeuronDef(
-                inputs=[("in", 0), ("in", 1), ("in", 2)],
-                table=list(range(64)),
-                out_width=6,
-            )
-        ],
-        outputs=[("lut", 0)],
-    )
-    reach = reachable_addresses(net)
-    assert len(reach[0]) == 64
-    for strategy in FILL_STRATEGIES:
-        assert fill_unreachable(net, strategy, reach).neurons[0].table == net.neurons[0].table
-
-
-@pytest.mark.slow
-@pytest.mark.needs_verilator
-def test_filled_hardware_matches_the_original_network(build_root, tools) -> None:
-    """End to end: the rewritten tables build hardware that behaves identically."""
-    from lutc.sim import simulate_combinational
-
-    net = _net()
-    reference = [net.evaluate(a) for a in range(1 << net.in_bits)]
-    for strategy in ("exact", "propagate"):
-        filled = fill_unreachable(net, strategy)
-        lo = lower(filled.module())
-        got = simulate_combinational(
-            lo.text,
-            lo.top,
-            lo.in_bits,
-            lo.out_bits,
-            build_root / "dontcare" / strategy,
-            tools=tools,
-            waive=("UNUSEDSIGNAL",),
-        )
-        assert got == reference, f"{strategy} fill changed the hardware's behaviour"
 
 
 def test_fusion_is_lossless() -> None:
