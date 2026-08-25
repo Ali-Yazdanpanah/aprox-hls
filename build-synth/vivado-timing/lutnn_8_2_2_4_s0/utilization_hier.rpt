@@ -1,0 +1,31 @@
+Copyright 1986-2019 Xilinx, Inc. All Rights Reserved.
+------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2019.1 (win64) Build 2552052 Fri May 24 14:49:42 MDT 2019
+| Date         : Sun Aug 23 22:24:03 2026
+| Host         : Ali-Yazdanpanah-Laptop running 64-bit major release  (build 9200)
+| Command      : report_utilization -hierarchical -file utilization_hier.rpt
+| Design       : net
+| Device       : 7a100tcsg324-1
+| Design State : Routed
+------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++----------+--------+------------+------------+---------+------+-----+--------+--------+--------------+
+| Instance | Module | Total LUTs | Logic LUTs | LUTRAMs | SRLs | FFs | RAMB36 | RAMB18 | DSP48 Blocks |
++----------+--------+------------+------------+---------+------+-----+--------+--------+--------------+
+| net      |  (top) |          2 |          2 |       0 |    0 |   0 |      0 |      0 |            0 |
+|   (net)  |  (top) |          0 |          0 |       0 |    0 |   0 |      0 |      0 |            0 |
+|   n5     |   lut5 |          1 |          1 |       0 |    0 |   0 |      0 |      0 |            0 |
+|   n6     |   lut6 |          1 |          1 |       0 |    0 |   0 |      0 |      0 |            0 |
++----------+--------+------------+------------+---------+------+-----+--------+--------+--------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+

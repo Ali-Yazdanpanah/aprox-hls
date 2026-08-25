@@ -3,9 +3,9 @@
 A LUT-based neural-network hardware compiler. It takes a **low-bit quantized
 network** and compiles it into a **lookup-table circuit** as synthesizable
 SystemVerilog — verified bit-exact against a software golden model, and measured
-through synthesis. The long-term target is compiling low-bit LLM layers onto an
-FPGA (baseline part: Xilinx Artix-7 XC7A100T). No AMD/Vitis toolchain is involved
-anywhere; the output is plain RTL.
+through synthesis. The transformer research target is TinyBERT-4 on a ZCU102
+(XCZU9EG); the original Artix-7 target remains available for small-kernel
+comparisons. No AMD/Vitis compilation flow is involved; the output is plain RTL.
 
 ## Why it is built this way
 
@@ -40,6 +40,8 @@ docs/          architecture, the dialect spec, findings, generated data tables
 | MLIR text → CIRCT → SystemVerilog | Proven; 13/14 probed ops round-trip byte-identically |
 | int8 matmul (the reference arithmetic design) | Bit-exact in Verilator, synthesizes at 4×4×4 through 16×16×16 |
 | The `lutnn` dialect → hardware | IRDL-verified, lowered, bit-exact against the software golden |
+| TinyBERT integer reference | W8/A8 contracts, attention, FFN, LayerNorm, GELU and complete configurable encoder |
+| Transformer hardware planning | ZCU102 tiled GEMM, nonlinear, DDR/online-attention and schedule models |
 | **LUT-NN vs arithmetic, same function** | **Smaller in all 25 draws at ≤ 10 address bits (2.6×–4.5×); means cross near 13** |
 | Cross-table sharing as an area lever | Ruled out — 0%, for a structural reason |
 
@@ -92,14 +94,40 @@ uv run python scripts/crossover_experiment.py
 
 ## Using it
 
-```python
-from pathlib import Path
-from lutc.bench import LayerSpec, run_comparison
+Compile a static quantized Linalg matmul directly to synthesizable
+SystemVerilog:
 
-spec = LayerSpec(num_neurons=8, fan_in=4, in_bits=2, out_width=4)
-c = run_comparison(spec, Path("build-sim/bench"))
-print(c.measurements["lutnn"].correct, c.luts("lutnn"), c.luts("arith"), c.ratio)
+```bash
+uv run python scripts/linalg_to_verilog.py \
+  examples/matmul_2x2x2_linalg.mlir \
+  -o build/linalg-matmul.sv \
+  --emit-hw-mlir build/linalg-matmul.hw.mlir
 ```
 
-Every variant is proven bit-exact by exhaustive simulation *before* its area is
-reported — an area win from hardware that computes the wrong function is not a win.
+The Linalg source is parsed and verified by xDSL, lowered to the project's
+verified `hw`/`comb`/`seq` seam, and then exported by the existing CIRCT back
+end. The currently supported subset is one static
+`linalg.quantized_matmul` with symmetric zero points and an i32 accumulator.
+
+The Python API is:
+
+```python
+from lutc import emit_verilog, generate_linalg_matmul_mlir, lower_linalg_to_hw
+from lutc.matmul import MatmulSpec
+
+source = generate_linalg_matmul_mlir(MatmulSpec(2))
+hardware_mlir = lower_linalg_to_hw(source)
+system_verilog = emit_verilog(hardware_mlir)
+```
+
+Generate the deterministic TinyBERT/ZCU102 research report:
+
+```bash
+uv run python -m scripts.tinybert_research --output build-synth/tinybert
+```
+
+The report is analytical and labels unmeasured quantities explicitly. See
+[`docs/tinybert-seam-findings.md`](docs/tinybert-seam-findings.md) for the
+current memory-lowering limitation: transformer memories stay behind a
+board-level DDR/BRAM wrapper until a pinned CIRCT pipeline can lower and export
+`seq.firmem`.

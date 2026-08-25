@@ -1,0 +1,39 @@
+Copyright 1986-2019 Xilinx, Inc. All Rights Reserved.
+------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2019.1 (win64) Build 2552052 Fri May 24 14:49:42 MDT 2019
+| Date         : Sun Aug 23 22:25:12 2026
+| Host         : Ali-Yazdanpanah-Laptop running 64-bit major release  (build 9200)
+| Command      : report_timing -delay_type max -max_paths 1 -file timing.rpt
+| Design       : layer
+| Device       : 7a100t-csg324
+| Speed File   : -1  PRODUCTION 1.23 2018-06-13
+------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack:                    inf
+  Source:                 addr[3]
+                            (input port)
+  Destination:            y[29]
+                            (output port)
+  Path Group:             (none)
+  Path Type:              Max at Slow Process Corner
+  Data Path Delay:        8.225ns  (logic 3.989ns (48.497%)  route 4.236ns (51.503%))
+  Logic Levels:           3  (IBUF=1 LUT4=1 OBUF=1)
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+    U13                                               0.000     0.000 f  addr[3] (IN)
+                         net (fo=0)                   0.000     0.000    addr[3]
+    U13                  IBUF (Prop_ibuf_I_O)         0.984     0.984 f  addr_IBUF[3]_inst/O
+                         net (fo=11, routed)          2.005     2.988    n7/addr[3]
+    SLICE_X1Y71          LUT4 (Prop_lut4_I1_O)        0.152     3.140 r  n7/y[1]_INST_0/O
+                         net (fo=1, routed)           2.231     5.372    y_OBUF[29]
+    T18                  OBUF (Prop_obuf_I_O)         2.853     8.225 r  y_OBUF[29]_inst/O
+                         net (fo=0)                   0.000     8.225    y[29]
+    T18                                                               r  y[29] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+
+
+

@@ -1,0 +1,8 @@
+{
+  "entries": 256,
+  "bits": 2048,
+  "luts": 29,
+  "ffs": 0,
+  "muxf": 24,
+  "depth": 5
+}

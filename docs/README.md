@@ -4,6 +4,8 @@
 
 - [`architecture.md`](architecture.md) — the compiler's structure, the MLIR-text
   seam, and the module map (Mermaid diagrams).
+- [`pipeline.md`](pipeline.md) — current module pipeline and how a concrete input
+  is represented at each stage (Mermaid diagrams).
 - [`lutnn-dialect-spec.md`](lutnn-dialect-spec.md) — the `lutnn` dialect: the op,
   its semantics, the container, and the v1 design decisions.
 

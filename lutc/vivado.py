@@ -17,9 +17,9 @@ one run is standard practice but slightly optimistic: it assumes the tool would 
 routed identically at the achieved period, which it might not. Combinational designs
 have no clock at all, so they get a data-path delay instead and no F_max.
 
-**Part.** Defaults to the Artix-7 the project targets. The published comparisons use
-xcvu9p, which the free tool licence does not cover -- so any comparison against them
-must state the part difference rather than paper over it.
+**Part.** Defaults to the ZCU102's XCZU9EG for the transformer roadmap. Callers can
+still select the original Artix-7 reference explicitly. Any paper comparison must
+state the part difference rather than paper over it.
 """
 
 from __future__ import annotations
@@ -34,8 +34,11 @@ from pathlib import Path
 
 __all__ = ["VivadoError", "VivadoResult", "find_vivado", "implement"]
 
-#: The project's target part (Arty A7-100T speed grade -1).
-DEFAULT_PART = "xc7a100tcsg324-1"
+#: Supported reference parts. The ZCU102 is the default because transformer
+#: weights require external DDR and substantially more DSP/BRAM than an Artix-7.
+ARTIX7_PART = "xc7a100tcsg324-1"
+ZCU102_PART = "xczu9eg-ffvb1156-2-e"
+DEFAULT_PART = ZCU102_PART
 
 #: Where Vivado usually lands on Windows, checked when nothing is configured.
 _LIKELY = (

@@ -24,6 +24,7 @@ flowchart TD
     subgraph base ["the arithmetic baselines"]
         arith["arith.generate_matvec_mlir()<br/><i>same layer as MAC + ReLU + clamp</i>"]
         mm["matmul.generate_matmul_mlir()<br/><i>the int8 reference design</i>"]
+        linalg["linalg.quantized_matmul MLIR<br/>xDSL parse + static hardware lowering"]
     end
 
     mlir["MLIR text<br/><b>hw / comb / seq</b><br/><i>the seam â€” a plain str</i>"]
@@ -47,6 +48,7 @@ flowchart TD
     lower --> mlir
     arith --> mlir
     mm --> mlir
+    linalg --> mlir
     mlir --> emit
     circt --> sv
     sv --> vl --> sim
@@ -61,6 +63,11 @@ evidence that CIRCT parses, unmodified, the `hw`/`comb`/`seq` text xDSL prints â
 13 of 14 probed ops, with the emitted Verilog byte-identical either way
 ([`roundtrip-matrix.md`](roundtrip-matrix.md)). The tests assert every generator
 stays inside it, so a new emitter cannot silently reach for something unproven.
+
+The bundled CIRCT does not register the `linalg` or `tensor` dialects. The
+Linalg front end therefore parses and verifies `linalg.quantized_matmul` with
+xDSL, infers the static hardware shape, and lowers it to the same verified seam
+before CIRCT is invoked.
 
 ## 2. The `lutnn` dialect (front end)
 
