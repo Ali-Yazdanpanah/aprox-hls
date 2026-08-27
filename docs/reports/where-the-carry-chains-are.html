@@ -1,0 +1,462 @@
+<title>Where the Carry Chains Are</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+
+<style>
+:root {
+  --ground: #F7F8FA; --surface: #FFFFFF; --surface-sunk: #EFF2F6;
+  --ink: #16202B; --ink-muted: #5A6875; --ink-faint: #8A97A4;
+  --rule: #DDE3EA; --rule-strong: #C3CDD8;
+  --accent: #1F5C7A; --accent-soft: #E3EEF4;
+  --carry: #B4531F;            /* the one hue that means "hardened carry logic" */
+  --carry-soft: #F7E8DE;
+  --shared: #0E7C6B; --shared-soft: #DFF0EC;
+  --shadow: 0 1px 2px rgba(22,32,43,.06), 0 8px 24px -12px rgba(22,32,43,.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #0E1620; --surface: #16202B; --surface-sunk: #1B2733;
+    --ink: #E4EAF0; --ink-muted: #9BAAB9; --ink-faint: #74838F;
+    --rule: #26333F; --rule-strong: #354552;
+    --accent: #6FB4D6; --accent-soft: #16303E;
+    --carry: #E28A5A; --carry-soft: #352114;
+    --shared: #3CBFA6; --shared-soft: #10322D;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #0E1620; --surface: #16202B; --surface-sunk: #1B2733;
+  --ink: #E4EAF0; --ink-muted: #9BAAB9; --ink-faint: #74838F;
+  --rule: #26333F; --rule-strong: #354552;
+  --accent: #6FB4D6; --accent-soft: #16303E;
+  --carry: #E28A5A; --carry-soft: #352114;
+  --shared: #3CBFA6; --shared-soft: #10322D;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.6);
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: 17px; line-height: 1.62; -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 900px; margin: 0 auto; padding: 0 28px 96px; }
+
+h1, h2, h3, .eyebrow, th { font-family: Archivo, "Helvetica Neue", Arial, sans-serif; }
+code, td.num, th.num { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+header.masthead { border-bottom: 1px solid var(--rule); padding: 70px 0 34px; }
+.kicker {
+  font-family: Archivo, sans-serif; font-size: 12px; font-weight: 600;
+  letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 18px;
+}
+h1 {
+  font-size: clamp(36px, 5.6vw, 58px); font-weight: 700; letter-spacing: -.028em;
+  line-height: 1.05; margin: 0 0 18px; text-wrap: balance;
+}
+.standfirst {
+  font-size: clamp(18px, 2vw, 21px); line-height: 1.5; color: var(--ink-muted);
+  margin: 0; max-width: 60ch; text-wrap: pretty;
+}
+
+section { padding-top: 54px; }
+.eyebrow {
+  font-size: 11.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--accent); display: flex; align-items: center; gap: 12px; margin: 0 0 14px;
+}
+.eyebrow::after { content: ""; height: 1px; flex: 1; background: var(--rule); }
+h2 {
+  font-size: clamp(24px, 3vw, 32px); font-weight: 700; letter-spacing: -.02em;
+  line-height: 1.15; margin: 0 0 16px; text-wrap: balance;
+}
+p { margin: 0 0 16px; max-width: 68ch; }
+strong { font-weight: 600; }
+code { font-size: .86em; background: var(--surface-sunk); padding: .1em .36em; border-radius: 3px; border: 1px solid var(--rule); }
+
+figure { margin: 30px 0 34px; }
+figure svg { display: block; width: 100%; max-width: 100%; height: auto; }
+.figbox {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 4px;
+  padding: 22px 20px 14px; box-shadow: var(--shadow); overflow-x: auto;
+}
+.figbox svg { min-width: 560px; }
+figcaption {
+  font-size: 14.5px; color: var(--ink-muted); margin-top: 13px;
+  max-width: 66ch; line-height: 1.5;
+}
+
+.legend {
+  display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 26px 0 0;
+  padding: 14px 18px; border: 1px solid var(--rule); border-radius: 4px;
+  background: var(--surface-sunk); font-size: 14.5px; color: var(--ink-muted);
+}
+.legend div { display: flex; align-items: center; gap: 9px; }
+.sw { width: 13px; height: 13px; border-radius: 2px; flex: none; border: 1px solid var(--rule-strong); }
+.sw.carry { background: var(--carry-soft); border-color: var(--carry); }
+.sw.shared { background: var(--shared-soft); border-color: var(--shared); }
+.sw.wire { background: transparent; border-style: dashed; }
+
+.data {
+  margin: 28px 0; overflow-x: auto; border: 1px solid var(--rule);
+  border-radius: 4px; background: var(--surface); box-shadow: var(--shadow);
+}
+table { border-collapse: collapse; width: 100%; min-width: 520px; font-family: "IBM Plex Mono", monospace; font-size: 13.5px; }
+caption {
+  caption-side: top; text-align: left; font-family: Archivo, sans-serif; font-size: 12px;
+  font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted);
+  padding: 15px 18px 11px; border-bottom: 1px solid var(--rule);
+}
+th {
+  font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--ink-muted); text-align: left; padding: 11px 16px;
+  border-bottom: 1px solid var(--rule-strong); white-space: nowrap;
+}
+th.num, td.num { text-align: right; }
+td { padding: 10px 16px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+tbody tr:last-child td { border-bottom: none; }
+td.hot { color: var(--carry); font-weight: 600; }
+
+footer {
+  margin-top: 68px; padding-top: 24px; border-top: 1px solid var(--rule);
+  font-family: "IBM Plex Mono", monospace; font-size: 12.5px;
+  color: var(--ink-faint); line-height: 1.8;
+}
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <p class="kicker">lutnn-compiler &middot; fabric note</p>
+  <h1>Where the Carry Chains Are</h1>
+  <p class="standfirst">
+    CARRY4 is dedicated adder silicon sitting beside the LUTs. Three pictures of where it
+    turns up &mdash; inside a slice, inside a constant multiply, and inside the two designs
+    our routing gate compared.
+  </p>
+  <div class="legend">
+    <div><span class="sw carry"></span> Runs on hardened carry logic</div>
+    <div><span class="sw shared"></span> Built once, shared across output channels</div>
+    <div><span class="sw wire"></span> Wiring only &mdash; no gates</div>
+  </div>
+</header>
+
+<section>
+  <p class="eyebrow">One</p>
+  <h2>Inside a slice</h2>
+  <p>
+    Adding two numbers is serial: bit 3 cannot settle until the carry has rippled up from
+    bit 0. Sent through the general routing fabric that costs hundreds of picoseconds per
+    hop. So the vendor hardwired a shortcut and put it next to every group of four LUTs.
+  </p>
+
+  <figure>
+    <div class="figbox">
+      <svg viewBox="0 0 760 330" role="img" aria-label="A CARRY4 primitive: four LUTs each compute a propagate signal from one bit of A and B, a dedicated multiplexer chain carries the carry from CI through all four bit positions to CO, and an XOR at each position produces the sum bit.">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path>
+          </marker>
+          <marker id="arc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--carry)"></path>
+          </marker>
+        </defs>
+
+        <!-- column group boxes -->
+        <g fill="none" stroke="var(--rule-strong)" stroke-dasharray="3 3">
+          <rect x="96" y="24" width="140" height="266" rx="4"></rect>
+          <rect x="256" y="24" width="140" height="266" rx="4"></rect>
+          <rect x="416" y="24" width="140" height="266" rx="4"></rect>
+          <rect x="576" y="24" width="140" height="266" rx="4"></rect>
+        </g>
+        <g font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--ink-faint)" text-anchor="middle">
+          <text x="166" y="40">bit 0</text><text x="326" y="40">bit 1</text>
+          <text x="486" y="40">bit 2</text><text x="646" y="40">bit 3</text>
+        </g>
+
+        <!-- inputs -->
+        <g font-family="IBM Plex Mono, monospace" font-size="12" fill="currentColor" text-anchor="middle">
+          <text x="166" y="66">A0  B0</text><text x="326" y="66">A1  B1</text>
+          <text x="486" y="66">A2  B2</text><text x="646" y="66">A3  B3</text>
+        </g>
+        <g stroke="currentColor" stroke-width="1.4" marker-end="url(#ar)">
+          <line x1="166" y1="72" x2="166" y2="90"></line><line x1="326" y1="72" x2="326" y2="90"></line>
+          <line x1="486" y1="72" x2="486" y2="90"></line><line x1="646" y1="72" x2="646" y2="90"></line>
+        </g>
+
+        <!-- LUTs -->
+        <g fill="var(--surface-sunk)" stroke="currentColor" stroke-width="1.4">
+          <rect x="116" y="94" width="100" height="38" rx="3"></rect>
+          <rect x="276" y="94" width="100" height="38" rx="3"></rect>
+          <rect x="436" y="94" width="100" height="38" rx="3"></rect>
+          <rect x="596" y="94" width="100" height="38" rx="3"></rect>
+        </g>
+        <g font-family="Archivo, sans-serif" font-size="11.5" font-weight="600" fill="currentColor" text-anchor="middle">
+          <text x="166" y="112">LUT</text><text x="326" y="112">LUT</text>
+          <text x="486" y="112">LUT</text><text x="646" y="112">LUT</text>
+        </g>
+        <g font-family="IBM Plex Mono, monospace" font-size="10.5" fill="var(--ink-muted)" text-anchor="middle">
+          <text x="166" y="126">P = A^B</text><text x="326" y="126">P = A^B</text>
+          <text x="486" y="126">P = A^B</text><text x="646" y="126">P = A^B</text>
+        </g>
+        <g stroke="currentColor" stroke-width="1.4" marker-end="url(#ar)">
+          <line x1="166" y1="132" x2="166" y2="164"></line><line x1="326" y1="132" x2="326" y2="164"></line>
+          <line x1="486" y1="132" x2="486" y2="164"></line><line x1="646" y1="132" x2="646" y2="164"></line>
+        </g>
+
+        <!-- carry MUX chain -->
+        <g fill="var(--carry-soft)" stroke="var(--carry)" stroke-width="1.8">
+          <rect x="126" y="168" width="80" height="36" rx="3"></rect>
+          <rect x="286" y="168" width="80" height="36" rx="3"></rect>
+          <rect x="446" y="168" width="80" height="36" rx="3"></rect>
+          <rect x="606" y="168" width="80" height="36" rx="3"></rect>
+        </g>
+        <g font-family="Archivo, sans-serif" font-size="11" font-weight="600" fill="var(--carry)" text-anchor="middle">
+          <text x="166" y="190">MUX</text><text x="326" y="190">MUX</text>
+          <text x="486" y="190">MUX</text><text x="646" y="190">MUX</text>
+        </g>
+
+        <!-- the dedicated carry path -->
+        <g stroke="var(--carry)" stroke-width="2.6" marker-end="url(#arc)">
+          <line x1="34" y1="186" x2="124" y2="186"></line>
+          <line x1="206" y1="186" x2="284" y2="186"></line>
+          <line x1="366" y1="186" x2="444" y2="186"></line>
+          <line x1="526" y1="186" x2="604" y2="186"></line>
+          <line x1="686" y1="186" x2="742" y2="186"></line>
+        </g>
+        <text x="34" y="176" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="var(--carry)" text-anchor="start">CI</text>
+        <text x="742" y="176" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="var(--carry)" text-anchor="end">CO</text>
+        <text x="380" y="222" font-family="Archivo, sans-serif" font-size="11.5" font-weight="600" fill="var(--carry)" text-anchor="middle" letter-spacing="0.6">DEDICATED CARRY PATH &mdash; NO SWITCH MATRIX, ~40 ps PER BIT</text>
+
+        <!-- XOR + sum -->
+        <g fill="var(--surface-sunk)" stroke="currentColor" stroke-width="1.4">
+          <rect x="141" y="240" width="50" height="30" rx="3"></rect>
+          <rect x="301" y="240" width="50" height="30" rx="3"></rect>
+          <rect x="461" y="240" width="50" height="30" rx="3"></rect>
+          <rect x="621" y="240" width="50" height="30" rx="3"></rect>
+        </g>
+        <g font-family="Archivo, sans-serif" font-size="12" font-weight="600" fill="currentColor" text-anchor="middle">
+          <text x="166" y="260">XOR</text><text x="326" y="260">XOR</text>
+          <text x="486" y="260">XOR</text><text x="646" y="260">XOR</text>
+        </g>
+        <g stroke="currentColor" stroke-width="1.4" marker-end="url(#ar)">
+          <line x1="166" y1="270" x2="166" y2="298"></line><line x1="326" y1="270" x2="326" y2="298"></line>
+          <line x1="486" y1="270" x2="486" y2="298"></line><line x1="646" y1="270" x2="646" y2="298"></line>
+        </g>
+        <g font-family="IBM Plex Mono, monospace" font-size="12" fill="currentColor" text-anchor="middle">
+          <text x="166" y="316">S0</text><text x="326" y="316">S1</text>
+          <text x="486" y="316">S2</text><text x="646" y="316">S3</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>
+      One CARRY4. The LUTs do the cheap, parallel part &mdash; deciding whether each bit
+      position will pass an incoming carry along. The orange multiplexer chain does the
+      serial part on hardwired silicon. <code>CO</code> feeds the <code>CI</code> of the
+      slice directly above, so an N-bit adder is a vertical column of
+      <code>N/4</code> CARRY4s.
+    </figcaption>
+  </figure>
+</section>
+
+<section>
+  <p class="eyebrow">Two</p>
+  <h2>Inside a constant multiply</h2>
+  <p>
+    This is the step that decides our comparison. Once a weight is known at compile time,
+    multiplying by it is not a multiplier &mdash; it is a handful of shifted copies added
+    together. The shifts are free, because a shift is just which wire you connect to. What
+    is left is addition, and addition is what the carry chains are for.
+  </p>
+
+  <figure>
+    <div class="figbox">
+      <svg viewBox="0 0 760 350" role="img" aria-label="Multiplying an 8-bit activation by the constant 43 decomposes into four shifted copies of the input, which are free wiring, summed by three additions that each run on carry chains.">
+        <defs>
+          <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path>
+          </marker>
+        </defs>
+
+        <!-- input -->
+        <rect x="24" y="150" width="92" height="42" rx="3" fill="var(--surface-sunk)" stroke="currentColor" stroke-width="1.5"></rect>
+        <text x="70" y="169" font-family="IBM Plex Mono, monospace" font-size="13" fill="currentColor" text-anchor="middle">a[7:0]</text>
+        <text x="70" y="184" font-family="Archivo, sans-serif" font-size="10.5" fill="var(--ink-faint)" text-anchor="middle">ACTIVATION</text>
+
+        <text x="70" y="126" font-family="Archivo, sans-serif" font-size="12" font-weight="600" fill="currentColor" text-anchor="middle">a &times; 43</text>
+        <text x="70" y="112" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--ink-faint)" text-anchor="middle">43 = 101011b</text>
+
+        <!-- fan out to shifted copies : dashed = wiring only -->
+        <g stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" fill="none" marker-end="url(#ar2)">
+          <path d="M116,171 C160,171 160,54 208,54"></path>
+          <path d="M116,171 C160,171 160,122 208,122"></path>
+          <path d="M116,171 C160,171 160,190 208,190"></path>
+          <path d="M116,171 C160,171 160,258 208,258"></path>
+        </g>
+
+        <g fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="210" y="34" width="112" height="40" rx="3"></rect>
+          <rect x="210" y="102" width="112" height="40" rx="3"></rect>
+          <rect x="210" y="170" width="112" height="40" rx="3"></rect>
+          <rect x="210" y="238" width="112" height="40" rx="3"></rect>
+        </g>
+        <g font-family="IBM Plex Mono, monospace" font-size="12.5" fill="currentColor" text-anchor="middle">
+          <text x="266" y="59">a &lt;&lt; 5</text><text x="266" y="127">a &lt;&lt; 3</text>
+          <text x="266" y="195">a &lt;&lt; 1</text><text x="266" y="263">a</text>
+        </g>
+        <text x="266" y="300" font-family="Archivo, sans-serif" font-size="11" fill="var(--ink-faint)" text-anchor="middle" letter-spacing="0.5">SHIFTS ARE WIRING &mdash; 0 GATES</text>
+
+        <!-- adders -->
+        <g stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#ar2)">
+          <path d="M322,54 C356,54 356,78 386,78"></path>
+          <path d="M322,122 C356,122 356,98 386,98"></path>
+          <path d="M322,190 C356,190 356,214 386,214"></path>
+          <path d="M322,258 C356,258 356,234 386,234"></path>
+        </g>
+        <g fill="var(--carry-soft)" stroke="var(--carry)" stroke-width="1.8">
+          <rect x="388" y="68" width="86" height="40" rx="3"></rect>
+          <rect x="388" y="204" width="86" height="40" rx="3"></rect>
+          <rect x="546" y="136" width="86" height="40" rx="3"></rect>
+        </g>
+        <g font-family="Archivo, sans-serif" font-size="13" font-weight="600" fill="var(--carry)" text-anchor="middle">
+          <text x="431" y="93">ADD</text><text x="431" y="229">ADD</text><text x="589" y="161">ADD</text>
+        </g>
+
+        <g stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#ar2)">
+          <path d="M474,88 C512,88 512,148 544,148"></path>
+          <path d="M474,224 C512,224 512,164 544,164"></path>
+        </g>
+        <line x1="632" y1="156" x2="676" y2="156" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar2)"></line>
+        <rect x="678" y="136" width="62" height="40" rx="3" fill="var(--surface-sunk)" stroke="currentColor" stroke-width="1.5"></rect>
+        <text x="709" y="161" font-family="IBM Plex Mono, monospace" font-size="12.5" fill="currentColor" text-anchor="middle">43a</text>
+
+        <text x="510" y="322" font-family="Archivo, sans-serif" font-size="11.5" font-weight="600" fill="var(--carry)" text-anchor="middle" letter-spacing="0.5">3 ADDITIONS ON CARRY CHAINS &mdash; MEASURED: 27 LUT, 3 CARRY4, DEPTH 7</text>
+      </svg>
+    </div>
+    <figcaption>
+      Every set bit of the constant contributes one shifted copy of the input; the copies are
+      then summed. A general 8&times;8 multiplier with both operands live costs
+      <strong>149 LUTs</strong> in our measurements. Fold the weight in and the same product
+      costs <strong>27</strong>. That 5.5&times; is the number sitting inside every "LUT
+      versus multiplier" headline in the literature.
+    </figcaption>
+  </figure>
+</section>
+
+<section>
+  <p class="eyebrow">Three</p>
+  <h2>Inside the two designs we compared</h2>
+  <p>
+    The routing gate put these side by side: one activation vector, <code>K = 26</code>
+    elements, feeding <code>N</code> output channels. Both paths end up on carry chains.
+    The difference is <em>what</em> is shared and how many times the arithmetic runs.
+  </p>
+
+  <figure>
+    <div class="figbox">
+      <svg viewBox="0 0 760 420" role="img" aria-label="Side by side comparison. The arithmetic path gives every output channel its own 26 constant multipliers and a 26-input adder tree, all on carry chains. The table path builds one shared subset-sum tree over each group of five activations, then each channel selects entries by constant index, which is free wiring, and accumulates over eight weight bit-planes on carry chains.">
+        <defs>
+          <marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path>
+          </marker>
+        </defs>
+
+        <!-- shared input -->
+        <rect x="304" y="16" width="152" height="38" rx="3" fill="var(--surface-sunk)" stroke="currentColor" stroke-width="1.5"></rect>
+        <text x="380" y="40" font-family="IBM Plex Mono, monospace" font-size="12.5" fill="currentColor" text-anchor="middle">26 activations, int8</text>
+
+        <g stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#ar3)">
+          <path d="M330,54 C330,74 190,66 190,92"></path>
+          <path d="M430,54 C430,74 570,66 570,92"></path>
+        </g>
+
+        <line x1="380" y1="76" x2="380" y2="404" stroke="var(--rule-strong)" stroke-width="1" stroke-dasharray="4 4"></line>
+
+        <!-- headings -->
+        <text x="190" y="84" font-family="Archivo, sans-serif" font-size="13" font-weight="700" fill="currentColor" text-anchor="middle">ARITHMETIC</text>
+        <text x="570" y="84" font-family="Archivo, sans-serif" font-size="13" font-weight="700" fill="currentColor" text-anchor="middle">SHARED TABLE</text>
+
+        <!-- LEFT: per channel constant multipliers -->
+        <rect x="80" y="98" width="220" height="66" rx="4" fill="var(--carry-soft)" stroke="var(--carry)" stroke-width="1.8"></rect>
+        <text x="190" y="122" font-family="Archivo, sans-serif" font-size="12.5" font-weight="600" fill="var(--carry)" text-anchor="middle">26 constant multiplies</text>
+        <text x="190" y="140" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--carry)" text-anchor="middle">shift + add, ~27 LUT each</text>
+        <text x="190" y="156" font-family="Archivo, sans-serif" font-size="10.5" fill="var(--ink-faint)" text-anchor="middle">REBUILT FOR EVERY CHANNEL</text>
+
+        <line x1="190" y1="164" x2="190" y2="188" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar3)"></line>
+
+        <rect x="80" y="192" width="220" height="56" rx="4" fill="var(--carry-soft)" stroke="var(--carry)" stroke-width="1.8"></rect>
+        <text x="190" y="215" font-family="Archivo, sans-serif" font-size="12.5" font-weight="600" fill="var(--carry)" text-anchor="middle">26-input adder tree</text>
+        <text x="190" y="233" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--carry)" text-anchor="middle">25 adds, depth 5</text>
+
+        <line x1="190" y1="248" x2="190" y2="272" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar3)"></line>
+        <rect x="120" y="276" width="140" height="34" rx="3" fill="var(--surface-sunk)" stroke="currentColor" stroke-width="1.5"></rect>
+        <text x="190" y="298" font-family="IBM Plex Mono, monospace" font-size="12" fill="currentColor" text-anchor="middle">1 output channel</text>
+        <text x="190" y="332" font-family="Archivo, sans-serif" font-size="11.5" font-weight="600" fill="currentColor" text-anchor="middle">&times; N channels, nothing shared</text>
+
+        <!-- RIGHT: shared subset-sum, then per-channel -->
+        <rect x="460" y="98" width="220" height="66" rx="4" fill="var(--shared-soft)" stroke="var(--shared)" stroke-width="1.8"></rect>
+        <text x="570" y="122" font-family="Archivo, sans-serif" font-size="12.5" font-weight="600" fill="var(--shared)" text-anchor="middle">subset-sum tables</text>
+        <text x="570" y="140" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--shared)" text-anchor="middle">g=5, 32 entries, adds</text>
+        <text x="570" y="156" font-family="Archivo, sans-serif" font-size="10.5" fill="var(--ink-faint)" text-anchor="middle">BUILT ONCE FOR ALL CHANNELS</text>
+
+        <line x1="570" y1="164" x2="570" y2="188" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ar3)"></line>
+
+        <rect x="460" y="192" width="220" height="40" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"></rect>
+        <text x="570" y="209" font-family="Archivo, sans-serif" font-size="12" font-weight="600" fill="currentColor" text-anchor="middle">select entry by weight bits</text>
+        <text x="570" y="225" font-family="Archivo, sans-serif" font-size="10.5" fill="var(--ink-faint)" text-anchor="middle">CONSTANT INDEX &mdash; A WIRE, 0 GATES</text>
+
+        <line x1="570" y1="232" x2="570" y2="252" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar3)"></line>
+
+        <rect x="460" y="256" width="220" height="56" rx="4" fill="var(--carry-soft)" stroke="var(--carry)" stroke-width="1.8"></rect>
+        <text x="570" y="279" font-family="Archivo, sans-serif" font-size="12.5" font-weight="600" fill="var(--carry)" text-anchor="middle">accumulate 8 bit-planes</text>
+        <text x="570" y="297" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--carry)" text-anchor="middle">8 &times; (26/5) reads, then shift-add</text>
+
+        <line x1="570" y1="312" x2="570" y2="332" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar3)"></line>
+        <rect x="500" y="336" width="140" height="34" rx="3" fill="var(--surface-sunk)" stroke="currentColor" stroke-width="1.5"></rect>
+        <text x="570" y="358" font-family="IBM Plex Mono, monospace" font-size="12" fill="currentColor" text-anchor="middle">1 output channel</text>
+
+        <!-- verdict strip -->
+        <text x="190" y="398" font-family="IBM Plex Mono, monospace" font-size="12" fill="currentColor" text-anchor="middle">N=64: 28,074 LUT &middot; 8,908 CARRY4 &middot; 69.4 MHz</text>
+        <text x="570" y="398" font-family="IBM Plex Mono, monospace" font-size="12" fill="currentColor" text-anchor="middle">N=64: 21,724 LUT &middot; 6,165 CARRY4 &middot; 60.7 MHz</text>
+      </svg>
+    </div>
+    <figcaption>
+      Both sides run on carry chains &mdash; this was never "they get the fast silicon and we
+      don't." The table saves the 26 constant multiplies and shares its subset sums across
+      every channel, but then pays eight accumulation passes because the weights are eight
+      bits. At N=64 that trade nets out slightly ahead on area and behind on frequency.
+    </figcaption>
+  </figure>
+
+  <div class="data">
+    <table>
+      <caption>Post-place-and-route, xc7a200tfbg676-2, out of context</caption>
+      <thead>
+        <tr><th>Design</th><th class="num">LUT</th><th class="num">CARRY4</th><th class="num">F<sub>max</sub></th><th class="num">Area&times;delay</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>arithmetic, N=32</td><td class="num">9,099</td><td class="num hot">2,459</td><td class="num">76.0</td><td class="num">&mdash;</td></tr>
+        <tr><td>table, N=32</td><td class="num">12,193</td><td class="num hot">3,325</td><td class="num">70.7</td><td class="num">0.69&times;</td></tr>
+        <tr><td>arithmetic, N=64</td><td class="num">28,074</td><td class="num hot">8,908</td><td class="num">69.4</td><td class="num">&mdash;</td></tr>
+        <tr><td>table, N=64</td><td class="num">21,724</td><td class="num hot">6,165</td><td class="num">60.7</td><td class="num">1.13&times;</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    At N=32 the table burns <em>more</em> carry logic than the baseline and loses outright. At
+    N=64 the sharing has amortised far enough to use less of everything, and it wins narrowly
+    on area while still losing on frequency. Whether that trend continues is the one open
+    question the gate did not settle.
+  </p>
+</section>
+
+<footer>
+  Measurements: <code>scripts/int8_functional_units.py</code>, <code>scripts/int8_routing_gate.py</code>.
+  Vivado 2019.1, out-of-context, 4 ns constraint, registered input to output.
+  <br>
+  CARRY4 is the Xilinx 7-series primitive; UltraScale parts use CARRY8. The chain runs
+  vertically through a slice column in silicon &mdash; drawn horizontally here for reading.
+</footer>
+
+</div>

@@ -1,0 +1,574 @@
+<title>Worth Building On?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+
+<style>
+:root {
+  --ground: #F7F8FA;
+  --surface: #FFFFFF;
+  --surface-sunk: #EFF2F6;
+  --ink: #16202B;
+  --ink-muted: #5A6875;
+  --ink-faint: #8A97A4;
+  --rule: #DDE3EA;
+  --rule-strong: #C3CDD8;
+  --accent: #1F5C7A;
+  --accent-soft: #E3EEF4;
+  --win: #0E7C6B;
+  --win-soft: #DFF0EC;
+  --lose: #A85A2A;
+  --lose-soft: #F6E9DF;
+  --flat: #5A6875;
+  --flat-soft: #E7EBF0;
+  --shadow: 0 1px 2px rgba(22, 32, 43, .06), 0 8px 24px -12px rgba(22, 32, 43, .18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #0E1620;
+    --surface: #16202B;
+    --surface-sunk: #1B2733;
+    --ink: #E4EAF0;
+    --ink-muted: #9BAAB9;
+    --ink-faint: #74838F;
+    --rule: #26333F;
+    --rule-strong: #354552;
+    --accent: #6FB4D6;
+    --accent-soft: #16303E;
+    --win: #3CBFA6;
+    --win-soft: #10322D;
+    --lose: #D98C4A;
+    --lose-soft: #332314;
+    --flat: #9BAAB9;
+    --flat-soft: #222E3A;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px -12px rgba(0, 0, 0, .6);
+  }
+}
+
+:root[data-theme="dark"] {
+  --ground: #0E1620;
+  --surface: #16202B;
+  --surface-sunk: #1B2733;
+  --ink: #E4EAF0;
+  --ink-muted: #9BAAB9;
+  --ink-faint: #74838F;
+  --rule: #26333F;
+  --rule-strong: #354552;
+  --accent: #6FB4D6;
+  --accent-soft: #16303E;
+  --win: #3CBFA6;
+  --win-soft: #10322D;
+  --lose: #D98C4A;
+  --lose-soft: #332314;
+  --flat: #9BAAB9;
+  --flat-soft: #222E3A;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px -12px rgba(0, 0, 0, .6);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px 96px; }
+.col { max-width: 68ch; }
+
+h1, h2, h3, .eyebrow, th, .verdict-label { font-family: Archivo, "Helvetica Neue", Arial, sans-serif; }
+code, td.num, th.num, .score, .metric { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+header.masthead { padding: 72px 0 0; }
+
+.kicker {
+  font-family: Archivo, sans-serif;
+  font-size: 12px; font-weight: 600; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--accent); margin: 0 0 20px;
+}
+
+h1 {
+  font-size: clamp(40px, 6.5vw, 66px); font-weight: 700;
+  letter-spacing: -.028em; line-height: 1.03; margin: 0 0 22px; text-wrap: balance;
+}
+
+.standfirst {
+  font-size: clamp(19px, 2.1vw, 22px); line-height: 1.5;
+  color: var(--ink-muted); margin: 0; max-width: 60ch; text-wrap: pretty;
+}
+
+/* ---------- verdict banner ---------- */
+
+.verdict-box {
+  margin: 44px 0 0;
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--win);
+  border-radius: 4px;
+  background: var(--surface);
+  padding: 28px 30px;
+  box-shadow: var(--shadow);
+}
+.verdict-label {
+  font-size: 11.5px; font-weight: 600; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--win); margin: 0 0 12px;
+}
+.verdict-box p {
+  margin: 0 0 14px; font-size: 19px; line-height: 1.5; max-width: 62ch;
+}
+.verdict-box p:last-child { margin-bottom: 0; }
+.verdict-box strong { font-weight: 600; }
+
+section { padding-top: 64px; }
+
+.eyebrow {
+  font-size: 11.5px; font-weight: 600; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--accent);
+  display: flex; align-items: center; gap: 12px; margin: 0 0 16px;
+}
+.eyebrow::after { content: ""; height: 1px; flex: 1; background: var(--rule); }
+
+h2 {
+  font-size: clamp(27px, 3.4vw, 36px); font-weight: 700;
+  letter-spacing: -.02em; line-height: 1.12; margin: 0 0 18px; text-wrap: balance;
+}
+h3 { font-size: 19px; font-weight: 600; letter-spacing: -.008em; margin: 34px 0 10px; }
+
+p { margin: 0 0 18px; }
+.col > p:last-child { margin-bottom: 0; }
+strong { font-weight: 600; }
+
+code {
+  font-size: .86em; background: var(--surface-sunk);
+  padding: .12em .38em; border-radius: 3px; border: 1px solid var(--rule);
+}
+
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+
+.pull {
+  border-left: 3px solid var(--accent);
+  padding: 4px 0 4px 24px; margin: 32px 0;
+  font-size: 21px; line-height: 1.45; max-width: 58ch;
+}
+
+/* ---------- tables ---------- */
+
+.data {
+  margin: 32px 0; overflow-x: auto;
+  border: 1px solid var(--rule); border-radius: 4px;
+  background: var(--surface); box-shadow: var(--shadow);
+}
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-family: "IBM Plex Mono", monospace; font-size: 13.5px; }
+caption {
+  caption-side: top; text-align: left; font-family: Archivo, sans-serif;
+  font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-muted); padding: 16px 18px 12px; border-bottom: 1px solid var(--rule);
+}
+th {
+  font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--ink-muted); text-align: left; padding: 12px 16px;
+  border-bottom: 1px solid var(--rule-strong); white-space: nowrap;
+}
+th.num, td.num { text-align: right; }
+td { padding: 11px 16px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+td.wrap-cell { white-space: normal; font-family: "Source Serif 4", serif; font-size: 14.5px; line-height: 1.45; min-width: 240px; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr.rule-top td { border-top: 1px solid var(--rule-strong); }
+
+.tag {
+  display: inline-block; padding: 2px 9px; border-radius: 11px;
+  font-family: Archivo, sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .04em;
+}
+.tag.win { background: var(--win-soft); color: var(--win); }
+.tag.lose { background: var(--lose-soft); color: var(--lose); }
+.tag.flat { background: var(--flat-soft); color: var(--flat); }
+
+td.win-fig { color: var(--win); font-weight: 600; }
+td.lose-fig { color: var(--lose); font-weight: 600; }
+
+.table-note {
+  padding: 12px 18px; border-top: 1px solid var(--rule);
+  font-family: "Source Serif 4", serif; font-size: 14px; line-height: 1.5;
+  color: var(--ink-muted); background: var(--surface-sunk);
+}
+
+/* ---------- scorecard ---------- */
+
+.scorecard {
+  display: grid; gap: 1px; margin: 32px 0;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  background: var(--rule); border: 1px solid var(--rule);
+  border-radius: 4px; overflow: hidden;
+}
+.card { background: var(--surface); padding: 22px 20px; display: flex; flex-direction: column; gap: 8px; }
+.card .score { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.card .score.yes { color: var(--win); }
+.card .score.no { color: var(--lose); }
+.card .score.open { color: var(--flat); }
+.card h3 {
+  margin: 0; font-size: 14px; font-weight: 600; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--ink-faint);
+}
+.card p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--ink-muted); }
+
+/* ---------- gates ---------- */
+
+.gates { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin: 32px 0; }
+.gate {
+  background: var(--surface); border: 1px solid var(--rule);
+  border-top: 3px solid var(--accent); border-radius: 4px;
+  padding: 24px 22px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.gate h3 { margin: 0; font-size: 18px; }
+.gate p { margin: 0; font-size: 15.5px; line-height: 1.55; }
+.gate .metric { font-size: 13px; color: var(--ink-faint); }
+.gate .fail {
+  margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--rule);
+  font-size: 14.5px; color: var(--lose);
+}
+
+ul.plain { padding-left: 20px; margin: 0 0 18px; }
+ul.plain li { margin-bottom: 9px; }
+
+footer {
+  margin-top: 80px; padding-top: 26px; border-top: 1px solid var(--rule);
+  font-family: "IBM Plex Mono", monospace; font-size: 12.5px;
+  color: var(--ink-faint); line-height: 1.8;
+}
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <p class="kicker">lutnn-compiler &middot; assessment</p>
+  <h1>Worth Building On?</h1>
+  <p class="standfirst">
+    We implemented four refinements from the LUT accelerator literature and measured each
+    one. Two paid, two did not, and one of our own headline numbers turned out to be
+    measured against a weakened control. Here is what survives, and whether it is enough.
+  </p>
+
+  <div class="verdict-box">
+    <p class="verdict-label">Verdict</p>
+    <p>
+      <strong>Yes &mdash; conditionally, and with the claim reframed.</strong>
+      1.45&times; at zero accuracy cost is the first result in this project's ledger that
+      wins at realistic precision, costs nothing in accuracy, and is not something the
+      synthesizer already does unaided. Every previous lever failed at least one of those.
+    </p>
+    <p>
+      But 1.45&times; is not a competitive hardware result &mdash; the literature reports
+      4&ndash;6&times; &mdash; and the gap is structural, not a matter of tuning. Continue
+      through two gates. If either fails, stop.
+    </p>
+  </div>
+</header>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">What we built</p>
+    <h2>Four refinements, measured one at a time</h2>
+    <p>
+      LUT Tensor Core (ISCA&nbsp;2025) lists four optimisations that take a LUT-based matmul
+      from "no area advantage over a MAC baseline" to a competitive design. We implemented
+      all four behind independent switches, so each one's contribution could be measured
+      rather than inherited. Eighteen flag combinations were proven bit-exact against the
+      golden model before any area number was recorded.
+    </p>
+  </div>
+
+  <div class="data">
+    <table>
+      <caption>Refinements &mdash; K=26, N=128, ternary weights, 8-bit activations</caption>
+      <thead>
+        <tr>
+          <th>Refinement</th>
+          <th class="num">LUT</th>
+          <th class="num">Effect</th>
+          <th>Outcome</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Exact widths</td>
+          <td class="num">13,241</td>
+          <td class="num win-fig">1.39&times;</td>
+          <td><span class="tag win">Paid</span></td>
+          <td class="wrap-cell">The largest single lever. Every adder built at the narrowest
+            width holding its result.</td>
+        </tr>
+        <tr>
+          <td>Group size sweep</td>
+          <td class="num">11,967</td>
+          <td class="num win-fig">1.11&times;</td>
+          <td><span class="tag win">Paid</span></td>
+          <td class="wrap-cell">Optimum is g=4, not the g=5 our earlier sweep suggested
+            &mdash; and g=4 is what ISCA'25 independently reports as optimal.</td>
+        </tr>
+        <tr>
+          <td>Sparse table build</td>
+          <td class="num">18,493</td>
+          <td class="num">1.00&times;</td>
+          <td><span class="tag flat">No effect</span></td>
+          <td class="wrap-cell">Yosys was already eliminating unreferenced entries. The
+            optimisation is real; the synthesizer had it covered.</td>
+        </tr>
+        <tr>
+          <td>Symmetrisation</td>
+          <td class="num">14,006</td>
+          <td class="num lose-fig">0.95&times;</td>
+          <td><span class="tag lose">Harmful</span></td>
+          <td class="wrap-cell">It halves table <em>storage</em>. Our tables are adder trees
+            with no storage to halve, so it only adds 27% more operations and three levels
+            of depth.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="table-note">
+      Half of the transferable ideas from the reference design did not transfer. That is
+      itself the most useful thing we learned: their wins come from cutting per-LUT-unit
+      register and multiplexer cost, and our construction has neither.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">Correction</p>
+    <h2>One of our numbers was measured against a weakened control</h2>
+    <p>
+      The 1.46&times; we reported before the ablation compared the shared-table lowering
+      against an arithmetic control carrying dead sign bits through every adder in a 13-bit
+      tree. Narrowing that control &mdash; which is the only fair comparison &mdash; recovered
+      1.61&times; for the <em>baseline</em>, more than the 1.39&times; the same change bought
+      the table side.
+    </p>
+    <p class="pull">
+      The biggest optimisation we found helps the thing we were trying to beat more than it
+      helps us.
+    </p>
+    <p>
+      That prompted an audit of the earlier crossover study, which used a 32-bit accumulator
+      where 13 would do. It holds: narrowing moved it 584&nbsp;&rarr;&nbsp;581 LUT for
+      arithmetic and 226&nbsp;&rarr;&nbsp;224 for the table. Yosys strips redundant sign bits
+      fine across 25 adders; it is across 2,100 that the uniform width starts to cost real
+      area. The four-bit crossover is not inflated.
+    </p>
+  </div>
+
+  <div class="data">
+    <table>
+      <caption>Honest position after the correction &mdash; g=4, exact widths, both sides</caption>
+      <thead>
+        <tr>
+          <th class="num">Channels N</th>
+          <th class="num">Arithmetic</th>
+          <th class="num">Shared-table</th>
+          <th class="num">Honest saving</th>
+          <th class="num">What we claimed before</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td class="num">32</td><td class="num">5,435</td><td class="num">4,243</td><td class="num">1.28&times;</td><td class="num">1.88&times;</td></tr>
+        <tr><td class="num">128</td><td class="num">16,705</td><td class="num">11,967</td><td class="num">1.40&times;</td><td class="num">2.25&times;</td></tr>
+        <tr><td class="num">312</td><td class="num">34,677</td><td class="num">23,988</td><td class="num win-fig">1.45&times;</td><td class="num">2.39&times;</td></tr>
+      </tbody>
+    </table>
+    <p class="table-note">
+      Marginal cost per additional output channel: 104.4 LUT arithmetic against 70.5 LUT
+      shared-table. The slope ratio of 1.48&times; is still improving at N=312, which is
+      TinyBERT's real model width.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">Context</p>
+    <h2>How this compares &mdash; to our own history, and to the field</h2>
+    <p>
+      Against this project's ledger, the result is unusually clean. Every prior lever failed
+      on at least one axis that this one passes.
+    </p>
+  </div>
+
+  <div class="data">
+    <table>
+      <caption>The project's measured ledger</caption>
+      <thead>
+        <tr>
+          <th>Lever</th>
+          <th class="num">Result</th>
+          <th>Why it did not carry</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Cone fusion</td><td class="num">1.00&times;</td><td class="wrap-cell">Up to 83&times; on trained models, but exactly 1.00&times; on the control &mdash; it was measuring dead code.</td></tr>
+        <tr><td>Table decomposition</td><td class="num">1.05&ndash;1.11&times;</td><td class="wrap-cell">Parity. Bought reach, not area.</td></tr>
+        <tr><td>Don't-care fills</td><td class="num lose-fig">0.16&ndash;0.38&times;</td><td class="wrap-cell">2.6&ndash;6.4&times; <em>worse</em>. Re-indexing cost more than the entries saved.</td></tr>
+        <tr><td>NPN class sharing</td><td class="num">0%</td><td class="wrap-cell">No two tables shared a class.</td></tr>
+        <tr><td>Identical-table sharing</td><td class="num">0%</td><td class="wrap-cell">No duplicates existed to share.</td></tr>
+        <tr><td>Learned tables (LLNN)</td><td class="num lose-fig">&minus;11 pts</td><td class="wrap-cell">Worse accuracy on JSC than the straightforward baseline.</td></tr>
+        <tr class="rule-top"><td>Shared-table GEMM</td><td class="num win-fig">1.45&times;</td><td class="wrap-cell">Wins at 8-bit activations, costs nothing in accuracy, and the synthesizer does not find it unaided.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="col">
+    <p>
+      Against the field, it is modest. LUT Tensor Core reports its finished design at
+      <strong>16% of a conventional tensor core's area</strong> with 4&ndash;6&times; PPA
+      gains. LUTMUL reports <strong>2 LUTs per 4-bit multiply</strong> against 13&ndash;28 for
+      a general multiplier. We are reporting 1.45&times;.
+    </p>
+    <p>
+      The gap is explained, and the explanation is structural rather than a matter of effort.
+      LUTMUL's advantage comes from hand-instantiating <code>LUT6_2</code> primitives with
+      computed <code>INIT</code> values &mdash; which our verified seam forbids by design.
+      LUT-NN's comes from accepting approximation via learned centroids &mdash; which our
+      equivalence gate forbids by design. Both of our foundational commitments cap the
+      ceiling.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">Assessment</p>
+    <h2>The scorecard</h2>
+  </div>
+
+  <div class="scorecard">
+    <div class="card">
+      <h3>Wins at realistic precision</h3>
+      <p class="score yes">Yes &mdash; 8-bit activations</p>
+      <p>No retraining, no distillation pipeline. The blocker that stalled the earlier work is genuinely gone.</p>
+    </div>
+    <div class="card">
+      <h3>Accuracy cost</h3>
+      <p class="score yes">Zero &mdash; bit-exact</p>
+      <p>Proven exhaustively across 18 variants. Nothing else in this project's ledger can say that.</p>
+    </div>
+    <div class="card">
+      <h3>Beats the synthesizer</h3>
+      <p class="score yes">Yes &mdash; 1.45&times;</p>
+      <p>The control has the same activations available to share across 312 rows and does not find it.</p>
+    </div>
+    <div class="card">
+      <h3>Coverage of the model</h3>
+      <p class="score yes">92% of MACs</p>
+      <p>Every constant-weight GEMM. Only QK<sup>T</sup> and scores&times;V are excluded.</p>
+    </div>
+    <div class="card">
+      <h3>Competitive magnitude</h3>
+      <p class="score no">No &mdash; field reports 4&ndash;6&times;</p>
+      <p>We are roughly a factor of three short, and the gap traces to two deliberate architectural commitments.</p>
+    </div>
+    <div class="card">
+      <h3>Confirmed post-route</h3>
+      <p class="score open">Not yet</p>
+      <p>Yosys only. It has already flipped two verdicts against Vivado once on this project.</p>
+    </div>
+    <div class="card">
+      <h3>Ternary TinyBERT accuracy</h3>
+      <p class="score open">Unvalidated</p>
+      <p>The entire result assumes W1.58 TinyBERT holds accuracy on a real task. We have no such number.</p>
+    </div>
+    <div class="card">
+      <h3>Headroom remaining</h3>
+      <p class="score open">Limited</p>
+      <p>Three of four literature refinements gave nothing. This formulation looks near its ceiling.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">Decision</p>
+    <h2>Two gates decide it</h2>
+    <p>
+      Neither is more optimisation work. Both are validations that the current result already
+      depends on, and either one failing makes the rest moot.
+    </p>
+  </div>
+
+  <div class="gates">
+    <div class="gate">
+      <h3>Gate one &mdash; does it survive routing?</h3>
+      <p class="metric">~40 minutes &middot; 4 Vivado runs at N=128 and N=312</p>
+      <p>
+        Everything above is Yosys. On the crossover study, Vivado strength-reduced the
+        arithmetic baseline hard enough to flip two verdicts that Yosys had scored the other
+        way. The same risk applies here, and the ternary control has less to strength-reduce.
+      </p>
+      <p class="fail">If 1.45&times; does not survive post-place-and-route, stop.</p>
+    </div>
+
+    <div class="gate">
+      <h3>Gate two &mdash; does ternary TinyBERT work?</h3>
+      <p class="metric">Days &middot; requires a trained checkpoint and a real task</p>
+      <p>
+        Every number here assumes ternary weights. We have never trained or evaluated a
+        ternary TinyBERT. The repo's own low-bit study is explicit that its W1.58 figures are
+        synthetic classifier agreement, not task accuracy.
+      </p>
+      <p class="fail">If ternary TinyBERT loses accuracy, the area result is unusable.</p>
+    </div>
+  </div>
+
+  <div class="col">
+    <h3>And one decision to stop deferring</h3>
+    <p>
+      The 4&ndash;6&times; results in the literature require crossing a line we have drawn:
+      vendor primitives, or approximation. Both are defensible to refuse, and refusing them
+      is why this project's numbers have held up. But it caps us at roughly 1.5&times; while
+      the field reports 4&ndash;6&times;, and that determines what kind of contribution this
+      can be.
+    </p>
+    <p>
+      Reframing the claim is the honest move. Not <em>"LUT-NN beats multipliers"</em> &mdash;
+      it does not, at realistic precision, on our terms. Rather: <strong>a verified compiler
+      pass that finds cross-channel subexpression sharing the synthesizer misses, worth
+      1.45&times; at zero accuracy cost, on 92% of a transformer's arithmetic.</strong> That
+      is a smaller claim and a true one, and it is defensible precisely because of the
+      constraints that cap it.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">If both gates pass</p>
+    <h2>What comes next, in order</h2>
+    <ul class="plain">
+      <li><strong>Move the target to the FFN.</strong> 61.4% of an encoder layer, constant
+        weights, and N=1200 &mdash; nearly four times the width where the sharing advantage
+        was still growing.</li>
+      <li><strong>Hoist the precompute across tiles.</strong> The last of the four
+        refinements still unmeasured, and the one whose reference implementation reports
+        the largest redundancy removed.</li>
+      <li><strong>Settle the primitive question.</strong> Either accept the ceiling and stop
+        comparing against LUTMUL-class numbers, or design a narrow, explicitly gated escape
+        hatch for vendor primitives.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  Measurements: <code>scripts/tmac_ablation.py</code>, <code>scripts/tmac_sharing_study.py</code>,
+  <code>scripts/attention_lutnn_timing.py</code>. Sources: <code>lutc/tmac.py</code>,
+  <code>lutc/lutdot.py</code>.
+  <br>
+  Every area figure is gated on exhaustive bit-exact equivalence between the two lowerings.
+  Where a number here supersedes one we published earlier, the earlier number is shown
+  beside it rather than quietly replaced.
+</footer>
+
+</div>

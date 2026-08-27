@@ -1,0 +1,849 @@
+{
+  "assumptions": {
+    "batch_size": 1,
+    "clock_hz": 200000000.0,
+    "pl_ddr_effective_bandwidth_bytes_per_s": 2000000000.0,
+    "roofline_model": "perfect overlap; latency is max(compute time, bandwidth time)",
+    "scope_note": "transformer parameter totals include embeddings; streaming model totals cover encoder layers and one resident activation only",
+    "sequence_length": 128,
+    "tile_cycle_model": "one registered tile invocation per idealized cycle; controller, memory latency, bandwidth stalls, routing, and timing closure are not modeled"
+  },
+  "attention_storage": {
+    "full_score_bytes": 786432,
+    "full_to_online_ratio": 4.571428571428571,
+    "online_bytes": 172032,
+    "savings_bytes": 614400,
+    "scope": "one encoder layer, 32-bit score/state accounting"
+  },
+  "bert_base_extrapolation": {
+    "precision_variants": {
+      "W4": {
+        "dimensions": {
+          "activation_bits": 8,
+          "attention_heads": 12,
+          "hidden_size": 768,
+          "intermediate_size": 3072,
+          "sequence_length": 128,
+          "weight_bits": 4
+        },
+        "encoder_operations": 22347251712,
+        "encoder_traffic_bytes": 44886528,
+        "encoder_weight_bytes": 42527232,
+        "fits_pl_ddr_with_one_activation": true,
+        "fits_ps_ddr_with_one_activation": true,
+        "layers": 12,
+        "name": "BERT-base W4"
+      },
+      "W8": {
+        "dimensions": {
+          "activation_bits": 8,
+          "attention_heads": 12,
+          "hidden_size": 768,
+          "intermediate_size": 3072,
+          "sequence_length": 128,
+          "weight_bits": 8
+        },
+        "encoder_operations": 22347251712,
+        "encoder_traffic_bytes": 87413760,
+        "encoder_weight_bytes": 85054464,
+        "fits_pl_ddr_with_one_activation": true,
+        "fits_ps_ddr_with_one_activation": true,
+        "layers": 12,
+        "name": "BERT-base"
+      }
+    },
+    "relative_to_tinybert_w8": {
+      "operations_ratio": 17.916771752837327,
+      "traffic_bytes_ratio": 17.88251929535144,
+      "weight_bytes_ratio": 18.616629194595617
+    },
+    "scope": "encoder-only extrapolation under the same analytical accounting"
+  },
+  "encoder_schedule": {
+    "dependencies_satisfied": true,
+    "events": [
+      {
+        "bank": null,
+        "byte_count": 39936,
+        "depends_on": [],
+        "end_s": 1.9968e-05,
+        "kind": "load",
+        "layer": -1,
+        "name": "load.input",
+        "start_s": 0.0
+      },
+      {
+        "bank": 0,
+        "byte_count": 1142184,
+        "depends_on": [
+          "load.input"
+        ],
+        "end_s": 0.00059106,
+        "kind": "load",
+        "layer": 0,
+        "name": "layer.0.load_weights",
+        "start_s": 1.9968e-05
+      },
+      {
+        "bank": 0,
+        "byte_count": 0,
+        "depends_on": [
+          "layer.0.load_weights",
+          "load.input"
+        ],
+        "end_s": 0.00135234,
+        "kind": "compute",
+        "layer": 0,
+        "name": "layer.0.compute",
+        "start_s": 0.00059106
+      },
+      {
+        "bank": null,
+        "byte_count": 39936,
+        "depends_on": [
+          "layer.0.compute"
+        ],
+        "end_s": 0.001372308,
+        "kind": "store",
+        "layer": 0,
+        "name": "layer.0.store",
+        "start_s": 0.00135234
+      },
+      {
+        "bank": 1,
+        "byte_count": 1142184,
+        "depends_on": [
+          "layer.0.load_weights"
+        ],
+        "end_s": 0.001162152,
+        "kind": "load",
+        "layer": 1,
+        "name": "layer.1.load_weights",
+        "start_s": 0.00059106
+      },
+      {
+        "bank": 1,
+        "byte_count": 0,
+        "depends_on": [
+          "layer.1.load_weights",
+          "layer.0.compute"
+        ],
+        "end_s": 0.00211362,
+        "kind": "compute",
+        "layer": 1,
+        "name": "layer.1.compute",
+        "start_s": 0.00135234
+      },
+      {
+        "bank": null,
+        "byte_count": 39936,
+        "depends_on": [
+          "layer.1.compute"
+        ],
+        "end_s": 0.002133588,
+        "kind": "store",
+        "layer": 1,
+        "name": "layer.1.store",
+        "start_s": 0.00211362
+      },
+      {
+        "bank": 0,
+        "byte_count": 1142184,
+        "depends_on": [
+          "layer.1.load_weights",
+          "layer.0.compute"
+        ],
+        "end_s": 0.001923432,
+        "kind": "load",
+        "layer": 2,
+        "name": "layer.2.load_weights",
+        "start_s": 0.00135234
+      },
+      {
+        "bank": 0,
+        "byte_count": 0,
+        "depends_on": [
+          "layer.2.load_weights",
+          "layer.1.compute"
+        ],
+        "end_s": 0.0028749,
+        "kind": "compute",
+        "layer": 2,
+        "name": "layer.2.compute",
+        "start_s": 0.00211362
+      },
+      {
+        "bank": null,
+        "byte_count": 39936,
+        "depends_on": [
+          "layer.2.compute"
+        ],
+        "end_s": 0.002894868,
+        "kind": "store",
+        "layer": 2,
+        "name": "layer.2.store",
+        "start_s": 0.0028749
+      },
+      {
+        "bank": 1,
+        "byte_count": 1142184,
+        "depends_on": [
+          "layer.2.load_weights",
+          "layer.1.compute"
+        ],
+        "end_s": 0.002684712,
+        "kind": "load",
+        "layer": 3,
+        "name": "layer.3.load_weights",
+        "start_s": 0.00211362
+      },
+      {
+        "bank": 1,
+        "byte_count": 0,
+        "depends_on": [
+          "layer.3.load_weights",
+          "layer.2.compute"
+        ],
+        "end_s": 0.00363618,
+        "kind": "compute",
+        "layer": 3,
+        "name": "layer.3.compute",
+        "start_s": 0.0028749
+      },
+      {
+        "bank": null,
+        "byte_count": 39936,
+        "depends_on": [
+          "layer.3.compute"
+        ],
+        "end_s": 0.003656148,
+        "kind": "store",
+        "layer": 3,
+        "name": "layer.3.store",
+        "start_s": 0.00363618
+      }
+    ],
+    "makespan_seconds": 0.003656148,
+    "overlap_fraction": 0.32659290431523025,
+    "overlap_seconds": 0.0017731800000000005,
+    "serial_seconds": 0.005429328000000001
+  },
+  "lowbit_study": {
+    "lut_group_candidates": [
+      {
+        "address_bits": 1,
+        "eligible": true,
+        "group_size": 1,
+        "input_bits": 1,
+        "output_bits": 16,
+        "packed_bytes": 4,
+        "table_entries": 2,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 2,
+        "eligible": true,
+        "group_size": 2,
+        "input_bits": 1,
+        "output_bits": 16,
+        "packed_bytes": 8,
+        "table_entries": 4,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 4,
+        "eligible": true,
+        "group_size": 4,
+        "input_bits": 1,
+        "output_bits": 16,
+        "packed_bytes": 32,
+        "table_entries": 16,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 6,
+        "eligible": true,
+        "group_size": 6,
+        "input_bits": 1,
+        "output_bits": 16,
+        "packed_bytes": 128,
+        "table_entries": 64,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 2,
+        "eligible": true,
+        "group_size": 1,
+        "input_bits": 2,
+        "output_bits": 16,
+        "packed_bytes": 8,
+        "table_entries": 4,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 4,
+        "eligible": true,
+        "group_size": 2,
+        "input_bits": 2,
+        "output_bits": 16,
+        "packed_bytes": 32,
+        "table_entries": 16,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 8,
+        "eligible": true,
+        "group_size": 4,
+        "input_bits": 2,
+        "output_bits": 16,
+        "packed_bytes": 512,
+        "table_entries": 256,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 12,
+        "eligible": true,
+        "group_size": 6,
+        "input_bits": 2,
+        "output_bits": 16,
+        "packed_bytes": 8192,
+        "table_entries": 4096,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 4,
+        "eligible": true,
+        "group_size": 1,
+        "input_bits": 4,
+        "output_bits": 16,
+        "packed_bytes": 32,
+        "table_entries": 16,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 8,
+        "eligible": true,
+        "group_size": 2,
+        "input_bits": 4,
+        "output_bits": 16,
+        "packed_bytes": 512,
+        "table_entries": 256,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 16,
+        "eligible": false,
+        "group_size": 4,
+        "input_bits": 4,
+        "output_bits": 16,
+        "packed_bytes": 131072,
+        "table_entries": 65536,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 24,
+        "eligible": false,
+        "group_size": 6,
+        "input_bits": 4,
+        "output_bits": 16,
+        "packed_bytes": 33554432,
+        "table_entries": 16777216,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 8,
+        "eligible": true,
+        "group_size": 1,
+        "input_bits": 8,
+        "output_bits": 16,
+        "packed_bytes": 512,
+        "table_entries": 256,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 16,
+        "eligible": false,
+        "group_size": 2,
+        "input_bits": 8,
+        "output_bits": 16,
+        "packed_bytes": 131072,
+        "table_entries": 65536,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 32,
+        "eligible": false,
+        "group_size": 4,
+        "input_bits": 8,
+        "output_bits": 16,
+        "packed_bytes": 8589934592,
+        "table_entries": 4294967296,
+        "weight_bits": 4
+      },
+      {
+        "address_bits": 48,
+        "eligible": false,
+        "group_size": 6,
+        "input_bits": 8,
+        "output_bits": 16,
+        "packed_bytes": 562949953421312,
+        "table_entries": 281474976710656,
+        "weight_bits": 4
+      }
+    ],
+    "name": "synthetic classifier agreement study (not task accuracy)",
+    "prediction_agreement": {
+      "W8 clipping": 1.0,
+      "mixed W2/W4": 0.53125,
+      "symmetric W4": 0.875,
+      "ternary": 0.75
+    },
+    "qualification": "Deterministic synthetic agreement against the integer reference; this is neither training nor task accuracy.",
+    "sample_count": 32,
+    "seed": 0
+  },
+  "nonlinear_candidates": {
+    "candidates": [
+      {
+        "domain": "unsigned integers 0 through 255",
+        "max_abs": 0.9687194226713114,
+        "name": "integer_sqrt",
+        "rmse": 0.5597064724573979,
+        "table_bits": 1024,
+        "table_bytes": 128,
+        "table_entries": 256
+      },
+      {
+        "domain": "all signed INT8 codes at scale 1/16",
+        "max_abs": 0.031102765230746413,
+        "name": "gelu",
+        "rmse": 0.011476741379781203,
+        "table_bits": 2048,
+        "table_bytes": 256,
+        "table_entries": 256
+      },
+      {
+        "domain": "256 max-subtracted addresses at step 1/16",
+        "max_abs": 7.585480027993974e-06,
+        "name": "max_sub_exp",
+        "rmse": 3.997303333437738e-06,
+        "table_bits": 4096,
+        "table_bytes": 512,
+        "table_entries": 256
+      },
+      {
+        "domain": "integer divisors 1 through 256",
+        "max_abs": 1.3913769199291881e-08,
+        "name": "reciprocal_1_refine",
+        "rmse": 3.5982606855896e-09,
+        "table_bits": 4352,
+        "table_bytes": 544,
+        "table_entries": 256
+      }
+    ],
+    "metric_scope": "Errors are deterministic software-reference errors on each candidate's stated domain; values across different functions do not share units."
+  },
+  "report": {
+    "deterministic": true,
+    "evidence_level": "analytical_estimate",
+    "name": "TinyBERT analytical research report",
+    "synthesis_performed": false
+  },
+  "resource_envelope": {
+    "accounted_usage": {
+      "bram36": 1,
+      "dsps": 1024,
+      "flip_flops": 0,
+      "luts": 30720,
+      "uram": 0
+    },
+    "estimated_fields": [
+      "luts",
+      "bram36",
+      "dsps"
+    ],
+    "fits_accounted_resources": true,
+    "qualification": "LUTs cover explicit accumulator adder trees, DSPs assume one per multiplier, and BRAM36 is a packed single-buffer lower bound.",
+    "unmodeled": [
+      "flip-flops",
+      "routing",
+      "control and address generation",
+      "DDR interfaces",
+      "timing closure"
+    ],
+    "utilization": {
+      "bram36": 0.0010964912280701754,
+      "dsps": 0.40634920634920635,
+      "luts": 0.11208406304728546
+    },
+    "variant": "W8 selected tile kernel",
+    "violations": []
+  },
+  "roofline": {
+    "operations_per_cycle": 2048.0,
+    "precision_variants": {
+      "W4": {
+        "arithmetic_intensity_operations_per_byte": 479.0131067155787,
+        "bandwidth_seconds": 0.001301928,
+        "bottleneck": "compute",
+        "compute_seconds": 0.00304512,
+        "latency_seconds": 0.00304512,
+        "operations": 1247281152,
+        "traffic_bytes": 2603856
+      },
+      "W8": {
+        "arithmetic_intensity_operations_per_byte": 255.16039199512952,
+        "bandwidth_seconds": 0.002444112,
+        "bottleneck": "compute",
+        "compute_seconds": 0.00304512,
+        "latency_seconds": 0.00304512,
+        "operations": 1247281152,
+        "traffic_bytes": 4888224
+      }
+    }
+  },
+  "schema_version": 1,
+  "selected_tile": {
+    "selection": {
+      "candidate_grid": {
+        "k": [
+          1,
+          2,
+          4,
+          8,
+          16
+        ],
+        "m": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "n": [
+          1,
+          2,
+          4,
+          8
+        ]
+      },
+      "objective": "minimum summed idealized cycles across the four W8 projection GEMMs",
+      "tie_breakers": [
+        "summed useful DDR bytes",
+        "DSP estimate",
+        "BRAM36 lower bound",
+        "lexicographic tile dimensions"
+      ]
+    },
+    "shape": {
+      "k": 16,
+      "m": 8,
+      "n": 8
+    },
+    "variants": {
+      "W4": {
+        "accumulator_bits": 32,
+        "activation_bits": 8,
+        "fits_zcu102": true,
+        "resources": {
+          "bram36": 1,
+          "buffer_bits": 3584,
+          "dsps": 1024,
+          "luts": 30720
+        },
+        "weight_bits": 4
+      },
+      "W8": {
+        "accumulator_bits": 32,
+        "activation_bits": 8,
+        "fits_zcu102": true,
+        "resources": {
+          "bram36": 1,
+          "buffer_bits": 4096,
+          "dsps": 1024,
+          "luts": 30720
+        },
+        "weight_bits": 8
+      }
+    }
+  },
+  "target": {
+    "board": "ZCU102",
+    "memory": {
+      "pl_ddr_capacity_bytes": 536870912,
+      "ps_ddr_capacity_bytes": 4294967296
+    },
+    "part": "xczu9eg-ffvb1156-2-e",
+    "resources": {
+      "bram36": 912,
+      "dsps": 2520,
+      "flip_flops": 548160,
+      "luts": 274080,
+      "uram": 0
+    }
+  },
+  "tinybert": {
+    "config": {
+      "activation_bits": 8,
+      "attention_input_scale": 0.0078125,
+      "gelu_scale": 0.03125,
+      "hidden_size": 312,
+      "intermediate_size": 1200,
+      "layer_norm_epsilon": 1,
+      "max_position_embeddings": 512,
+      "num_attention_heads": 12,
+      "num_hidden_layers": 4,
+      "requant_shift": 7,
+      "softmax_bits": 15,
+      "type_vocab_size": 2,
+      "vocab_size": 30522
+    },
+    "operations": {
+      "activation_bytes": 2558976,
+      "lut_lookups": 614400,
+      "multiply_accumulates": 623640576,
+      "scalar_operations": 5529600,
+      "scope": "dense model execution; weight traffic uses one byte per parameter",
+      "total_bytes": 16811568,
+      "total_operations": 1253425152,
+      "weight_bytes": 14252592
+    },
+    "parameters": {
+      "W4": {
+        "embedding_parameters": 9683856,
+        "encoder_parameters": 4568736,
+        "packed_bytes": 7126296,
+        "parameters_per_layer": 1142184,
+        "total_parameters": 14252592
+      },
+      "W8": {
+        "embedding_parameters": 9683856,
+        "encoder_parameters": 4568736,
+        "packed_bytes": 14252592,
+        "parameters_per_layer": 1142184,
+        "total_parameters": 14252592
+      }
+    }
+  },
+  "workload_schedules": {
+    "W4": [
+      {
+        "activation_bits": 8,
+        "arithmetic_intensity_macs_per_byte": 4.992,
+        "ddr_bytes": 7488000,
+        "idealized_cycles": 37440,
+        "mac_utilization": 0.975,
+        "macs": 37380096,
+        "name": "attention_qkv",
+        "padded_macs": 38338560,
+        "shape": {
+          "k": 312,
+          "m": 128,
+          "n": 936
+        },
+        "tile_grid": {
+          "k_tiles": 20,
+          "m_tiles": 16,
+          "n_tiles": 117
+        },
+        "tile_invocations": 37440,
+        "traffic": {
+          "a_bytes": 4672512,
+          "b_bytes": 2336256,
+          "c_bytes": 479232
+        },
+        "weight_bits": 4
+      },
+      {
+        "activation_bits": 8,
+        "arithmetic_intensity_macs_per_byte": 4.992,
+        "ddr_bytes": 2496000,
+        "idealized_cycles": 12480,
+        "mac_utilization": 0.975,
+        "macs": 12460032,
+        "name": "attention_output",
+        "padded_macs": 12779520,
+        "shape": {
+          "k": 312,
+          "m": 128,
+          "n": 312
+        },
+        "tile_grid": {
+          "k_tiles": 20,
+          "m_tiles": 16,
+          "n_tiles": 39
+        },
+        "tile_invocations": 12480,
+        "traffic": {
+          "a_bytes": 1557504,
+          "b_bytes": 778752,
+          "c_bytes": 159744
+        },
+        "weight_bits": 4
+      },
+      {
+        "activation_bits": 8,
+        "arithmetic_intensity_macs_per_byte": 4.992,
+        "ddr_bytes": 9600000,
+        "idealized_cycles": 48000,
+        "mac_utilization": 0.975,
+        "macs": 47923200,
+        "name": "ffn_expand",
+        "padded_macs": 49152000,
+        "shape": {
+          "k": 312,
+          "m": 128,
+          "n": 1200
+        },
+        "tile_grid": {
+          "k_tiles": 20,
+          "m_tiles": 16,
+          "n_tiles": 150
+        },
+        "tile_invocations": 48000,
+        "traffic": {
+          "a_bytes": 5990400,
+          "b_bytes": 2995200,
+          "c_bytes": 614400
+        },
+        "weight_bits": 4
+      },
+      {
+        "activation_bits": 8,
+        "arithmetic_intensity_macs_per_byte": 5.240174672489083,
+        "ddr_bytes": 9145344,
+        "idealized_cycles": 46800,
+        "mac_utilization": 1.0,
+        "macs": 47923200,
+        "name": "ffn_project",
+        "padded_macs": 47923200,
+        "shape": {
+          "k": 1200,
+          "m": 128,
+          "n": 312
+        },
+        "tile_grid": {
+          "k_tiles": 75,
+          "m_tiles": 16,
+          "n_tiles": 39
+        },
+        "tile_invocations": 46800,
+        "traffic": {
+          "a_bytes": 5990400,
+          "b_bytes": 2995200,
+          "c_bytes": 159744
+        },
+        "weight_bits": 4
+      }
+    ],
+    "W8": [
+      {
+        "activation_bits": 8,
+        "arithmetic_intensity_macs_per_byte": 3.8048780487804876,
+        "ddr_bytes": 9824256,
+        "idealized_cycles": 37440,
+        "mac_utilization": 0.975,
+        "macs": 37380096,
+        "name": "attention_qkv",
+        "padded_macs": 38338560,
+        "shape": {
+          "k": 312,
+          "m": 128,
+          "n": 936
+        },
+        "tile_grid": {
+          "k_tiles": 20,
+          "m_tiles": 16,
+          "n_tiles": 117
+        },
+        "tile_invocations": 37440,
+        "traffic": {
+          "a_bytes": 4672512,
+          "b_bytes": 4672512,
+          "c_bytes": 479232
+        },
+        "weight_bits": 8
+      },
+      {
+        "activation_bits": 8,
+        "arithmetic_intensity_macs_per_byte": 3.8048780487804876,
+        "ddr_bytes": 3274752,
+        "idealized_cycles": 12480,
+        "mac_utilization": 0.975,
+        "macs": 12460032,
+        "name": "attention_output",
+        "padded_macs": 12779520,
+        "shape": {
+          "k": 312,
+          "m": 128,
+          "n": 312
+        },
+        "tile_grid": {
+          "k_tiles": 20,
+          "m_tiles": 16,
+          "n_tiles": 39
+        },
+        "tile_invocations": 12480,
+        "traffic": {
+          "a_bytes": 1557504,
+          "b_bytes": 1557504,
+          "c_bytes": 159744
+        },
+        "weight_bits": 8
+      },
+      {
+        "activation_bits": 8,
+        "arithmetic_intensity_macs_per_byte": 3.8048780487804876,
+        "ddr_bytes": 12595200,
+        "idealized_cycles": 48000,
+        "mac_utilization": 0.975,
+        "macs": 47923200,
+        "name": "ffn_expand",
+        "padded_macs": 49152000,
+        "shape": {
+          "k": 312,
+          "m": 128,
+          "n": 1200
+        },
+        "tile_grid": {
+          "k_tiles": 20,
+          "m_tiles": 16,
+          "n_tiles": 150
+        },
+        "tile_invocations": 48000,
+        "traffic": {
+          "a_bytes": 5990400,
+          "b_bytes": 5990400,
+          "c_bytes": 614400
+        },
+        "weight_bits": 8
+      },
+      {
+        "activation_bits": 8,
+        "arithmetic_intensity_macs_per_byte": 3.9473684210526314,
+        "ddr_bytes": 12140544,
+        "idealized_cycles": 46800,
+        "mac_utilization": 1.0,
+        "macs": 47923200,
+        "name": "ffn_project",
+        "padded_macs": 47923200,
+        "shape": {
+          "k": 1200,
+          "m": 128,
+          "n": 312
+        },
+        "tile_grid": {
+          "k_tiles": 75,
+          "m_tiles": 16,
+          "n_tiles": 39
+        },
+        "tile_invocations": 46800,
+        "traffic": {
+          "a_bytes": 5990400,
+          "b_bytes": 5990400,
+          "c_bytes": 159744
+        },
+        "weight_bits": 8
+      }
+    ]
+  }
+}

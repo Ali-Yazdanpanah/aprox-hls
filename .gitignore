@@ -7,8 +7,11 @@ __pycache__/
 build/
 dist/
 
-# generated / build outputs
+# generated / build outputs. build-synth holds Vivado's .Xil scratch tree,
+# which runs to hundreds of thousands of lines per implementation; the
+# measurements themselves are copied into docs/measurements/ and tracked.
 build-sim/
+build-synth/
 obj_dir/
 *.vcd
 *.log

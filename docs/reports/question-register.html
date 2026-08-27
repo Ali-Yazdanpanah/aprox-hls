@@ -1,0 +1,655 @@
+<title>The Question Register</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+
+<style>
+:root {
+  --ground: #F7F8FA; --surface: #FFFFFF; --surface-sunk: #EFF2F6;
+  --ink: #16202B; --ink-muted: #5A6875; --ink-faint: #8A97A4;
+  --rule: #DDE3EA; --rule-strong: #C3CDD8;
+  --accent: #1F5C7A; --accent-soft: #E3EEF4;
+  --settled: #0E7C6B; --settled-soft: #DFF0EC;
+  --provisional: #A8752A; --provisional-soft: #F7EEDD;
+  --open: #4A5C8C; --open-soft: #E6EAF5;
+  --alert: #A8432A;
+  --shadow: 0 1px 2px rgba(22,32,43,.06), 0 8px 24px -12px rgba(22,32,43,.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #0E1620; --surface: #16202B; --surface-sunk: #1B2733;
+    --ink: #E4EAF0; --ink-muted: #9BAAB9; --ink-faint: #74838F;
+    --rule: #26333F; --rule-strong: #354552;
+    --accent: #6FB4D6; --accent-soft: #16303E;
+    --settled: #3CBFA6; --settled-soft: #10322D;
+    --provisional: #D9A85A; --provisional-soft: #33280F;
+    --open: #93A6DE; --open-soft: #1C2338;
+    --alert: #E2765A;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #0E1620; --surface: #16202B; --surface-sunk: #1B2733;
+  --ink: #E4EAF0; --ink-muted: #9BAAB9; --ink-faint: #74838F;
+  --rule: #26333F; --rule-strong: #354552;
+  --accent: #6FB4D6; --accent-soft: #16303E;
+  --settled: #3CBFA6; --settled-soft: #10322D;
+  --provisional: #D9A85A; --provisional-soft: #33280F;
+  --open: #93A6DE; --open-soft: #1C2338;
+  --alert: #E2765A;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.6);
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: 16.5px; line-height: 1.6; -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 28px 96px; }
+.col { max-width: 68ch; }
+
+h1, h2, h3, .eyebrow, .chip, .qid, .count-label { font-family: Archivo, "Helvetica Neue", Arial, sans-serif; }
+code, .qid, .count-value { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+header.masthead { border-bottom: 1px solid var(--rule); padding: 72px 0 36px; }
+.kicker {
+  font-family: Archivo, sans-serif; font-size: 12px; font-weight: 600;
+  letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 20px;
+}
+h1 {
+  font-size: clamp(38px, 6vw, 62px); font-weight: 700; letter-spacing: -.028em;
+  line-height: 1.04; margin: 0 0 20px; text-wrap: balance;
+}
+.standfirst {
+  font-size: clamp(18px, 2vw, 21px); line-height: 1.5; color: var(--ink-muted);
+  margin: 0; max-width: 62ch; text-wrap: pretty;
+}
+
+.counts {
+  display: grid; gap: 1px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  background: var(--rule); border: 1px solid var(--rule); border-radius: 4px;
+  overflow: hidden; margin: 36px 0 0;
+}
+.count { background: var(--surface); padding: 18px 18px; }
+.count-value { font-size: 32px; font-weight: 600; letter-spacing: -.02em; line-height: 1; display: block; }
+.count-value.s { color: var(--settled); }
+.count-value.p { color: var(--provisional); }
+.count-value.o { color: var(--open); }
+.count-label {
+  font-size: 10.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--ink-faint); margin-top: 9px; display: block; line-height: 1.45;
+}
+
+section { padding-top: 56px; }
+.eyebrow {
+  font-size: 11.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--accent); display: flex; align-items: center; gap: 12px; margin: 0 0 14px;
+}
+.eyebrow::after { content: ""; height: 1px; flex: 1; background: var(--rule); }
+h2 {
+  font-size: clamp(25px, 3.2vw, 33px); font-weight: 700; letter-spacing: -.02em;
+  line-height: 1.14; margin: 0 0 16px; text-wrap: balance;
+}
+h3 {
+  font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--ink-muted); margin: 36px 0 14px;
+}
+p { margin: 0 0 16px; }
+.col > p:last-child { margin-bottom: 0; }
+strong { font-weight: 600; }
+code { font-size: .85em; background: var(--surface-sunk); padding: .1em .36em; border-radius: 3px; border: 1px solid var(--rule); }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+
+/* --- the register --- */
+.register { display: grid; gap: 10px; margin: 0 0 8px; }
+
+.q {
+  display: grid; grid-template-columns: 52px 1fr; gap: 0;
+  background: var(--surface); border: 1px solid var(--rule);
+  border-radius: 4px; overflow: hidden; box-shadow: var(--shadow);
+}
+.q-rail {
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 16px 0; font-size: 11.5px; font-weight: 600; letter-spacing: .02em;
+}
+.q.settled .q-rail { background: var(--settled-soft); color: var(--settled); }
+.q.provisional .q-rail { background: var(--provisional-soft); color: var(--provisional); }
+.q.open .q-rail { background: var(--open-soft); color: var(--open); }
+
+.q-body { padding: 15px 20px 16px; min-width: 0; }
+.q-text { font-weight: 600; font-size: 16.5px; line-height: 1.45; margin: 0 0 7px; }
+.q-answer { margin: 0; font-size: 15.5px; line-height: 1.5; color: var(--ink-muted); }
+.q-answer b { color: var(--ink); font-weight: 600; }
+.q-evidence {
+  margin: 9px 0 0; font-family: "IBM Plex Mono", monospace; font-size: 11.5px;
+  color: var(--ink-faint); line-height: 1.5;
+}
+
+.q.decisive { border-color: var(--alert); }
+.flag {
+  display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 10px;
+  font-family: Archivo, sans-serif; font-size: 10px; font-weight: 600;
+  letter-spacing: .07em; text-transform: uppercase;
+  background: var(--alert); color: #fff; vertical-align: 2px;
+}
+
+.legend {
+  display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 28px 0 0;
+  padding: 16px 18px; border: 1px solid var(--rule); border-radius: 4px;
+  background: var(--surface-sunk); font-size: 14.5px; color: var(--ink-muted);
+}
+.legend div { display: flex; align-items: center; gap: 9px; }
+.swatch { width: 11px; height: 11px; border-radius: 2px; flex: none; }
+.swatch.s { background: var(--settled); }
+.swatch.p { background: var(--provisional); }
+.swatch.o { background: var(--open); }
+
+.pull {
+  border-left: 3px solid var(--accent); padding: 4px 0 4px 22px; margin: 30px 0;
+  font-size: 20px; line-height: 1.45; max-width: 58ch;
+}
+
+footer {
+  margin-top: 72px; padding-top: 24px; border-top: 1px solid var(--rule);
+  font-family: "IBM Plex Mono", monospace; font-size: 12.5px;
+  color: var(--ink-faint); line-height: 1.8;
+}
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <p class="kicker">lutnn-compiler &middot; open questions</p>
+  <h1>The Question Register</h1>
+  <p class="standfirst">
+    Forty questions this project has raised. Nineteen are settled on post-route measurement
+    or exhaustive proof. Six were answered and then un-answered when the routing gate
+    discredited the proxy they rested on. Fifteen have never been measured &mdash; and the
+    two that matter most have never been started.
+  </p>
+  <div class="counts">
+    <div class="count"><span class="count-value s">19</span><span class="count-label">Settled</span></div>
+    <div class="count"><span class="count-value p">6</span><span class="count-label">Provisional &mdash; proxy discredited</span></div>
+    <div class="count"><span class="count-value o">15</span><span class="count-label">Open &mdash; never measured</span></div>
+    <div class="count"><span class="count-value">3</span><span class="count-label">Decisive for what happens next</span></div>
+  </div>
+  <div class="legend">
+    <div><span class="swatch s"></span> Post-place-and-route, or exhaustive bit-exact proof</div>
+    <div><span class="swatch p"></span> Answered on Yosys numbers the gate showed unreliable</div>
+    <div><span class="swatch o"></span> Never measured</div>
+  </div>
+</header>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">Settled</p>
+    <h2>What we actually know</h2>
+  </div>
+
+  <h3>The compiler</h3>
+  <div class="register">
+    <div class="q settled">
+      <div class="q-rail">A1</div>
+      <div class="q-body">
+        <p class="q-text">Is this a compiler, or a generator?</p>
+        <p class="q-answer">A compiler. <b>Two real front ends</b> &mdash; a static
+          <code>linalg.quantized_matmul</code> and the attention chain &mdash; parse and
+          verify standard MLIR, then lower to a verified <code>hw</code>/<code>comb</code>/<code>seq</code>
+          seam that CIRCT exports to SystemVerilog.</p>
+        <p class="q-evidence">lutc/linalg.py, lutc/attention.py</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">A2</div>
+      <div class="q-body">
+        <p class="q-text">Does xDSL earn its place, or is it just a verifier?</p>
+        <p class="q-answer">It earns it. xDSL parses <code>linalg</code> and
+          <code>tensor</code>, which the CIRCT bundled in <code>pycde 0.11.0</code> does not
+          register at all. Without it there is no front end.</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">A3</div>
+      <div class="q-body">
+        <p class="q-text">Which operations are safe to emit?</p>
+        <p class="q-answer">Exactly <code>VERIFIED_OPS</code>, admitted only after a full
+          print &rarr; parse &rarr; lower &rarr; export round trip. <code>comb.sub</code>,
+          <code>shru</code> and <code>shrs</code> were admitted on that evidence;
+          <b><code>seq.firmem</code> was refused</b> &mdash; it parses but will not lower in
+          this toolchain, and parsing is not the gate.</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">A4</div>
+      <div class="q-body">
+        <p class="q-text">Does transposing K cost hardware?</p>
+        <p class="q-answer"><b>No.</b> <code>S[i][j]</code> reads a row of Q against a row of
+          K, so the transpose changes which bits are gathered and no gate implements it.</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">A5</div>
+      <div class="q-body">
+        <p class="q-text">Does requantization cost hardware?</p>
+        <p class="q-answer"><b>No.</b> <code>trunci(shrsi(x, s))</code> to <code>act_bits</code>
+          is exactly <code>comb.extract</code> of bits <code>[s, s+act)</code> &mdash; a bit
+          field, not a shifter.</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>TinyBERT shape</h3>
+  <div class="register">
+    <div class="q settled">
+      <div class="q-rail">B1</div>
+      <div class="q-body">
+        <p class="q-text">What are the Q/K/V and QK<sup>T</sup> dimensions?</p>
+        <p class="q-answer">Per head: projections <code>128&times;312 @ 312&times;26</code>,
+          scores <code>128&times;26 @ 26&times;128</code>. 12.46M MACs per projection,
+          5.11M for scores, 42.49M for the attention front per layer.</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">B2</div>
+      <div class="q-body">
+        <p class="q-text">Where is the arithmetic actually concentrated?</p>
+        <p class="q-answer"><b>FFN 61.4%</b>, Q/K/V 24%, attention output 8%, and
+          QK<sup>T</sup> plus scores&times;V only <b>6.6%</b>. We spent most of this work on
+          the smallest slice &mdash; and the one where both operands are dynamic, so no
+          weight can be baked into anything.</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>The LUT question</h3>
+  <div class="register">
+    <div class="q settled">
+      <div class="q-rail">C1</div>
+      <div class="q-body">
+        <p class="q-text">Does an activation-indexed table beat arithmetic?</p>
+        <p class="q-answer"><b>Only below four activation bits.</b> Crossover sits between 3
+          and 4; area-delay runs 0.20&times; / 0.63&times; / 1.34&times; / 1.31&times; /
+          2.54&times; at 2/3/4/6/8 bits. TinyBERT's operating point is 2.54&times; on the
+          wrong side.</p>
+        <p class="q-evidence">post-P&amp;R, Artix-7, registered, 4 ns constraint</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">C2</div>
+      <div class="q-body">
+        <p class="q-text">Why does it fail above four bits?</p>
+        <p class="q-answer">The address width sits in the exponent &mdash;
+          <code>2^(fan_in &times; act_bits)</code> &mdash; and baking weights into the table
+          gives every output channel its own copy, so nothing is shared.</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">C3</div>
+      <div class="q-body">
+        <p class="q-text">Does indexing by weights instead remove that requirement?</p>
+        <p class="q-answer"><b>Yes.</b> Activation precision leaves the exponent entirely and
+          only widens each entry, and one table serves every output channel.</p>
+      </div>
+    </div>
+    <div class="q settled decisive">
+      <div class="q-rail">C4</div>
+      <div class="q-body">
+        <p class="q-text">Does the weight-indexed orientation win post-route at int8?<span class="flag">No</span></p>
+        <p class="q-answer"><b>0.69&times; at N=32, 1.13&times; at N=64.</b> Yosys had
+          predicted 1.61&times; and 1.65&times;. Vivado maps constant multiplies onto hardened
+          carry chains and compresses the arithmetic control 1.79&ndash;3.13&times;, against
+          only 1.40&ndash;1.45&times; for our adder trees. The advantage was the proxy's
+          weakness, not our lowering's strength.</p>
+        <p class="q-evidence">xc7a200tfbg676-2, out-of-context, 4 ns</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">C5</div>
+      <div class="q-body">
+        <p class="q-text">Is Yosys a reliable proxy for ranking configurations?</p>
+        <p class="q-answer"><b>No.</b> It overstates the arithmetic baseline by
+          1.79&ndash;3.13&times;, and the error is <em>size-dependent</em>, so it does not
+          even cancel between configurations. That is the property a ranking proxy needs and
+          this one lacks.</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">C6</div>
+      <div class="q-body">
+        <p class="q-text">Which of LUT Tensor Core's four refinements transfer to FPGA?</p>
+        <p class="q-answer"><b>Two of four.</b> Exact widths pay (but help the control more
+          than the table). Group-size sweep pays. <b>Sparse table build does nothing</b> &mdash;
+          the synthesizer already eliminates unreferenced entries. <b>Symmetrisation is
+          actively harmful</b>, 5.5&ndash;10.7% worse: it halves table <em>storage</em>, and
+          ours are adders with no storage to halve.</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">C7</div>
+      <div class="q-body">
+        <p class="q-text">Why do the published papers report 4&ndash;6&times; and we do not?</p>
+        <p class="q-answer">Five reasons, and only one is about engineering quality.
+          <b>Baseline convention</b> &mdash; they compare against runtime multipliers or
+          dequantization, so the 5.5&times; constant-folding factor sits inside their headline.
+          <b>Permitted approximation.</b> <b>Vendor primitive instantiation.</b>
+          <b>ASIC substrate</b> with no hardened carry chain to lose to. <b>Lower-precision
+          operating points.</b> By their convention our figure is 11.8&times;, not 1.6&times;.</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>Functional units</h3>
+  <div class="register">
+    <div class="q settled">
+      <div class="q-rail">D1</div>
+      <div class="q-body">
+        <p class="q-text">What does one int8 multiplier cost?</p>
+        <p class="q-answer">In fabric: <b>149 LUT</b> with runtime operands,
+          <b>27 LUT</b> against a constant. In the DSP flow: <b>1 DSP</b> either way.</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">D2</div>
+      <div class="q-body">
+        <p class="q-text">How much is freezing the weights worth on its own?</p>
+        <p class="q-answer"><b>5.5&times;</b> at unit level, confirming 5.48&ndash;7.18&times;
+          measured independently at block level. This is constant folding, not a compiler
+          contribution &mdash; but it is most of what the literature's headline ratios
+          contain.</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">D3</div>
+      <div class="q-body">
+        <p class="q-text">Does the constant-weight advantage survive the DSP flow?</p>
+        <p class="q-answer"><b>No.</b> Yosys spends a DSP on a constant multiply just as
+          readily as on a runtime one. The entire advantage exists only in fabric.</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>The earlier ledger</h3>
+  <div class="register">
+    <div class="q settled">
+      <div class="q-rail">E1</div>
+      <div class="q-body">
+        <p class="q-text">Do exactness-preserving restructurings pay?</p>
+        <p class="q-answer">Six were measured and none did. Cone fusion <b>1.00&times; on the
+          control</b> &mdash; it had been measuring dead code. Table decomposition parity.
+          Don't-care fills <b>2.6&ndash;6.4&times; worse</b>. NPN sharing and identical-table
+          sharing both <b>0%</b>.</p>
+      </div>
+    </div>
+    <div class="q settled">
+      <div class="q-rail">E2</div>
+      <div class="q-body">
+        <p class="q-text">Which accuracy levers work?</p>
+        <p class="q-answer">QAT cuts quantization cost from 11 points to 0.06. Depth buys
+          about a point and needs per-neuron normalization to be trainable at all. Polynomial
+          neurons: no gain. LLNN-style learned tables: <b>11 points worse</b> on JSC.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">Provisional</p>
+    <h2>Answered, then un-answered</h2>
+    <p>
+      These rested on Yosys cell counts. C5 showed that proxy misranks, and it misranks by a
+      size-dependent factor, so neither the magnitudes nor the orderings can be relied on.
+      The <em>directions</em> of the ablation verdicts probably hold, because they failed for
+      structural reasons rather than numerical ones &mdash; but that is an argument, not a
+      measurement.
+    </p>
+  </div>
+
+  <div class="register">
+    <div class="q provisional">
+      <div class="q-rail">F1</div>
+      <div class="q-body">
+        <p class="q-text">The 1.5&ndash;1.6&times; int8 shared-table advantage.</p>
+        <p class="q-answer"><b>Superseded.</b> Post-route it is 0.69&times; and 1.13&times;.</p>
+      </div>
+    </div>
+    <div class="q provisional">
+      <div class="q-rail">F2</div>
+      <div class="q-body">
+        <p class="q-text">11.8&times; against a runtime-weight matmul.</p>
+        <p class="q-answer">Yosys-derived, never routed. The runtime baseline cannot be
+          strength-reduced, so it should compress less than the constant-weight control did
+          &mdash; but that is a prediction, not a number.</p>
+      </div>
+    </div>
+    <div class="q provisional">
+      <div class="q-rail">F3</div>
+      <div class="q-body">
+        <p class="q-text">14.8&times; more concurrent channels than a DSP implementation.</p>
+        <p class="q-answer">Built on Yosys per-channel costs. The DSP side of the comparison
+          is solid; the fabric side is not.</p>
+      </div>
+    </div>
+    <div class="q provisional">
+      <div class="q-rail">F4</div>
+      <div class="q-body">
+        <p class="q-text">The ternary 1.28&ndash;1.45&times; channel sweep.</p>
+        <p class="q-answer">Never routed. Given C4, expect it to shrink or invert.</p>
+      </div>
+    </div>
+    <div class="q provisional">
+      <div class="q-rail">F5</div>
+      <div class="q-body">
+        <p class="q-text">Optimal group size (g=4 ternary, g=5 int8).</p>
+        <p class="q-answer">Ranked by the proxy that C5 showed cannot rank.</p>
+      </div>
+    </div>
+    <div class="q provisional">
+      <div class="q-rail">F6</div>
+      <div class="q-body">
+        <p class="q-text">The ablation magnitudes.</p>
+        <p class="q-answer">1.39&times; for exact widths, 5.5&ndash;10.7% for symmetrisation.
+          Directions likely hold; magnitudes do not.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">Open</p>
+    <h2>Never measured</h2>
+  </div>
+
+  <h3>Decides whether the current line continues</h3>
+  <div class="register">
+    <div class="q open decisive">
+      <div class="q-rail">G1</div>
+      <div class="q-body">
+        <p class="q-text">Does the advantage keep growing with N?<span class="flag">Decisive</span></p>
+        <p class="q-answer">Two post-route points, 0.69&times; &rarr; 1.13&times;. The trend
+          is steep and in our favour, but two points is not a trend. <b>N=128 is two Vivado
+          runs</b> and settles whether anything downstream is worth doing.</p>
+      </div>
+    </div>
+    <div class="q open">
+      <div class="q-rail">G2</div>
+      <div class="q-body">
+        <p class="q-text">Does it win at FFN width, N=1200?</p>
+        <p class="q-answer">61.4% of an encoder layer, constant weights, ten times the width
+          where the advantage was last climbing. Conditional on G1.</p>
+      </div>
+    </div>
+    <div class="q open">
+      <div class="q-rail">G3</div>
+      <div class="q-body">
+        <p class="q-text">Why is the table's F<sub>max</sub> worse, and degrading?</p>
+        <p class="q-answer">0.93&times; at N=32, 0.87&times; at N=64. Even where area improves,
+          the speed penalty is eating it. Unexplained.</p>
+      </div>
+    </div>
+    <div class="q open">
+      <div class="q-rail">G4</div>
+      <div class="q-body">
+        <p class="q-text">Why did the arithmetic control scale superlinearly post-route?</p>
+        <p class="q-answer">9,099 &rarr; 28,074 LUT for a 2&times; width increase. Weights are
+          prefix-stable, so N=64 genuinely contains N=32. Unexplained, and it makes the two
+          data points harder to trust.</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>Methodology</h3>
+  <div class="register">
+    <div class="q open">
+      <div class="q-rail">H1</div>
+      <div class="q-body">
+        <p class="q-text">Which other Yosys-derived results survive routing?</p>
+        <p class="q-answer">Only the activation-indexed crossover (C1) has post-P&amp;R
+          backing. Everything else in the ledger is unverified against a real flow.</p>
+      </div>
+    </div>
+    <div class="q open">
+      <div class="q-rail">H2</div>
+      <div class="q-body">
+        <p class="q-text">Does Yosys shrink a 16-bit multiplier to an 8&times;8 core?</p>
+        <p class="q-answer">Unknown. The probe built to answer this was <b>vacuous</b> &mdash;
+          the "narrow" width computed to 16, so it measured the same design twice. The
+          216.7 LUT-per-MAC runtime figure carries an unquantified question mark.</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>The accuracy void</h3>
+  <div class="register">
+    <div class="q open decisive">
+      <div class="q-rail">I1</div>
+      <div class="q-body">
+        <p class="q-text">Does TinyBERT hold accuracy at any low-bit setting?<span class="flag">Never started</span></p>
+        <p class="q-answer"><b>We have never trained or evaluated one.</b> The repository's own
+          low-bit study states explicitly that its W8/W4/mixed/ternary figures are synthetic
+          classifier agreement against a random reference &mdash; not task accuracy. Every
+          paper in this field has an accuracy table. We have none.</p>
+      </div>
+    </div>
+    <div class="q open">
+      <div class="q-rail">I2</div>
+      <div class="q-body">
+        <p class="q-text">Is there an accuracy-versus-area curve for our approach?</p>
+        <p class="q-answer">None exists. Our comparisons are deliberately bit-exact, which
+          means we have no accuracy axis to trade along &mdash; and no measurement of what
+          trading would buy.</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>Decisions deferred</h3>
+  <div class="register">
+    <div class="q open">
+      <div class="q-rail">J1</div>
+      <div class="q-body">
+        <p class="q-text">Accept the seam's ceiling, or build a gated escape hatch for
+          vendor primitives?</p>
+        <p class="q-answer">Deferred four times. C4 makes it more pressing, not less:
+          hardened carry chains are what beat us, and hand-packed <code>LUT6_2</code>
+          primitives are precisely how LUTMUL beats carry chains.</p>
+      </div>
+    </div>
+    <div class="q open">
+      <div class="q-rail">J2</div>
+      <div class="q-body">
+        <p class="q-text">Should we accept approximation?</p>
+        <p class="q-answer">Never seriously considered. It is what LUT-NN's and MADDNESS's
+          results rest on, and our equivalence gate forbids it by construction.</p>
+      </div>
+    </div>
+  </div>
+
+  <h3>System level</h3>
+  <div class="register">
+    <div class="q open">
+      <div class="q-rail">K1</div>
+      <div class="q-body">
+        <p class="q-text">Does hoisting the precompute across tiles help?</p>
+        <p class="q-answer">The last of the four refinements never measured, and the one whose
+          reference implementation reports the largest redundancy removed.</p>
+      </div>
+    </div>
+    <div class="q open decisive">
+      <div class="q-rail">K2</div>
+      <div class="q-body">
+        <p class="q-text">What does a complete accelerator cost?<span class="flag">Never started</span></p>
+        <p class="q-answer">No end-to-end design, no AXI or DDR wrapper, no board bring-up.
+          Every generated block is a bare compute kernel with wide test ports.</p>
+      </div>
+    </div>
+    <div class="q open">
+      <div class="q-rail">K3</div>
+      <div class="q-body">
+        <p class="q-text">What is the real throughput on a real workload?</p>
+        <p class="q-answer">Unmeasured. The TinyBERT timings in the repository are analytic
+          roofline and schedule models, explicitly labelled as lower bounds.</p>
+      </div>
+    </div>
+    <div class="q open">
+      <div class="q-rail">K4</div>
+      <div class="q-body">
+        <p class="q-text">Can memory live inside the verified seam?</p>
+        <p class="q-answer">Not currently. <code>seq.firmem</code> parses but will not lower
+          in the pinned toolchain, so BRAM stays outside the seam behind an analytic model
+          and the inference is unvalidated.</p>
+      </div>
+    </div>
+    <div class="q open">
+      <div class="q-rail">K5</div>
+      <div class="q-body">
+        <p class="q-text">What does any of this cost on the ZCU102?</p>
+        <p class="q-answer">Unknown. The installed Vivado licence does not cover
+          <code>xczu9eg</code> synthesis, so every ZCU102 figure in the repository is
+          analytic. All measurements are Artix-7.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">Shape</p>
+    <h2>What the register says about the project</h2>
+    <p>
+      The mechanism questions are in good shape. We know what costs what, why the crossover
+      sits where it does, which published refinements transfer and which do not, and &mdash;
+      as of the routing gate &mdash; that our own measurement proxy cannot be trusted to rank.
+      Those are real answers and several are publishable as negative results.
+    </p>
+    <p class="pull">
+      Almost every settled question is about mechanism. Almost every open one is about
+      outcome.
+    </p>
+    <p>
+      <b>I1</b> and <b>K2</b> &mdash; accuracy and a complete system &mdash; are the two any
+      paper in this field would need, and neither has been started. <b>G1</b> is the cheap one
+      that decides whether the current line continues at all: two Vivado runs at N=128,
+      roughly forty minutes, against a trend of 0.69&times; &rarr; 1.13&times; that is either
+      about to cross into useful territory or about to flatten at parity.
+    </p>
+    <p>
+      Nothing downstream of G1 should start before G1 answers.
+    </p>
+  </div>
+</section>
+
+<footer>
+  Sources: <code>lutc/attention.py</code>, <code>lutc/lutdot.py</code>, <code>lutc/tmac.py</code>,
+  <code>lutc/vivado.py</code>. Measurements: <code>scripts/attention_lutnn_timing.py</code>,
+  <code>scripts/tmac_ablation.py</code>, <code>scripts/int8_functional_units.py</code>,
+  <code>scripts/int8_routing_gate.py</code>.
+  <br>
+  Every settled area figure is gated on exhaustive bit-exact equivalence between the lowerings
+  compared. Provisional entries are recorded rather than deleted, with the number that
+  superseded them.
+</footer>
+
+</div>

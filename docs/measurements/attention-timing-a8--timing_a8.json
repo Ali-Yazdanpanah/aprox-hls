@@ -1,0 +1,42 @@
+[
+  {
+    "shape": "scores",
+    "k": 26,
+    "style": "arith",
+    "act_bits": 8,
+    "fan_in": 0,
+    "addr_bits": 8,
+    "part": "xc7a200tfbg676-2",
+    "luts": 323,
+    "lut_logic": 323,
+    "flip_flops": 56,
+    "muxf": 0,
+    "carry": 75,
+    "slices": 108,
+    "wns_ns": -7.417,
+    "achieved_ns": 11.417,
+    "fmax_mhz": 87.58868354208636,
+    "met_timing": false,
+    "seconds": 245.4
+  },
+  {
+    "shape": "scores",
+    "k": 26,
+    "style": "lut",
+    "act_bits": 8,
+    "fan_in": 1,
+    "addr_bits": 8,
+    "part": "xc7a200tfbg676-2",
+    "luts": 966,
+    "lut_logic": 966,
+    "flip_flops": 240,
+    "muxf": 323,
+    "carry": 64,
+    "slices": 281,
+    "wns_ns": -5.681,
+    "achieved_ns": 9.681000000000001,
+    "fmax_mhz": 103.29511414110111,
+    "met_timing": false,
+    "seconds": 298.1
+  }
+]
