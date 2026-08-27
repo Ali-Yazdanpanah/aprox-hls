@@ -20,6 +20,8 @@ above produces it, everything below consumes it and does not change.
     lower     walk a verified network -> hw/comb/seq text, plus the software golden
     neuron    weights -> truth table
     linalg    static linalg.quantized_matmul -> hw/comb/seq text
+    attention Q/K/V projections and QK^T, as Linalg and as hardware
+    lutdot    one dot product two ways -- constant-weight arithmetic, or LUT cones
 
 **Optimization.** One pass, and it decides rather than always firing.
 
@@ -37,8 +39,15 @@ up under ``docs/``. Each was measured, each is documented, and each was removed 
 stopped being on the path forward. Git history has the code.
 """
 
+from lutc.attention import (
+    AttentionSpec,
+    generate_attention_mlir,
+    lower_attention_to_hw,
+    parse_attention_mlir,
+)
 from lutc.linalg import generate_linalg_matmul_mlir, lower_linalg_to_hw
 from lutc.lowbit import classifier_agreement_study, mixed_w2_w4, symmetric_w4, ternary_weights
+from lutc.lutdot import LutDotSpec, arith_dot_mlir, evaluate_dot, lut_dot_mlir
 from lutc.streaming import ZCU102_DDR, build_encoder_schedule, tinybert_estimate
 from lutc.synth import FLOWS, SynthResult, synthesize_sv
 from lutc.tiled import (
@@ -63,6 +72,8 @@ from lutc.verilog import CirctError, circt_parse_check, emit_verilog
 
 __all__ = [
     "FLOWS",
+    "AttentionSpec",
+    "LutDotSpec",
     "CirctError",
     "SynthResult",
     "GemmWorkload",
@@ -78,14 +89,20 @@ __all__ = [
     "ZCU102_DDR",
     "ZCU102_TARGET",
     "build_encoder_schedule",
+    "arith_dot_mlir",
     "circt_parse_check",
     "classifier_agreement_study",
     "emit_verilog",
+    "evaluate_dot",
+    "generate_attention_mlir",
     "generate_linalg_matmul_mlir",
     "generate_tile_mlir",
     "lower_linalg_to_hw",
     "load_model_npz",
+    "lower_attention_to_hw",
+    "lut_dot_mlir",
     "mixed_w2_w4",
+    "parse_attention_mlir",
     "save_model_npz",
     "symmetric_w4",
     "synthesize_sv",
