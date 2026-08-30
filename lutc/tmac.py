@@ -100,10 +100,15 @@ class _Ranged:
     width tracking existed. Keeping both makes the saving measurable.
     """
 
-    def __init__(self, body: _Body, fixed_width: int, *, exact: bool) -> None:
+    def __init__(
+        self, body: _Body, fixed_width: int, *, exact: bool, mode: str = "tree"
+    ) -> None:
+        if mode not in ("tree", "carry_save"):
+            raise ValueError(f"unknown reduction {mode!r}")
         self.body = body
         self.fixed_width = fixed_width
         self.exact = exact
+        self.mode = mode
 
     def _target(self, low: int, high: int) -> int:
         return signed_bits_for(low, high) if self.exact else self.fixed_width
@@ -165,17 +170,87 @@ class _Ranged:
         )
         return _Val(out, width, value.low << amount, value.high << amount)
 
+    def _shift_left_one(self, name: str, width: int) -> str:
+        """``x << 1`` truncated to ``width`` -- concatenation, not a shifter."""
+        low = self.body.extract(name, width, 0, width - 1)
+        pad = self.body.fresh()
+        self.body.emit(f"{pad} = hw.constant 0 : i1")
+        out = self.body.fresh()
+        self.body.emit(f"{out} = comb.concat {low}, {pad} : i{width - 1}, i1")
+        return out
+
+    def _compress(self, a: str, b: str, c: str, width: int) -> tuple[str, str]:
+        """A 3:2 compressor: three words in, two words with the same total.
+
+        Each output bit depends only on the three input bits in its own column,
+        so this costs one level of logic regardless of width -- no carry travels
+        sideways. The identity ``a + b + c == sum + (carry << 1)`` holds on the
+        raw bit patterns, hence modulo ``2**width``, which is all that is needed
+        provided the final total fits in ``width`` bits.
+
+        Carry is the majority function, spelled ``(a & b) | (c & (a ^ b))`` so
+        that the ``a ^ b`` term is shared with the sum.
+        """
+        parity = self.body.fresh()
+        self.body.emit(f"{parity} = comb.xor {a}, {b} : i{width}")
+        total = self.body.fresh()
+        self.body.emit(f"{total} = comb.xor {parity}, {c} : i{width}")
+        both = self.body.fresh()
+        self.body.emit(f"{both} = comb.and {a}, {b} : i{width}")
+        either = self.body.fresh()
+        self.body.emit(f"{either} = comb.and {c}, {parity} : i{width}")
+        carry = self.body.fresh()
+        self.body.emit(f"{carry} = comb.or {both}, {either} : i{width}")
+        return total, self._shift_left_one(carry, width)
+
     def reduce(self, values: list[_Val]) -> _Val:
-        """Balanced tree, so depth is logarithmic and widths grow gradually."""
-        level = list(values)
-        while len(level) > 1:
-            nxt: list[_Val] = []
-            for index in range(0, len(level) - 1, 2):
-                nxt.append(self.add(level[index], level[index + 1]))
-            if len(level) % 2:
-                nxt.append(level[-1])
-            level = nxt
-        return level[0]
+        """Sum a list of values, by whichever reduction this instance was built for.
+
+        ``tree`` is a balanced binary tree of full carry-propagating adds, so the
+        depth is ``log2(n)`` *additions* and each one waits for its carry to cross
+        the whole width. Widths ramp gradually, which keeps the early levels narrow.
+
+        ``carry_save`` defers every carry instead. Triples collapse to pairs at one
+        level of logic each until two words remain, and only then is a single
+        carry-propagating add paid for. The depth becomes ``log1.5(n)`` cheap levels
+        plus one real addition. The price is that every word sits at the final
+        accumulator width from the outset -- a compressor's output is full-width by
+        nature -- so the width ramping that ``tree`` enjoys is given up. Which of
+        those two effects dominates is exactly what this switch exists to measure.
+        """
+        if not values:
+            raise ValueError("nothing to reduce")
+        if self.mode == "tree" or len(values) < 3:
+            level = list(values)
+            while len(level) > 1:
+                nxt: list[_Val] = []
+                for index in range(0, len(level) - 1, 2):
+                    nxt.append(self.add(level[index], level[index + 1]))
+                if len(level) % 2:
+                    nxt.append(level[-1])
+                level = nxt
+            return level[0]
+
+        low = sum(value.low for value in values)
+        high = sum(value.high for value in values)
+        width = max(signed_bits_for(low, high), *(value.width for value in values))
+
+        words = [self.at(value, width) for value in values]
+        while len(words) > 2:
+            nxt: list[str] = []
+            for index in range(0, len(words) - 2, 3):
+                total, carry = self._compress(
+                    words[index], words[index + 1], words[index + 2], width
+                )
+                nxt.extend((total, carry))
+            nxt.extend(words[len(words) - len(words) % 3 :])
+            words = nxt
+
+        if len(words) == 1:
+            return _Val(words[0], width, low, high)
+        out = self.body.fresh()
+        self.body.emit(f"{out} = comb.add {words[0]}, {words[1]} : i{width}")
+        return _Val(out, width, low, high)
 
 
 @dataclass(frozen=True)
@@ -190,6 +265,7 @@ class TmacSpec:
     exact_width: bool = True
     sparse_build: bool = True
     symmetric: bool = False
+    reduction: str = "tree"
 
     def __post_init__(self) -> None:
         if not self.weights or not self.weights[0]:
@@ -209,6 +285,8 @@ class TmacSpec:
             raise ValueError(f"act_bits must be >= 2, got {self.act_bits}")
         if not 1 <= self.group <= 12:
             raise ValueError(f"group must be in [1, 12], got {self.group}")
+        if self.reduction not in ("tree", "carry_save"):
+            raise ValueError(f"unknown reduction {self.reduction!r}")
 
     @property
     def w_bits(self) -> int:
@@ -295,14 +373,15 @@ class TmacSpec:
     def arith_name(self) -> str:
         suffix = "_reg" if self.registered else ""
         width = "e" if self.exact_width else ""
-        return f"{self.label}_arith_k{self.k}_n{self.n}_a{self.act_bits}{width}{suffix}"
+        csa = "_csa" if self.reduction == "carry_save" else ""
+        return f"{self.label}_arith_k{self.k}_n{self.n}_a{self.act_bits}{width}{csa}{suffix}"
 
     @property
     def tmac_name(self) -> str:
         suffix = "_reg" if self.registered else ""
         return (
             f"{self.label}_tmac_k{self.k}_n{self.n}_a{self.act_bits}"
-            f"_g{self.group}{self._tag()}{suffix}"
+            f"_g{self.group}{self._tag()}{"_csa" if self.reduction == "carry_save" else ""}{suffix}"
         )
 
 
@@ -382,7 +461,7 @@ def arith_matvec_mlir(spec: TmacSpec) -> str:
     the comparison of interest.
     """
     body = _Body()
-    math = _Ranged(body, spec.acc_bits, exact=spec.exact_width)
+    math = _Ranged(body, spec.acc_bits, exact=spec.exact_width, mode=spec.reduction)
     source = _prologue(body, spec)
     values = _activations(body, spec, source, math)
 
@@ -462,7 +541,7 @@ def tmac_matvec_mlir(spec: TmacSpec) -> str:
     ``K / g`` times over.
     """
     body = _Body()
-    math = _Ranged(body, spec.acc_bits, exact=spec.exact_width)
+    math = _Ranged(body, spec.acc_bits, exact=spec.exact_width, mode=spec.reduction)
     source = _prologue(body, spec)
     values = _activations(body, spec, source, math)
 
