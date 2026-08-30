@@ -221,6 +221,61 @@ footer {
 
 <section>
   <div class="col">
+    <p class="eyebrow">Correction &mdash; 30 August 2026</p>
+    <h2>The routing gate was measuring an unfair fight</h2>
+    <p>
+      Everything below this point was written against a comparison in which Vivado was free
+      to map the arithmetic baseline's 1,664 constant multiplies onto <strong>DSP
+      blocks</strong> &mdash; and it took all 740 on the part. The table lowering contains no
+      multiplies at all and cannot use a DSP even when one is offered. Our fabric-only design
+      was being charged against fabric <em>plus</em> every hardened multiplier on the chip,
+      and the driver did not parse DSP usage, so nothing said so.
+    </p>
+  </div>
+
+  <div class="data">
+    <table>
+      <caption>Re-measured with -max_dsp 0 &mdash; N=64, K=26, W8/A8, same part and flow</caption>
+      <thead>
+        <tr><th>Policy</th><th>Style</th><th class="num">LUT</th><th class="num">DSP</th>
+        <th class="num">CARRY4</th><th class="num">F_max</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><b>Fabric only</b></td><td>arithmetic</td><td class="num">45,657</td>
+        <td class="num">0</td><td class="num">17,318</td><td class="num">71.7</td></tr>
+        <tr><td><b>Fabric only</b></td><td>shared table</td><td class="num win-fig">21,724</td>
+        <td class="num">0</td><td class="num">6,165</td><td class="num">60.7</td></tr>
+        <tr class="rule-top"><td>DSPs allowed</td><td>arithmetic</td><td class="num">28,074</td>
+        <td class="num lose-fig">740</td><td class="num">8,908</td><td class="num">69.4</td></tr>
+        <tr><td>DSPs allowed</td><td>shared table</td><td class="num">21,724</td>
+        <td class="num">0</td><td class="num">6,165</td><td class="num">60.7</td></tr>
+      </tbody>
+    </table>
+    <p class="table-note">
+      The DSP-allowed arithmetic row reproduces the original gate figure to the digit,
+      confirming what that run had actually been measuring. Those 740 hardened multipliers
+      were worth roughly <b>17,600 LUTs</b> of fabric.
+    </p>
+  </div>
+
+  <div class="col">
+    <p>
+      Like-for-like at N=64 the verdict reverses: <strong>2.10&times; smaller, 0.85&times; the
+      F_max, 1.78&times; better on area-delay</strong> &mdash; against the 1.13&times; reported
+      below. For TinyBERT the fabric-only row is also the operationally relevant one, because
+      QK<sup>T</sup> and Scores&times;V cannot fold weights into anything and will want every
+      DSP on the part.
+    </p>
+    <p>
+      <b>This is one data point.</b> N=16 and N=32 were measured under the contaminated policy
+      and are being redone; until they land, no trend across widths is established. Every
+      ratio below that compares arithmetic against the table is superseded.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="col">
     <p class="eyebrow">Headline</p>
     <h2>Tables win at TinyBERT's native precision</h2>
     <p>

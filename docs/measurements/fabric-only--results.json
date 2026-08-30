@@ -1,0 +1,35 @@
+[
+  {
+    "style": "arith",
+    "policy": "fabric only",
+    "n": 64,
+    "luts": 45657,
+    "dsps": 0,
+    "carry": 17318,
+    "fmax_mhz": 71.65890361877463,
+    "achieved_ns": 13.955,
+    "seconds": 1420.3
+  },
+  {
+    "style": "arith",
+    "policy": "DSPs allowed",
+    "n": 64,
+    "luts": 28074,
+    "dsps": 740,
+    "carry": 8908,
+    "fmax_mhz": 69.42997986530584,
+    "achieved_ns": 14.403,
+    "seconds": 763.6
+  },
+  {
+    "style": "tmac",
+    "policy": "fabric only",
+    "n": 64,
+    "luts": 21724,
+    "dsps": 0,
+    "carry": 6165,
+    "fmax_mhz": 60.672248513529915,
+    "achieved_ns": 16.482,
+    "seconds": 1892.7
+  }
+]

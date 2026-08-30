@@ -1,0 +1,15 @@
+[
+  {
+    "style": "arith",
+    "reduction": "carry_save",
+    "n": 64,
+    "luts": 40498,
+    "dsps": 740,
+    "carry": 4870,
+    "flip_flops": 1477,
+    "wns_ns": -8.796,
+    "achieved_ns": 12.796,
+    "fmax_mhz": 78.14942169427947,
+    "seconds": 1485.7
+  }
+]

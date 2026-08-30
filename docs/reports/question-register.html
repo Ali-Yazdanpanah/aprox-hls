@@ -164,14 +164,16 @@ footer {
   <p class="kicker">lutnn-compiler &middot; open questions</p>
   <h1>The Question Register</h1>
   <p class="standfirst">
-    Forty questions this project has raised. Nineteen are settled on post-route measurement
-    or exhaustive proof. Six were answered and then un-answered when the routing gate
-    discredited the proxy they rested on. Fifteen have never been measured &mdash; and the
-    two that matter most have never been started.
+    Forty-one questions this project has raised. Twenty are settled on post-route
+    measurement or exhaustive proof &mdash; including one whose answer reversed when the
+    baseline was found to be quietly consuming 740 DSP blocks, and one that had to be
+    revised because the proxy we blamed turned out to be sound. Six await direct
+    confirmation. Fifteen have never been measured, and the two that matter most have
+    never been started.
   </p>
   <div class="counts">
-    <div class="count"><span class="count-value s">19</span><span class="count-label">Settled</span></div>
-    <div class="count"><span class="count-value p">6</span><span class="count-label">Provisional &mdash; proxy discredited</span></div>
+    <div class="count"><span class="count-value s">20</span><span class="count-label">Settled</span></div>
+    <div class="count"><span class="count-value p">6</span><span class="count-label">Provisional &mdash; awaiting direct confirmation</span></div>
     <div class="count"><span class="count-value o">15</span><span class="count-label">Open &mdash; never measured</span></div>
     <div class="count"><span class="count-value">3</span><span class="count-label">Decisive for what happens next</span></div>
   </div>
@@ -293,26 +295,47 @@ footer {
           only widens each entry, and one table serves every output channel.</p>
       </div>
     </div>
-    <div class="q settled decisive">
+    <div class="q settled">
       <div class="q-rail">C4</div>
       <div class="q-body">
-        <p class="q-text">Does the weight-indexed orientation win post-route at int8?<span class="flag">No</span></p>
-        <p class="q-answer"><b>0.69&times; at N=32, 1.13&times; at N=64.</b> Yosys had
-          predicted 1.61&times; and 1.65&times;. Vivado maps constant multiplies onto hardened
-          carry chains and compresses the arithmetic control 1.79&ndash;3.13&times;, against
-          only 1.40&ndash;1.45&times; for our adder trees. The advantage was the proxy's
-          weakness, not our lowering's strength.</p>
-        <p class="q-evidence">xc7a200tfbg676-2, out-of-context, 4 ns</p>
+        <p class="q-text">Does the weight-indexed orientation win post-route at int8?<span class="flag">Yes</span></p>
+        <p class="q-answer"><b>2.10&times; smaller, 1.78&times; better on area-delay</b> at
+          N=64, fabric against fabric. An earlier run reported 1.13&times; and a loss at
+          smaller widths; that comparison let Vivado give the arithmetic baseline all 740
+          DSP blocks on the part, while the table lowering has no multiplies and cannot use
+          one. Re-measured with <code>-max_dsp 0</code>, arithmetic needs 45,657 LUT against
+          the table's 21,724. Confirmed across five post-route points and two contraction
+          depths: <b>1.68&times; / 1.74&times; / 1.78&times;</b> at K=26 for N=16/32/64, and
+          <b>1.54&times;</b> at K=312, N=8. Deeper contraction trades area advantage for
+          speed &mdash; at K=312 the table is 1.06&times; <em>faster</em>, because a 63-group
+          reduction is shallower than a 312-input adder tree.</p>
+        <p class="q-evidence">xc7a200tfbg676-2, out-of-context, fabric only, 4 ns</p>
+      </div>
+    </div>
+    <div class="q settled decisive">
+      <div class="q-rail">C4b</div>
+      <div class="q-body">
+        <p class="q-text">Was the baseline quietly using DSP blocks?<span class="flag">Yes &mdash; 740</span></p>
+        <p class="q-answer">The Vivado driver never parsed DSP usage and
+          <code>synth_design</code> ran without <code>-max_dsp 0</code>, so the arithmetic
+          control took <b>every DSP on the part</b> while our table, having no multiplies,
+          took none. Forcing both to fabric moves arithmetic from 28,074 to <b>45,657 LUT</b>
+          &mdash; those 740 hardened multipliers were worth roughly 17,600 LUTs of fabric.
+          The driver now parses DSP and BRAM, and the gate defaults to fabric only.</p>
       </div>
     </div>
     <div class="q settled">
       <div class="q-rail">C5</div>
       <div class="q-body">
-        <p class="q-text">Is Yosys a reliable proxy for ranking configurations?</p>
-        <p class="q-answer"><b>No.</b> It overstates the arithmetic baseline by
-          1.79&ndash;3.13&times;, and the error is <em>size-dependent</em>, so it does not
-          even cancel between configurations. That is the property a ranking proxy needs and
-          this one lacks.</p>
+        <p class="q-text">Is Yosys a reliable proxy for ranking configurations?<span class="flag">Revised</span></p>
+        <p class="q-answer"><b>Yes, conservatively</b> &mdash; this entry previously said no,
+          and that was wrong. Fabric against fabric, Yosys overstates the arithmetic control
+          by only <b>1.10&times;</b> and the table by <b>1.40&times;</b>. The
+          1.79&ndash;3.13&times; "error" was <em>not Yosys</em>: it came from comparing a
+          fabric-only Yosys count against a Vivado run holding 740 DSP blocks. On ranking,
+          Yosys says 1.65&times; where Vivado says 2.10&times; &mdash; it <b>understates</b>
+          our advantage. The unreliability was in how the comparison was run, not in the
+          tool.</p>
       </div>
     </div>
     <div class="q settled">
@@ -399,11 +422,12 @@ footer {
     <p class="eyebrow">Provisional</p>
     <h2>Answered, then un-answered</h2>
     <p>
-      These rested on Yosys cell counts. C5 showed that proxy misranks, and it misranks by a
-      size-dependent factor, so neither the magnitudes nor the orderings can be relied on.
-      The <em>directions</em> of the ablation verdicts probably hold, because they failed for
-      structural reasons rather than numerical ones &mdash; but that is an argument, not a
-      measurement.
+      These rest on Yosys cell counts, and were marked provisional when C5 claimed the proxy
+      could not rank. <b>C5 has since been revised</b>: fabric to fabric, Yosys is accurate to
+      1.10&times; on the arithmetic side and <em>understates</em> the table's advantage. So
+      these are considerably more trustworthy than this section originally implied &mdash;
+      conservative rather than unreliable. They remain here because none has been confirmed
+      post-route directly, not because the proxy is suspect.
     </p>
   </div>
 
@@ -412,7 +436,9 @@ footer {
       <div class="q-rail">F1</div>
       <div class="q-body">
         <p class="q-text">The 1.5&ndash;1.6&times; int8 shared-table advantage.</p>
-        <p class="q-answer"><b>Superseded.</b> Post-route it is 0.69&times; and 1.13&times;.</p>
+        <p class="q-answer"><b>Superseded, upward.</b> Post-route fabric-to-fabric it is
+          1.68&ndash;1.78&times; at K=26 and 1.54&times; at K=312 &mdash; better than the Yosys
+          figure, not worse.</p>
       </div>
     </div>
     <div class="q provisional">
@@ -420,8 +446,9 @@ footer {
       <div class="q-body">
         <p class="q-text">11.8&times; against a runtime-weight matmul.</p>
         <p class="q-answer">Yosys-derived, never routed. The runtime baseline cannot be
-          strength-reduced, so it should compress less than the constant-weight control did
-          &mdash; but that is a prediction, not a number.</p>
+          strength-reduced, so it should compress less than the constant-weight control &mdash;
+          which now measures 1.10&times; fabric to fabric, so the 11.8&times; is likely close
+          to right. Still a prediction, not a number.</p>
       </div>
     </div>
     <div class="q provisional">
@@ -622,7 +649,12 @@ footer {
       The mechanism questions are in good shape. We know what costs what, why the crossover
       sits where it does, which published refinements transfer and which do not, and &mdash;
       as of the routing gate &mdash; that our own measurement proxy cannot be trusted to rank.
-      Those are real answers and several are publishable as negative results.
+      We also have, at last, a <em>positive</em> post-route result, and it is no longer a
+      single point: fabric against fabric, the weight-indexed lowering is
+      <b>1.54&ndash;1.78&times;</b> better on area-delay across five implementations and two
+      contraction depths. That band sits where the field's own like-for-like comparisons sit
+      &mdash; LUTMUL 1.76&times; against FINN, LUT-LLM 1.9&times; against InTAR, LUT Tensor
+      Core 1.44&times; against UNPU.
     </p>
     <p class="pull">
       Almost every settled question is about mechanism. Almost every open one is about
