@@ -56,6 +56,9 @@ VERIFIED_OPS = frozenset(
         "comb.extract",
         "comb.replicate",
         "comb.icmp",
+        "comb.xor",
+        "comb.and",
+        "comb.or",
         "comb.mux",
         "seq.compreg",
     }

@@ -57,6 +57,7 @@ class Row:
     group: int
     part: str
     luts: int
+    dsps: int
     lut_logic: int
     flip_flops: int
     carry: int
@@ -78,6 +79,14 @@ def main() -> None:
     parser.add_argument("--w-bits", type=int, default=8)
     parser.add_argument("--part", default=ARTIX7_LARGE)
     parser.add_argument("--target-ns", type=float, default=4.0)
+    parser.add_argument(
+        "--max-dsp",
+        type=int,
+        default=0,
+        help="DSP budget; 0 forces fabric only, which is the only like-for-like "
+        "comparison because the table lowering has no multipliers and cannot use "
+        "a DSP even when one is offered. Pass -1 to let Vivado decide.",
+    )
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--timeout", type=int, default=7200)
@@ -87,10 +96,11 @@ def main() -> None:
     BUILD.mkdir(parents=True, exist_ok=True)
     rows: list[Row] = []
     header = (
-        f"{'style':<7}{'N':>5}{'LUT':>9}{'FF':>7}{'CARRY':>7}{'MUXF':>7}"
+        f"{'style':<7}{'N':>5}{'LUT':>9}{'DSP':>6}{'CARRY':>7}{'MUXF':>7}"
         f"{'WNS':>9}{'period':>9}{'F_max':>9}{'min':>7}"
     )
-    print(f"part {args.part}, out-of-context, constraint {args.target_ns} ns")
+    policy = "fabric only" if args.max_dsp == 0 else f"max_dsp={args.max_dsp}"
+    print(f"part {args.part}, out-of-context, {policy}, constraint {args.target_ns} ns")
     print(f"K={args.k}, W{args.w_bits}/A{args.act_bits}, g={args.group}")
     print(header)
     print("-" * len(header))
@@ -117,6 +127,7 @@ def main() -> None:
                     target_ns=args.target_ns,
                     clocked=True,
                     out_of_context=True,
+                    max_dsp=None if args.max_dsp < 0 else args.max_dsp,
                     stages=2,
                     timeout=args.timeout,
                 )
@@ -132,6 +143,7 @@ def main() -> None:
                 group=args.group if style == "table" else 0,
                 part=args.part,
                 luts=measured.luts,
+                dsps=measured.dsps,
                 lut_logic=measured.lut_logic,
                 flip_flops=measured.flip_flops,
                 carry=measured.carry,
@@ -146,7 +158,7 @@ def main() -> None:
             rows.append(row)
             nan = float("nan")
             print(
-                f"{row.style:<7}{row.n:>5}{row.luts:>9}{row.flip_flops:>7}"
+                f"{row.style:<7}{row.n:>5}{row.luts:>9}{row.dsps:>6}"
                 f"{row.carry:>7}{row.muxf:>7}"
                 f"{(row.wns_ns if row.wns_ns is not None else nan):>9.3f}"
                 f"{(row.achieved_ns if row.achieved_ns is not None else nan):>9.3f}"
