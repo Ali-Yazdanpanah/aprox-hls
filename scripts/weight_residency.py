@@ -15,14 +15,23 @@ carry chain. So the honest form of the question is which penalty is larger, and
 whether the table orientation still leads once neither side gets its weights for
 free.
 
-Four designs, one function, same part and constraint:
+One function, several designs, same part and constraint:
 
     baked arith     constant multipliers, adder tree      (today's control)
     baked table     subset sums, weights as wiring        (today's result)
     runtime arith   both operands from ports              (streaming control)
     runtime table   subset sums, weights as mux index     (streaming subject)
 
-All four are proven equivalent by ``tests/test_runtime.py`` and
+The runtime table is swept over ``g`` rather than inheriting the baked optimum,
+because the two do not share one. Baked, a read is free wiring and ``g`` only
+trades table build against reduction depth, which put the optimum at 5. Runtime,
+a read is a ``2**g``-to-1 multiplexer, so cost scales as ``(2**g - 1) / g`` and
+is minimised at ``g=1`` -- where the table stops being a table at all and becomes
+a 2:1 select, which is plain bit-serial multiplication. Emitted op counts at
+K=26, N=8, W4 put g=5 at 5,306 ops against 1,656 at g=1, a 3.2x spread, so
+inheriting the baked group would have measured the orientation at its worst.
+
+Every design is proven equivalent by ``tests/test_runtime.py`` and
 ``tests/test_tmac.py`` before any number here is admissible. Fabric only
 (``-max_dsp 0``): the arithmetic designs contain multipliers and would otherwise
 be handed DSP blocks the table lowerings cannot use, which is the confound that
@@ -87,7 +96,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--k", type=int, default=26)
     parser.add_argument("--channels", type=int, nargs="+", default=[8, 16])
-    parser.add_argument("--group", type=int, default=5)
+    parser.add_argument("--group", type=int, default=5, help="baked optimum from the sweep")
+    parser.add_argument(
+        "--runtime-groups",
+        type=int,
+        nargs="+",
+        default=[1, 2, 5],
+        help="group sizes for the runtime table, which does not share the baked "
+        "optimum. A baked read is free wiring, so g only trades table build "
+        "against reduction depth; a runtime read is a 2**g-to-1 mux, so cost "
+        "scales as (2**g - 1) / g and is minimised at g=1 -- where the table "
+        "degenerates to a 2:1 select, i.e. plain bit-serial multiplication. "
+        "Whether that structural argument survives routing is the point.",
+    )
     parser.add_argument("--act-bits", type=int, default=8)
     parser.add_argument("--w-bits", type=int, default=4)
     parser.add_argument("--part", default=ARTIX7_LARGE)
@@ -102,8 +123,8 @@ def main() -> None:
     BUILD.mkdir(parents=True, exist_ok=True)
     rows: list[Row] = []
     header = (
-        f"{'residency':<9}{'style':<7}{'N':>5}{'LUT':>9}{'DSP':>6}{'CARRY':>7}"
-        f"{'MUXF':>7}{'F_max':>9}{'min':>7}"
+        f"{'residency':<9}{'style':<7}{'g':>3}{'N':>5}{'LUT':>9}{'DSP':>6}"
+        f"{'CARRY':>7}{'MUXF':>7}{'F_max':>9}{'min':>7}"
     )
     print(f"part {args.part}, out-of-context, fabric only, {args.target_ns} ns")
     print(f"K={args.k}, W{args.w_bits}/A{args.act_bits}, g={args.group}")
@@ -118,14 +139,37 @@ def main() -> None:
             label="res",
             registered=True,
         )
-        designs = (
-            ("baked", "arith", arith_matvec_mlir(spec), spec.arith_name),
-            ("baked", "table", tmac_matvec_mlir(spec), spec.tmac_name),
-            ("runtime", "arith", arith_matvec_runtime_mlir(spec), runtime_arith_name(spec)),
-            ("runtime", "table", tmac_matvec_runtime_mlir(spec), runtime_tmac_name(spec)),
-        )
-        for residency, style, mlir, top in designs:
-            directory = BUILD / f"{residency}_{style}_n{n}"
+        designs = [
+            ("baked", "arith", args.group, arith_matvec_mlir(spec), spec.arith_name),
+            ("baked", "table", args.group, tmac_matvec_mlir(spec), spec.tmac_name),
+            (
+                "runtime",
+                "arith",
+                0,
+                arith_matvec_runtime_mlir(spec),
+                runtime_arith_name(spec),
+            ),
+        ]
+        for group in args.runtime_groups:
+            variant = TmacSpec(
+                weights=spec.weights,
+                act_bits=args.act_bits,
+                group=group,
+                label="res",
+                registered=True,
+            )
+            designs.append(
+                (
+                    "runtime",
+                    "table",
+                    group,
+                    tmac_matvec_runtime_mlir(variant),
+                    runtime_tmac_name(variant),
+                )
+            )
+
+        for residency, style, group, mlir, top in designs:
+            directory = BUILD / f"{residency}_{style}_g{group}_n{n}"
             try:
                 measured = implement(
                     emit_verilog(mlir),
@@ -140,7 +184,7 @@ def main() -> None:
                     timeout=args.timeout,
                 )
             except VivadoError as exc:
-                print(f"{residency:<9}{style:<7}{n:>5}  FAILED: {exc}")
+                print(f"{residency:<9}{style:<7}{group:>3}{n:>5}  FAILED: {exc}")
                 continue
             row = Row(
                 style=style,
@@ -149,7 +193,7 @@ def main() -> None:
                 n=n,
                 w_bits=args.w_bits,
                 act_bits=args.act_bits,
-                group=args.group if style == "table" else 0,
+                group=group,
                 part=args.part,
                 weight_port_bits=weight_bits(spec) if residency == "runtime" else 0,
                 luts=measured.luts,
@@ -167,7 +211,8 @@ def main() -> None:
             rows.append(row)
             nan = float("nan")
             print(
-                f"{row.residency:<9}{row.style:<7}{row.n:>5}{row.luts:>9}{row.dsps:>6}"
+                f"{row.residency:<9}{row.style:<7}{row.group:>3}{row.n:>5}"
+                f"{row.luts:>9}{row.dsps:>6}"
                 f"{row.carry:>7}{row.muxf:>7}"
                 f"{(row.fmax_mhz if row.fmax_mhz is not None else nan):>9.1f}"
                 f"{row.seconds / 60:>7.1f}",
@@ -180,9 +225,13 @@ def main() -> None:
             )
 
     # The verdict: does the table orientation still lead once weights cost something?
-    index: dict[tuple[int, str, str], Row] = {
-        (r.n, r.residency, r.style): r for r in rows
-    }
+    index: dict[tuple[int, str, str], Row] = {}
+    for r in rows:
+        key = (r.n, r.residency, r.style)
+        # Across the runtime group sweep, keep the smallest -- the question is
+        # what the orientation costs at its own optimum, not at the baked one.
+        if key not in index or r.luts < index[key].luts:
+            index[key] = r
     print()
     print(f"{'N':>5}{'baked a/t':>12}{'runtime a/t':>13}{'table penalty':>15}{'arith penalty':>15}")
     print("-" * 60)
