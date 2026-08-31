@@ -162,8 +162,21 @@ against Vivado's 2.10×). The discrepancy was the DSP confound, not the tool.
 
 **The equivalence gate.** No area or timing figure is recorded unless the two circuits
 have been proven to compute the identical function by exhaustive RTL simulation against a
-golden model — 65,536 vectors for the activation-indexed study, 262,144 for the
-weight-indexed one, across 18 flag combinations. This is what removes the accuracy axis.
+golden model derived from neither lowering. The committed suite sweeps **15 cases,
+184,320 vectors, two lowerings each**: the activation-indexed cones at three fan-ins,
+the weight-indexed tables across W4, W8, symmetrisation, carry-save, the wide
+accumulator and g=1, both runtime-weight lowerings at W4 and W8, the sequential
+contraction in both styles, and the composed FFN block in both styles. This is what
+removes the accuracy axis.
+
+One correction to an earlier draft of this section, which claimed 65,536 and 262,144
+vectors across 18 flag combinations. Those runs were made during development and were
+never committed, and for most of this project's life **the weight-indexed lowering had
+no equivalence test in the tree at all** — `evaluate_matvec` and `pack_activations`,
+which exist for no other purpose, were called from nowhere. The gate has since been
+written and it passes, so the headline result stands; but it was an assumed claim rather
+than a checked one, in exactly the place the methodology rests on, and a paper that makes
+verification its contribution should say so.
 
 It also catches things ordinary testing does not. Our accumulator was sized over the
 activation sum alone — correct for ternary weights, 7 bits too narrow at int8. **The
