@@ -146,6 +146,12 @@ flowchart TD
         tmac["tmac.py<br/>weight-indexed shared tables"]
     end
 
+    subgraph scale ["scaling past what fits in fabric"]
+        runtime["runtime.py<br/>weights on a port, not baked<br/><i>the mux the wiring becomes</i>"]
+        sequential["sequential.py<br/>contraction over cycles<br/><i>one core, many chunks</i>"]
+        ffn["ffn.py<br/>up -> GELU -> down<br/><i>the first composed sub-layer</i>"]
+    end
+
     subgraph model ["reference semantics and analysis"]
         transformer["transformer.py<br/>TinyBERT reference model"]
         lowbit["lowbit.py<br/>W2/W4 agreement studies"]
@@ -171,6 +177,12 @@ flowchart TD
     tmac --> lutdot
     tmac --> matmul
     nonlinear --> lut
+    runtime --> matmul
+    runtime --> tmac
+    sequential --> runtime
+    ffn --> tmac
+    ffn --> lut
+    ffn --> nonlinear
     tiled --> matmul
     deep --> network
     lowbit --> transformer
@@ -194,8 +206,12 @@ Two invariants hold by inspection:
   `vivado.py` import no other `lutc` module; `verilog.py` is the only one that
   imports CIRCT.
 - **Every kernel emits through the same builder.** `matmul.py` owns the MLIR text
-  construction that `linalg`, `attention`, `lutdot`, `tmac` and `tiled` all reuse,
-  so a new kernel cannot invent its own way across the seam.
+  construction that `linalg`, `attention`, `lutdot`, `tmac`, `runtime` and `tiled`
+  all reuse, so a new kernel cannot invent its own way across the seam.
+- **Nothing is measured before it is proven.** Each front end has an exhaustive
+  equivalence test against a golden model derived from none of the lowerings:
+  `test_tmac.py`, `test_lutdot.py`, `test_runtime.py`, `test_sequential.py`,
+  `test_ffn.py`. Area is not admissible without one.
 
 ## 5. Repository layout
 
