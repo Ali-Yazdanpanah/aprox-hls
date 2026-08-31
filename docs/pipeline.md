@@ -16,10 +16,9 @@ flowchart TD
         AR["arith.generate_matvec_mlir()  (low-bit arithmetic baseline)"]
     end
 
-    subgraph opt ["Optional optimization (table level)"]
-        DC["dontcare.Net"]
-        OP["optimize() — cone fusion"]
-        DC --> OP
+    subgraph kern ["Kernel front ends (measured against each other)"]
+        LD["lutdot.py — activation-indexed"]
+        TM["tmac.py — weight-indexed, shared tables"]
     end
 
     subgraph ir ["LUTNN IR (xDSL)"]
@@ -49,9 +48,10 @@ flowchart TD
         VIV["vivado.py — P&R timing (optional)"]
     end
 
-    TR --> DC
-    OP --> NW
+    TR --> NW
     NB --> NW
+    LD --> SEAM
+    TM --> SEAM
     NW --> L
     LI --> LP
     LL --> SEAM
@@ -85,7 +85,7 @@ flowchart TD
     end
 
     S2 --> S3
-  subgraph S3 ["④ Table-level Net (optional optimize)"]
+  subgraph S3 ["④ Table-level Net"]
         T["<code>NeuronDef</code> per neuron<br/>table: 16 entries each (4 addr bits)<br/>wiring: <code>('in',0),('lut',0)</code> …"]
     end
 
@@ -121,7 +121,7 @@ flowchart TD
 | ① Application | Float or raw uint8 features | One row of a dataset (e.g. jet features, toy pixels). |
 | ② Quantized | `uint8` levels per feature | Continuous values mapped to `2^in_bits` levels (`quantize()` or QAT). |
 | ③ Packed `addr` | One integer, `sum(in_bits)` wide | Features concatenated: feature 0 in LSBs. This is what hardware and exhaustive sim drive. |
-| ④ `Net` / tables | `NeuronDef` + `Ref` list | Same function, but stored as truth tables + connectivity. `optimize()` may fuse cones here. |
+| ④ `Net` / tables | `NeuronDef` + `Ref` list | Same function, but stored as truth tables + connectivity (`network.Net`). |
 | ⑤ `lutnn.lut` IR | xDSL `func.func`, verified | Tables become op attributes; wires become SSA operands. `evaluate(addr)` reproduces ③→output. |
 | ⑥ `hw`/`comb`/`seq` text | MLIR string at the seam | IR lowered to mux trees and packed `%addr`/`y` ports. Only `VERIFIED_OPS` may appear. |
 | ⑦ SystemVerilog | `.sv` modules | CIRCT parses seam text, runs `lower-seq-to-sv`, exports RTL. |

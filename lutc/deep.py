@@ -44,8 +44,7 @@ from itertools import combinations_with_replacement
 
 import numpy as np
 
-from lutc.dontcare import Net
-from lutc.network import NeuronDef
+from lutc.network import Net, NeuronDef
 
 __all__ = [
     "DeepClassifier",

@@ -23,19 +23,14 @@ above produces it, everything below consumes it and does not change.
     attention Q/K/V projections and QK^T, as Linalg and as hardware
     lutdot    one dot product two ways -- constant-weight arithmetic, or LUT cones
 
-**Optimization.** One pass, and it decides rather than always firing.
-
-    dontcare  which table entries can never be addressed, and re-indexing past them
-    optimize  the cost-driven choice: fuse a neuron, or leave it alone
-
 **Training and benchmarks.**
 
     deep      sparse networks of any depth, trained quantization-aware
     benchmark the field's benchmarks -- jet substructure, quantized
 
 Findings from work that is no longer in the tree -- the arithmetic crossover, table
-decomposition, don't-care fills, cross-table sharing, and learned tables -- are written
-up under ``docs/``. Each was measured, each is documented, and each was removed once it
+decomposition, don't-care fills, cone fusion, cross-table sharing, and learned tables --
+are written up under ``docs/``. Each was measured, each is documented, and each was removed once it
 stopped being on the path forward. Git history has the code.
 """
 

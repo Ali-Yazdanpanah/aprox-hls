@@ -21,13 +21,16 @@ round-trip evidence behind it, which the tests enforce. See
 ## Layout
 
 ```
-lutc/          the compiler, one package in three layers:
-                 back end     verilog.py · tools.py · synth.py
-                 front end    dialect.py · network.py · importer.py · lower.py
+lutc/          the compiler, one package in four layers:
+                 back end     verilog.py · tools.py · synth.py · vivado.py · sim.py
+                 front end    dialect.py · network.py · lower.py
                               lut.py · neuron.py
-                 measurement  arith.py · matmul.py · golden.py · bench.py · sim.py
+                 kernels      matmul.py (shared MLIR builder) · arith.py · linalg.py
+                              attention.py · lutdot.py · tmac.py
+                 model        transformer.py · lowbit.py · nonlinear.py
+                              streaming.py · tiled.py · deep.py · benchmark.py
 tests/         one suite; tool-dependent tests skip when Verilator/Yosys are absent
-scripts/       crossover_experiment.py · matmul_synthesis.py
+scripts/       the measurement studies; each writes JSON under docs/measurements/
 docs/          architecture, the dialect spec, findings, generated data tables
 ```
 
@@ -86,10 +89,11 @@ uv run pytest
 Simulation and synthesis tests skip cleanly (rather than fail) when the
 corresponding tool is absent, so the pure-compiler tests stay runnable anywhere.
 
-The two experiments regenerate their own data tables under `docs/`:
+Each study script regenerates its own data under `docs/measurements/`, e.g. the
+fabric-only routing gate behind the headline area-delay numbers:
 
 ```bash
-uv run python scripts/crossover_experiment.py
+uv run python scripts/int8_routing_gate.py
 ```
 
 ## Using it

@@ -1,0 +1,487 @@
+<title>The Dispatch Table</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">
+
+<style>
+:root {
+  --ground: #F7F8FA; --surface: #FFFFFF; --surface-sunk: #EFF2F6;
+  --ink: #16202B; --ink-muted: #5A6875; --ink-faint: #8A97A4;
+  --rule: #DDE3EA; --rule-strong: #C3CDD8;
+  --accent: #1F5C7A; --accent-soft: #E3EEF4;
+  --have: #0E7C6B; --have-soft: #DFF0EC;
+  --miss: #A8432A; --miss-soft: #F7E3DE;
+  --proj: #A8752A; --proj-soft: #F7EEDD;
+  --shadow: 0 1px 2px rgba(22,32,43,.06), 0 8px 24px -12px rgba(22,32,43,.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #0E1620; --surface: #16202B; --surface-sunk: #1B2733;
+    --ink: #E4EAF0; --ink-muted: #9BAAB9; --ink-faint: #74838F;
+    --rule: #26333F; --rule-strong: #354552;
+    --accent: #6FB4D6; --accent-soft: #16303E;
+    --have: #3CBFA6; --have-soft: #10322D;
+    --miss: #E2765A; --miss-soft: #33201A;
+    --proj: #D9A85A; --proj-soft: #33280F;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #0E1620; --surface: #16202B; --surface-sunk: #1B2733;
+  --ink: #E4EAF0; --ink-muted: #9BAAB9; --ink-faint: #74838F;
+  --rule: #26333F; --rule-strong: #354552;
+  --accent: #6FB4D6; --accent-soft: #16303E;
+  --have: #3CBFA6; --have-soft: #10322D;
+  --miss: #E2765A; --miss-soft: #33201A;
+  --proj: #D9A85A; --proj-soft: #33280F;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -12px rgba(0,0,0,.6);
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: 17px; line-height: 1.62; -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px 96px; }
+.col { max-width: 68ch; }
+
+h1, h2, h3, .eyebrow, th, .step-n { font-family: Archivo, "Helvetica Neue", Arial, sans-serif; }
+code, td.num, th.num, .stat-v { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+header.masthead { border-bottom: 1px solid var(--rule); padding: 70px 0 34px; }
+.kicker {
+  font-family: Archivo, sans-serif; font-size: 12px; font-weight: 600;
+  letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin: 0 0 18px;
+}
+h1 {
+  font-size: clamp(38px, 6vw, 62px); font-weight: 700; letter-spacing: -.028em;
+  line-height: 1.04; margin: 0 0 20px; text-wrap: balance;
+}
+.standfirst {
+  font-size: clamp(18px, 2vw, 21px); line-height: 1.5; color: var(--ink-muted);
+  margin: 0; max-width: 62ch; text-wrap: pretty;
+}
+
+section { padding-top: 58px; }
+.eyebrow {
+  font-size: 11.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--accent); display: flex; align-items: center; gap: 12px; margin: 0 0 14px;
+}
+.eyebrow::after { content: ""; height: 1px; flex: 1; background: var(--rule); }
+h2 {
+  font-size: clamp(25px, 3.2vw, 34px); font-weight: 700; letter-spacing: -.02em;
+  line-height: 1.13; margin: 0 0 16px; text-wrap: balance;
+}
+h3 { font-size: 18px; font-weight: 600; margin: 30px 0 10px; }
+p { margin: 0 0 16px; }
+.col > p:last-child { margin-bottom: 0; }
+strong { font-weight: 600; }
+code { font-size: .85em; background: var(--surface-sunk); padding: .1em .36em; border-radius: 3px; border: 1px solid var(--rule); }
+
+.pull {
+  border-left: 3px solid var(--accent); padding: 4px 0 4px 22px; margin: 30px 0;
+  font-size: 20px; line-height: 1.45; max-width: 58ch;
+}
+
+.data {
+  margin: 28px 0; overflow-x: auto; border: 1px solid var(--rule);
+  border-radius: 4px; background: var(--surface); box-shadow: var(--shadow);
+}
+table { border-collapse: collapse; width: 100%; min-width: 600px; font-family: "IBM Plex Mono", monospace; font-size: 13.5px; }
+caption {
+  caption-side: top; text-align: left; font-family: Archivo, sans-serif; font-size: 12px;
+  font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted);
+  padding: 15px 18px 11px; border-bottom: 1px solid var(--rule);
+}
+th {
+  font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--ink-muted); text-align: left; padding: 11px 15px;
+  border-bottom: 1px solid var(--rule-strong); white-space: nowrap;
+}
+th.num, td.num { text-align: right; }
+td { padding: 10px 15px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+td.w { white-space: normal; font-family: "Source Serif 4", serif; font-size: 14.5px; line-height: 1.45; min-width: 210px; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr.rule-top td { border-top: 1px solid var(--rule-strong); }
+td.hi { color: var(--have); font-weight: 600; }
+td.lo { color: var(--miss); font-weight: 600; }
+
+.tag {
+  display: inline-block; padding: 2px 9px; border-radius: 11px;
+  font-family: Archivo, sans-serif; font-size: 10.5px; font-weight: 600; letter-spacing: .05em;
+}
+.tag.have { background: var(--have-soft); color: var(--have); }
+.tag.miss { background: var(--miss-soft); color: var(--miss); }
+.tag.proj { background: var(--proj-soft); color: var(--proj); }
+
+.note {
+  padding: 12px 18px; border-top: 1px solid var(--rule);
+  font-family: "Source Serif 4", serif; font-size: 14px; line-height: 1.5;
+  color: var(--ink-muted); background: var(--surface-sunk);
+}
+
+.stats {
+  display: grid; gap: 1px; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  background: var(--rule); border: 1px solid var(--rule); border-radius: 4px;
+  overflow: hidden; margin: 30px 0;
+}
+.stat { background: var(--surface); padding: 19px 17px; }
+.stat-v { font-size: 29px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; display: block; }
+.stat-v.have { color: var(--have); }
+.stat-v.miss { color: var(--miss); }
+.stat-l {
+  font-family: Archivo, sans-serif; font-size: 10.5px; font-weight: 500; letter-spacing: .09em;
+  text-transform: uppercase; color: var(--ink-faint); margin-top: 8px; display: block; line-height: 1.4;
+}
+
+.gaps { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin: 28px 0; }
+.gap {
+  background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--miss);
+  border-radius: 4px; padding: 22px 20px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: 9px;
+}
+.gap h3 { margin: 0; font-size: 17px; }
+.gap p { margin: 0; font-size: 15px; line-height: 1.5; }
+.gap .ev { font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--ink-faint); }
+
+ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 26px 0 0; display: grid; gap: 18px; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 32px 1fr; gap: 15px; align-items: start; }
+ol.steps li::before {
+  content: counter(s); font-family: "IBM Plex Mono", monospace; font-size: 13px; font-weight: 600;
+  color: var(--accent); background: var(--accent-soft); border-radius: 3px;
+  height: 27px; display: grid; place-items: center;
+}
+ol.steps h3 { margin: 1px 0 4px; font-size: 16.5px; }
+ol.steps p { margin: 0; font-size: 15.5px; color: var(--ink-muted); }
+
+footer {
+  margin-top: 70px; padding-top: 24px; border-top: 1px solid var(--rule);
+  font-family: "IBM Plex Mono", monospace; font-size: 12.5px;
+  color: var(--ink-faint); line-height: 1.8;
+}
+</style>
+
+<div class="wrap">
+
+<header class="masthead">
+  <p class="kicker">lutnn-compiler &middot; status and direction</p>
+  <h1>The Dispatch Table</h1>
+  <p class="standfirst">
+    Where the compiler stands after measuring five lowerings against each other, what the
+    FPGA-LLM literature does layer by layer, and the one idea that connects them: choose
+    the implementation from the <em>operand structure</em>, not from a technique picked in
+    advance.
+  </p>
+  <div class="stats">
+    <div class="stat"><span class="stat-v">8,843</span><span class="stat-l">Lines in lutc/, 26 modules</span></div>
+    <div class="stat"><span class="stat-v have">151</span><span class="stat-l">Tests passing</span></div>
+    <div class="stat"><span class="stat-v have">5</span><span class="stat-l">Lowerings, all bit-exact verified</span></div>
+    <div class="stat"><span class="stat-v miss">0</span><span class="stat-l">Sequential or memory passes</span></div>
+  </div>
+</header>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">Where we are</p>
+    <h2>A verified lowering library, not yet an accelerator</h2>
+    <p>
+      The compiler has a real spine: MLIR in <code>hw</code>/<code>comb</code>/<code>seq</code>
+      as the only seam, an operation set admitted solely by round-trip evidence, exhaustive
+      bit-exact equivalence before any area figure, and a measurement flow that reaches
+      post-place-and-route with correct DSP accounting.
+    </p>
+    <p>
+      Two front ends parse and verify standard MLIR &mdash;
+      <code>linalg.quantized_matmul</code> and the full attention chain &mdash; and five
+      distinct lowerings emit hardware from it. That is genuine compiler infrastructure.
+    </p>
+    <p>
+      What it is not is an accelerator. <code>tiled.py</code>'s own docstring states the gap
+      exactly: the generated hardware <em>"does not contain DDR interfaces, address
+      generators, edge masking, an accumulator across K tiles, or a scheduling FSM."</em>
+      Every <code>seq.compreg</code> in the tree is an input or output register. There is no
+      state machine, no counter, and no memory anywhere in the emitted RTL.
+    </p>
+  </div>
+
+  <div class="data">
+    <table>
+      <caption>What one MAC costs &mdash; every row measured on Artix-7 fabric</caption>
+      <thead>
+        <tr><th>Lowering</th><th>Weights</th><th class="num">LUT/MAC</th><th>Evidence</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Runtime multiplier</td><td>runtime</td><td class="num lo">216.7</td><td><span class="tag have">measured</span></td></tr>
+        <tr><td>Activation-indexed ROM</td><td>constant</td><td class="num">37.0</td><td><span class="tag have">measured</span></td></tr>
+        <tr><td>Constant-weight arithmetic</td><td>constant</td><td class="num">27.4</td><td><span class="tag have">post-route</span></td></tr>
+        <tr><td>Weight-indexed shared table</td><td>constant</td><td class="num hi">13.1</td><td><span class="tag have">post-route</span></td></tr>
+        <tr class="rule-top"><td>Bit-serial, no multiplier</td><td><b>runtime</b></td><td class="num hi">~22</td><td><span class="tag proj">projected</span></td></tr>
+        <tr><td>T-MAC with runtime weights, g=4</td><td><b>runtime</b></td><td class="num">~42</td><td><span class="tag proj">projected</span></td></tr>
+      </tbody>
+    </table>
+    <p class="note">
+      The two projected rows are built from measured unit costs: a 13-bit add is
+      <b>13 LUT + 4 CARRY4</b>, a ternary select is <b>9 LUT + 3 CARRY4</b>, and runtime
+      multiplexers cost <b>13 / 39 / 71 / 174 LUT</b> at 4:1 / 8:1 / 16:1 / 32:1 &mdash;
+      with <b>zero</b> CARRY4 in every case.
+    </p>
+  </div>
+
+  <div class="col">
+    <p class="pull">
+      Every multiplexer uses none of the hardened silicon. That single column explains most
+      of what we have measured.
+    </p>
+    <p>
+      It is why the weight-indexed table wins with constant weights (the index is a wire, so
+      the multiplexer disappears), why it should lose with runtime weights (the multiplexer
+      returns), and why carry-save reduction helped the arithmetic baseline rather than us.
+      T-MAC trades additions for lookups; on an FPGA that trades hardened silicon for scarce
+      silicon, which is the wrong direction.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">The literature</p>
+    <h2>Nobody applies one technique to the whole model</h2>
+    <p>
+      Reading the FPGA-LLM work layer by layer, the striking thing is not the diversity of
+      methods but the uniformity of the <em>partition</em>. Every design splits the model the
+      same way, because the operand structure forces it.
+    </p>
+  </div>
+
+  <div class="data">
+    <table>
+      <caption>How the field treats each layer class</caption>
+      <thead>
+        <tr><th>Layer</th><th class="num">Share</th><th>Operands</th><th>What the field does</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Linear / GEMM</td><td class="num">93.4%</td><td>weight &times; activation</td>
+          <td class="w">FlightLLM: configurable sparse DSP chain. LUT-LLM and TeLLMe: memory-based tables in BRAM/URAM. LUTMUL: weights baked into <code>LUT6_2</code>.</td>
+        </tr>
+        <tr>
+          <td>Attention</td><td class="num">6.6%</td><td><b>dynamic &times; dynamic</b></td>
+          <td class="w">Everyone keeps arithmetic and spends DSPs. LUT-LLM states plainly that attention "requires floating point for accuracy."</td>
+        </tr>
+        <tr>
+          <td>Softmax</td><td class="num">&mdash;</td><td>exp + reduction</td>
+          <td class="w">Piecewise-linear approximation of the exponential, or a small table.</td>
+        </tr>
+        <tr>
+          <td>LayerNorm</td><td class="num">&mdash;</td><td>mean, var, rsqrt</td>
+          <td class="w">Newton&ndash;Raphson for the reciprocal square root.</td>
+        </tr>
+        <tr>
+          <td>Activation</td><td class="num">&mdash;</td><td>bounded scalar</td>
+          <td class="w">A small lookup table. Settled &mdash; nobody disputes this one.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="note">
+      Two facts worth holding onto. <b>Not one of these works applies its headline technique
+      to attention</b> &mdash; and our own measurements found the same thing independently,
+      because a dynamic&times;dynamic product has no weight to fold into anything. And
+      <b>every one quantizes to W4 or below</b> first: W4A8, W4A4, W2A3, W1.58/A8. None
+      attempts W8/A8, which is what all our int8 measurements used.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">The idea</p>
+    <h2>Dispatch on operand structure</h2>
+    <p>
+      Each of those five works commits to <em>one</em> technique and applies it as widely as
+      it can. Our position is different, and it follows from having measured five lowerings
+      against each other under one protocol: <strong>the right implementation is a function
+      of the operand structure, and we have costs for each choice.</strong>
+    </p>
+  </div>
+
+  <div class="data">
+    <table>
+      <caption>The dispatch a compiler could make, per layer of a transformer</caption>
+      <thead>
+        <tr><th>Condition</th><th>Emit</th><th class="num">Cost</th><th>Basis</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>weight constant, activation &le; 3 bits</td><td>activation-indexed table</td>
+          <td class="num hi">0.20&times; ADP</td><td><span class="tag have">post-route</span></td>
+        </tr>
+        <tr>
+          <td>weight constant, activation &gt; 3 bits</td><td>weight-indexed shared table</td>
+          <td class="num hi">1.54&ndash;1.78&times;</td><td><span class="tag have">post-route</span></td>
+        </tr>
+        <tr>
+          <td>weight runtime, &le; 4 bits</td><td>bit-serial, multiplierless</td>
+          <td class="num">~22 LUT/MAC</td><td><span class="tag proj">projected</span></td>
+        </tr>
+        <tr>
+          <td>both operands dynamic</td><td>DSP multiplier</td>
+          <td class="num">1 DSP/MAC</td><td><span class="tag have">measured</span></td>
+        </tr>
+        <tr>
+          <td>bounded scalar function</td><td>direct table</td>
+          <td class="num hi">29&ndash;37 LUT</td><td><span class="tag have">measured</span></td>
+        </tr>
+        <tr>
+          <td>shift-and-truncate, transpose</td><td>nothing &mdash; wiring</td>
+          <td class="num hi">0</td><td><span class="tag have">measured</span></td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="note">
+      GELU tabulates to <b>29 LUT</b> at 256&times;8 and a max-subtracted exponential to
+      <b>37 LUT</b>, both depth 5, against 243,840 LUT for a 1,024-multiplier tile. That row
+      is not close, and it is the one place the LUT premise is unambiguously right.
+    </p>
+  </div>
+
+  <div class="col">
+    <p>
+      Framed that way, the contribution is not "tables beat multipliers" &mdash; a claim our
+      own measurements refuse at int8. It is a <strong>verified compiler that selects among
+      measured alternatives</strong>, where every choice is backed by a post-route number and
+      an exhaustive equivalence proof. No other work in this space has costs for more than
+      one option.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">The gap</p>
+    <h2>Three things stand between here and an LLM</h2>
+  </div>
+
+  <div class="gaps">
+    <div class="gap">
+      <h3>No sequential lowering</h3>
+      <p>
+        Everything emitted is fully spatial and single-shot. An LLM needs tiles folded over
+        cycles with accumulation across K, which needs counters, an FSM, and accumulator
+        state. None exists.
+      </p>
+      <p class="ev">every seq.compreg in the tree is an I/O register</p>
+    </div>
+    <div class="gap">
+      <h3>No memory inside the seam</h3>
+      <p>
+        <code>seq.firmem</code> parses in the pinned CIRCT but will not lower, so it was
+        refused admission to the verified op set. BRAM and URAM sit outside the compiler
+        behind an analytic model, and LLM weights must stream.
+      </p>
+      <p class="ev">lutc/streaming.py, lutc/tiled.py &mdash; analytic only</p>
+    </div>
+    <div class="gap">
+      <h3>Constant weights do not scale</h3>
+      <p>
+        Our strongest result bakes weights into the circuit. TinyBERT-4 alone is 14.2M
+        parameters &mdash; 4&times; the weight volume LUTMUL fitted on a part with 10&times;
+        our fabric. The runtime-weight path is the only one that reaches an LLM.
+      </p>
+      <p class="ev">14.24 MB at int8 vs 1.62 MB BRAM on xc7a200t</p>
+    </div>
+  </div>
+
+  <div class="col">
+    <p>
+      The first two are compiler work and are independent of hardware. The third is why the
+      multiplierless runtime lowering matters more than anything else we could measure next.
+    </p>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">Path</p>
+    <h2>How the compiler gets to LLMs</h2>
+    <ol class="steps">
+      <li>
+        <div>
+          <h3>Build the multiplierless runtime lowering</h3>
+          <p>Low-bit weights arriving at runtime become a selection plus a carry-chain
+            addition &mdash; 9 LUT and 13 LUT respectively, both on hardened silicon. Verify
+            exhaustively, then measure a K=32, N=16 tile against the runtime multiplier and
+            against runtime T-MAC. Converts three projections into three measurements.</p>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Add a sequential lowering pass</h3>
+          <p>Fold a tile over cycles: an accumulator across K, an address generator, a small
+            controller. This is the single largest missing capability and it gates everything
+            downstream. It needs no licence and no new hardware.</p>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Bring memory inside the seam</h3>
+          <p>Either find a lowerable memory path in the pinned CIRCT, or make a deliberate,
+            gated exception for a vendor primitive. The second reopens the question the
+            project has deferred five times, and the memory requirement is what finally
+            forces it.</p>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Compose one complete layer, then project</h3>
+          <p>A full encoder layer with the dispatch above: multiplierless linear layers,
+            DSP attention, tabulated nonlinearities. Measure the tile post-route, scale
+            analytically with the models already in <code>streaming.py</code>, and label the
+            projection as a projection.</p>
+        </div>
+      </li>
+      <li>
+        <div>
+          <h3>Re-measure on the real part when the licence lands</h3>
+          <p>Nothing above is wasted by the wait. The tile measurements re-run on the larger
+            device and the analytic scale-up is replaced by a real implementation.</p>
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section>
+  <div class="col">
+    <p class="eyebrow">Honestly</p>
+    <h2>What this is not</h2>
+    <p>
+      No trained model at any precision. No complete accelerator, no board, no measured
+      throughput or power. Every routed number is Artix-7 and W8/A8, while the entire field
+      operates at W4 and below. The FFN's real width of N=1200 is not routable on any part
+      available here.
+    </p>
+    <p>
+      And the strongest measured result &mdash; the weight-indexed table at 1.54&ndash;1.78&times;
+      &mdash; applies to <em>deployed models with frozen weights</em>, which is not the LLM
+      case. That is worth saying plainly, because it was the headline for two weeks before
+      the goal was restated.
+    </p>
+    <p>
+      What survives the restatement is the infrastructure and the method: a verified seam, an
+      equivalence gate that has caught two silent errors, a measurement protocol that caught
+      a 2.6&times; inversion, and per-lowering costs nobody else has collected.
+    </p>
+  </div>
+</section>
+
+<footer>
+  Sources: <code>lutc/</code> &mdash; 26 modules, 8,843 lines. Measurements:
+  <code>docs/measurements/</code>, 19 tracked result sets.
+  <br>
+  Post-route figures are Vivado 2019.1 on xc7a200tfbg676-2, out-of-context, fabric only
+  (<code>-max_dsp 0</code>), registered input to output. Projected figures are composed from
+  measured unit costs and are labelled as such.
+</footer>
+
+</div>

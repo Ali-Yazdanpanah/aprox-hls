@@ -6,13 +6,9 @@ vs low-bit quantized neuron tables). MAC count is used only as a rough scale axi
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-
-REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO))
 
 from lutc.lower import lower
 from lutc.matmul import MatmulSpec, generate_matmul_mlir
@@ -21,6 +17,8 @@ from lutc.neuron import neuron_table, random_neurons
 from lutc.synth import synthesize_sv
 from lutc.tools import toolchain
 from lutc.verilog import emit_verilog
+
+REPO = Path(__file__).resolve().parent.parent
 
 try:
     from lutc.vivado import VivadoError, implement
@@ -43,7 +41,9 @@ class Point:
     notes: str
 
 
-def _lutnn_mlir(num_neurons: int, fan_in: int, in_bits: int, out_width: int, *, pipeline: bool) -> tuple[str, str, int]:
+def _lutnn_mlir(
+    num_neurons: int, fan_in: int, in_bits: int, out_width: int, *, pipeline: bool
+) -> tuple[str, str, int]:
     specs = random_neurons(
         num_neurons, fan_in=fan_in, in_bits=in_bits, out_width=out_width, seed=SEED
     )

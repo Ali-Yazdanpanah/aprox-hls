@@ -10,22 +10,20 @@ Usage:
 
 from __future__ import annotations
 
-import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO))
-
 from lutc.arith import generate_matvec_mlir
 from lutc.lower import lower
 from lutc.matmul import MatmulSpec, generate_matmul_mlir
-from lutc.network import NeuronDef, build_network, neuron_def
+from lutc.network import NeuronDef, build_network
 from lutc.neuron import random_neurons
 from lutc.synth import synthesize_sv
 from lutc.tools import toolchain
 from lutc.verilog import emit_verilog
+
+REPO = Path(__file__).resolve().parent.parent
 
 BUILD = REPO / "build-synth" / "measure"
 
