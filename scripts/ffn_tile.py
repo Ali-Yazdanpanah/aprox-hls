@@ -20,6 +20,15 @@ number is the whole argument for :mod:`lutc.sequential` and :mod:`lutc.runtime`:
 75 passes of hardware reuse is 75 different weight tiles, and baked weights
 cannot be reused.
 
+**Logic binds; memory does not.** It is worth being precise about which resource
+actually runs out, because the obvious framing -- TinyBERT-4 is 14.2M parameters
+against 1.62 MB of BRAM -- compares the wrong things. A transformer is evaluated a
+layer at a time, and one encoder layer's weights are 1.09 MB at W8 and 0.54 MB at
+W4, both of which fit on chip. So the streaming this needs is BRAM to logic across
+tiles, not DDR to chip during compute, and the question is narrowly whether
+runtime-weight *compute* is affordable. If it is, the path is open; if it is not,
+memory headroom does not help.
+
 Both styles are proven equivalent by ``tests/test_ffn.py`` -- exhaustively, over
 every input, including the requantization boundary where a truncating
 implementation would turn a large positive activation into a large negative one.
