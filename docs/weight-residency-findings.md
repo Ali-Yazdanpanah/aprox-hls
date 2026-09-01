@@ -1,0 +1,117 @@
+# Weight residency: the advantage is larger when the weights stream
+
+**Measured 1 September 2026.** Post-place-and-route, `xc7a200tfbg676-2`,
+out-of-context, fabric only (`-max_dsp 0`), 4 ns constraint, registered input to
+output, W4/A8, K=26. Data:
+[`measurements/weight-residency--k26-w4.json`](measurements/weight-residency--k26-w4.json).
+
+## The question
+
+Every area figure this project had reported bakes the weights into logic. That is
+legitimate for a deployed network and worth 5.5× on its own — and it was also
+assumed to be the thing that stopped any of it reaching a language model, since a
+layer whose logic does not fit the part has to reuse hardware, and reuse means the
+weights arrive as data rather than as constants.
+
+The assumption was that this would be fatal: take away the baked weights and the
+shared-table lowering loses the wiring that makes a table read free. What was not
+asked is what streaming does to the *control*, which loses considerably more.
+
+## The result
+
+| K=26, N=8 | arith LUT | table LUT | area | F_max | area×delay |
+|---|---:|---:|---:|---:|---:|
+| **baked** | 2,241 | 2,090 | 1.07× | 0.82× | **0.88×** |
+| **runtime** | 12,773 | 5,972 | 2.14× | **1.15×** | **2.45×** |
+
+Above 1.00× favours the table. The streaming penalty is asymmetric — almost exactly
+a factor of two:
+
+| lowering | baked | runtime | penalty |
+|---|---:|---:|---:|
+| arithmetic | 2,241 | 12,773 | **5.70×** |
+| table (g=2) | 2,090 | 5,972 | **2.86×** |
+
+Arithmetic loses its constant multipliers entirely, which is the full
+constant-folding factor the unit-cost probe measured at 5.5×. The table loses only
+the difference between a wire and a select. So at this shape the orientation is
+worth **2.45× when weights stream against 0.88× when they are baked** — and it wins
+on F_max as well as area, which it had never previously done.
+
+## Why g=2, and the prediction that got it wrong
+
+The runtime table does not inherit the baked lowering's optimum. Baked, a read is
+free wiring and `g` only trades table build against reduction depth, which put the
+optimum at 5. Runtime, a read is a `2**g`-to-1 multiplexer, so the two are different
+questions and both were measured.
+
+| g | LUT | CARRY | MUXF | adds | muxes | F_max | vs runtime arith |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 7,379 | 2,408 | 0 | 816 | 832 | 88.9 | 1.98× |
+| 2 | **5,972** | 1,199 | **0** | 413 | 1,248 | 89.3 | **2.45×** |
+| 5 | 17,619 | 806 | **6,360** | 306 | 4,992 | 70.5 | **0.66×** |
+
+**A prediction recorded before the run was wrong.** The reasoning was that a mux has
+no carry chain where an add gets one free, so g=1 — which shares nothing and is
+therefore a plain bit-serial multiplier array — should win. It does not; g=2 is
+1.24× smaller.
+
+The missing fabric detail: a six-input LUT implements *any* function of six inputs,
+and a 4:1 mux is four data plus two select — exactly six. So at g=2 a table read
+costs one LUT6 per bit, the same as an add bit, while removing half the reduction
+adds. The carry counts confirm the mechanism directly: 2,408 at g=1 against 1,199 at
+g=2, tracking the halved add count.
+
+That also says where it should stop, and the fabric confirms it in the most direct
+way available. At g=3 an 8:1 mux needs eight data plus three select — eleven inputs,
+no longer one LUT6 — so the cost per read jumps. At g=5 it jumps hard: **6,360 MUXF7
+/ MUXF8 primitives**, against zero at g=1 and g=2. Those primitives exist precisely
+to cascade LUT6s into wider multiplexers, so their appearance is the synthesiser
+saying the read no longer fits. Carry runs the other way — 2,408, 1,199, 806 — as
+larger groups remove reduction adds. g=2 is where the two curves cross.
+
+### Inheriting the baked group size would have inverted the conclusion
+
+This is worth stating separately because it is a methodology point, not a result.
+The baked lowering's optimum is g=5. Measured at g=5, the runtime table comes in at
+17,619 LUT against runtime arithmetic's 12,773 — **0.66× on area×delay, a clear
+loss**. Measured at its own optimum it is 2.45×, a clear win. One inherited
+parameter, a 3.7× swing, and a reversed verdict.
+
+That is the same shape of error as the DSP confound recorded in
+[`paper-draft.md`](paper-draft.md): a default carried across from a different
+configuration, invisible in the reported numbers, large enough to flip the answer.
+
+## What this changes
+
+Two things this project had recorded as settled are wrong.
+
+**The LLM path is not blocked by weight residency.** The stated contradiction — the
+advantage requires baked weights, a language model requires streamed ones — does not
+hold. The advantage is larger under streaming, not smaller.
+
+**Logic binds, not memory.** The supporting argument for the contradiction compared
+TinyBERT-4's 14.2M parameters against 1.62 MB of BRAM. That compares the wrong
+things: a transformer is evaluated a layer at a time, and one encoder layer is
+1.09 MB at W8 and 0.54 MB at W4, both of which fit on chip. What does not fit is the
+logic — one FFN layer laid out spatially is roughly 65× the available LUTs. The
+streaming that matters is BRAM to logic across tiles, and that is the case measured
+here.
+
+## Limits
+
+- **One shape.** K=26, N=8, W4 — and N=8 is a shape where the *baked* table loses
+  (0.88×), so this asks the streaming question where the orientation is not
+  otherwise at its best. The N=32 sweep, where the baked table wins, is running.
+- **Compute only.** The weight port is a port. A real design feeds it from BRAM, and
+  the address generation, buffering and routing for that are not counted on either
+  side. The comparison between the two lowerings is fair — both need the same weight
+  bandwidth — but neither absolute number is a system number.
+- **One structural advantage is left on the table.** Because the table lowering is
+  bit-serial in the weights, it could stream one bit-plane per cycle at ¼ the weight
+  bandwidth of the arithmetic control, which cannot: a multiplier needs the whole
+  weight. That form is not built and not measured, so it is noted as an unexploited
+  property rather than claimed as a result.
+- **The weight port was checked to be load-bearing**, not folded away: 833 references
+  in the emitted RTL and 13.4× the lines of the baked version. A folded port would
+  have produced a meaningless comparison in the flattering direction.

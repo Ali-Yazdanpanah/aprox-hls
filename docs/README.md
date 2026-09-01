@@ -11,6 +11,12 @@
 
 ## Results
 
+- [`weight-residency-findings.md`](weight-residency-findings.md) — **the advantage
+  is larger when the weights stream.** Making weights runtime costs the arithmetic
+  control 5.70× and the shared-table lowering only 2.86×, so the orientation is
+  worth 2.45× streaming against 0.88× baked at the same shape — and wins on F_max
+  for the first time. Removes the supposed blocker on the LLM path. Data:
+  [`measurements/weight-residency--k26-w4.json`](measurements/weight-residency--k26-w4.json).
 - [`weight-precision-findings.md`](weight-precision-findings.md) — **where the
   advantage lives.** The shared-table lowering wins at W8 (1.68–1.78×) and is at
   parity or behind at W4 (0.94–1.03×), because the subset-sum build is fixed in
