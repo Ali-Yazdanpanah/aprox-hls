@@ -11,6 +11,13 @@
 
 ## Results
 
+- [`weight-precision-findings.md`](weight-precision-findings.md) — **where the
+  advantage lives.** The shared-table lowering wins at W8 (1.68–1.78×) and is at
+  parity or behind at W4 (0.94–1.03×), because the subset-sum build is fixed in
+  weight precision while constant multipliers fold harder as they narrow. Every
+  competing paper measures at W4 or below, so the two are not comparing the same
+  regime. Data:
+  [`measurements/int8-routing-gate--w4-k26.json`](measurements/int8-routing-gate--w4-k26.json).
 - [`crossover-findings.md`](crossover-findings.md) — **the headline result.**
   LUT-NN vs arithmetic for the same quantized layer: smaller in all 25 draws at
   ≤ 10 address bits, with the means crossing near 13. How the comparison is kept
