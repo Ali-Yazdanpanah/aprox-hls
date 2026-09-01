@@ -109,6 +109,39 @@ def test_block_emits_four_modules_and_shares_one_gelu_table() -> None:
     assert text.count(f"@{spec.gelu_name}(addr:") == spec.hidden
 
 
+def test_registration_brackets_both_ends() -> None:
+    """Both ends, not just the output.
+
+    With only an output register the sole register is fed by primary inputs and
+    drives primary outputs, so absent I/O delay constraints the timing engine
+    reports no constrained path while still reporting area perfectly. That is how
+    this project once measured area with no F_max and did not notice.
+    """
+    plain = ffn_mlir(_spec())
+    assert plain.count("seq.compreg") == 0
+    assert "%clk" not in plain
+
+    up = _spec().up
+    down = _spec().down
+    registered = ffn_mlir(
+        FfnSpec(up=up, down=down, requant_shift=0, style="table", label="tb", registered=True)
+    )
+    assert registered.count("seq.compreg") == 2
+    assert "in %clk : !seq.clock" in registered
+
+
+def test_registration_does_not_change_the_combinational_core() -> None:
+    """The register bracket wraps; it must not perturb what is being measured."""
+    up, down = _spec().up, _spec().down
+    kwargs = dict(up=up, down=down, requant_shift=0, style="table", label="tb")
+    plain = ffn_mlir(FfnSpec(**kwargs))
+    registered = ffn_mlir(FfnSpec(**kwargs, registered=True))
+    for module in ("up_", "dn_", "tb_gelu"):
+        assert plain.count(f"hw.module @{module}") == registered.count(f"hw.module @{module}")
+    assert plain.count("comb.mux") == registered.count("comb.mux")
+    assert plain.count("comb.add") == registered.count("comb.add")
+
+
 @pytest.mark.parametrize("style", ["table", "arith"])
 def test_block_stays_inside_the_verified_seam(style: str) -> None:
     text = ffn_mlir(_spec(style=style))

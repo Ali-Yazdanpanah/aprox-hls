@@ -60,6 +60,16 @@ class FfnSpec:
     style: str = "table"
     label: str = "ffn"
     gelu_scale: float = 1.0 / 32.0
+    registered: bool = False
+    """Bracket the block with an input and an output register.
+
+    Off for verification, where the exhaustive harness drives a combinational
+    design. On for measurement, and it has to be *both* ends: with only an output
+    register the sole register is fed by primary inputs and drives primary
+    outputs, so absent I/O delay constraints the timing engine reports no
+    constrained path at all while still reporting area perfectly -- a trap this
+    project has already fallen into once.
+    """
 
     def __post_init__(self) -> None:
         if self.down.k != self.up.n:
@@ -95,9 +105,10 @@ class FfnSpec:
 
     @property
     def name(self) -> str:
+        suffix = "_reg" if self.registered else ""
         return (
             f"{self.label}_{self.style}_k{self.up.k}_h{self.hidden}"
-            f"_n{self.down.n}_w{self.up.w_bits}"
+            f"_n{self.down.n}_w{self.up.w_bits}{suffix}"
         )
 
     def _lowering(self, spec: TmacSpec) -> tuple[str, str]:
@@ -176,10 +187,15 @@ def ffn_mlir(spec: FfnSpec) -> str:
     gelu_mlir = render_lut_module(spec.gelu_name, _ACT_BITS, _ACT_BITS, gelu.table)
 
     body = _Body()
+    if spec.registered:
+        source = body.fresh()
+        body.emit(f"{source} = seq.compreg %addr, %clk : i{spec.in_bits}")
+    else:
+        source = "%addr"
     projected = body.fresh()
     body.emit(
         f'{projected} = hw.instance "up" @{up_name}'
-        f"(addr: %addr: i{spec.up.in_bits}) -> (y: i{spec.up.out_bits})"
+        f"(addr: {source}: i{spec.up.in_bits}) -> (y: i{spec.up.out_bits})"
     )
 
     accw = spec.up.acc_bits
@@ -202,10 +218,14 @@ def ffn_mlir(spec: FfnSpec) -> str:
         f'{result} = hw.instance "down" @{down_name}'
         f"(addr: {hidden_bus}: i{spec.down.in_bits}) -> (y: i{spec.down.out_bits})"
     )
+    if spec.registered:
+        held = body.fresh()
+        body.emit(f"{held} = seq.compreg {result}, %clk : i{spec.out_bits}")
+        result = held
     body.emit(f"hw.output {result} : i{spec.out_bits}")
 
-    top = (
-        f"hw.module @{spec.name}"
-        f"(in %addr : i{spec.in_bits}, out y : i{spec.out_bits}) {{\n{body.render()}\n}}"
-    )
+    ports = ["in %clk : !seq.clock"] if spec.registered else []
+    ports.append(f"in %addr : i{spec.in_bits}")
+    ports.append(f"out y : i{spec.out_bits}")
+    top = f"hw.module @{spec.name}({', '.join(ports)}) {{\n{body.render()}\n}}"
     return "\n".join((up_mlir, gelu_mlir, down_mlir, top))
