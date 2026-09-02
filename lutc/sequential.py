@@ -10,12 +10,17 @@ The shell here is deliberately thin. It instantiates a ``chunk``-deep core, adds
 its partial sums into a per-channel accumulator, and starts a fresh vector when
 ``%start`` is asserted::
 
-    acc <= start ? partial : acc + partial
+    acc <= start ? partial : enable ? acc + partial : acc
 
 which is the register-feedback form probed through the seam before this module
 was written: ``comb.mux`` selecting between the partial and the running sum,
 ``seq.compreg`` closing the loop. No reset is needed, because ``%start`` already
 distinguishes the first cycle, and every op stays inside ``VERIFIED_OPS``.
+
+``%enable`` is what lets one of these feed another. A lone mat-vec can accumulate
+on every cycle and be done, but the moment an up-projection's total has to survive
+while a down-projection consumes it, the accumulator needs to hold rather than
+keep adding whatever happens to be on its input.
 
 The core is the *runtime-weight* lowering, necessarily. Baked weights cannot be
 reused across chunks -- chunk 3 needs different constants than chunk 0, so baking
@@ -156,8 +161,14 @@ def _shell(spec: SequentialSpec) -> str:
         widened = body.sign_extend(field, chunk_accw, accw)
         total = body.fresh()
         body.emit(f"{total} = comb.add {previous}, {widened} : i{accw}")
+        # Hold when not enabled. Without this the accumulator keeps adding every
+        # cycle, which is fine for a lone mat-vec and wrong the moment one feeds
+        # another: the up-projection's total has to stay put while the
+        # down-projection consumes it.
+        running = body.fresh()
+        body.emit(f"{running} = comb.mux %enable, {total}, {previous} : i{accw}")
         chosen = body.fresh()
-        body.emit(f"{chosen} = comb.mux %start, {widened}, {total} : i{accw}")
+        body.emit(f"{chosen} = comb.mux %start, {widened}, {running} : i{accw}")
         nexts.append(chosen)
 
     packed = body.concat(list(reversed(nexts)), [accw] * n, spec.out_bits)
@@ -170,6 +181,7 @@ def _shell(spec: SequentialSpec) -> str:
             f"in %addr : i{spec.in_bits}",
             f"in %wsel : i{spec.weight_bits}",
             "in %start : i1",
+            "in %enable : i1",
             f"out y : i{spec.out_bits}",
         )
     )
@@ -253,11 +265,14 @@ def sequential_verification_mlir(spec: SequentialSpec) -> tuple[str, str, int]:
         constants.append(name)
     chunk_w = _mux_tree(body, index, index_bits, constants, spec.weight_bits)
 
+    always = body.fresh()
+    body.emit(f"{always} = hw.constant 1 : i1")
     result = body.fresh()
     body.emit(
         f'{result} = hw.instance "seq" @{spec.name}'
         f"(clk: %clk: !seq.clock, addr: {chunk_addr}: i{spec.in_bits}, "
-        f"wsel: {chunk_w}: i{spec.weight_bits}, start: %start: i1)"
+        f"wsel: {chunk_w}: i{spec.weight_bits}, start: %start: i1, "
+        f"enable: {always}: i1)"
         f" -> (y: i{spec.out_bits})"
     )
     body.emit(f"hw.output {result} : i{spec.out_bits}")
