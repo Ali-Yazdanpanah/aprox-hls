@@ -19,27 +19,40 @@ asked is what streaming does to the *control*, which loses considerably more.
 
 ## The result
 
-| K=26 | | arith LUT | table LUT | area | F_max | area×delay |
-|---|---|---:|---:|---:|---:|---:|
-| **N=8** | baked | 2,241 | 2,090 | 1.07× | 0.82× | **0.88×** |
-| | runtime | 12,773 | 5,972 | 2.14× | **1.15×** | **2.45×** |
-| **N=32** | baked | 7,772 | 6,386 | 1.22× | 0.85× | **1.03×** |
-| | runtime | 51,229 | 24,162 | 2.12× | **1.27×** | **2.70×** |
+The grid is closed: two precisions, two depths, three widths, every cell measured
+post-place-and-route with both residencies.
 
-Two widths, and the streaming advantage **grows** with N (2.45× → 2.70×) just as the
-baked one does (0.88× → 1.03×) — but from a base roughly 2.6× higher. It is not a
-small-N artifact.
+| K | N | W | baked area×delay | **runtime area×delay** |
+|---:|---:|---:|---:|---:|
+| 26 | 8 | 4 | 0.88× | **2.45×** |
+| 26 | 32 | 4 | 1.03× | **2.70×** |
+| 26 | 8 | 8 | 1.43× | **1.86×** |
+| 312 | 4 | 4 | 0.87× | **2.25×** |
+
+**Baked, the table spans 0.87–1.43× and loses in two of four cells. Streaming, it spans
+1.86–2.70× and loses in none.** That is the result: whether the orientation is worth
+using depends on shape and precision when the weights are baked, and does not when they
+stream.
+
+The streaming advantage is *smaller* at W8 (1.86×) than at W4 (2.45×), which looks
+backwards until the penalties are read: the arithmetic control's streaming penalty is
+5.70× at W4 against only 3.84× at W8. A four-bit constant folds proportionally harder
+than an eight-bit one, so the control has more to lose at low precision — and the
+asymmetry that drives this whole result is correspondingly wider there.
 
 Above 1.00× favours the table. The streaming penalty is asymmetric — almost exactly
 a factor of two:
 
-| lowering | N=8 penalty | N=32 penalty |
-|---|---:|---:|
-| arithmetic | **5.70×** | **6.59×** |
-| table (g=2) | **2.86×** | **3.78×** |
+| K | N | W | arithmetic | table (g=2) | ratio |
+|---:|---:|---:|---:|---:|---:|
+| 26 | 8 | 4 | **5.70×** | **2.86×** | 1.99× |
+| 26 | 32 | 4 | **6.59×** | **3.78×** | 1.74× |
+| 26 | 8 | 8 | **3.84×** | **3.15×** | 1.22× |
+| 312 | 4 | 4 | **5.08×** | **2.33×** | 2.18× |
 
-Both penalties grow with width, and their ratio holds near 1.7–2.0× across both
-shapes — so the asymmetry is a property of the lowerings, not of one shape.
+The arithmetic control is penalised more than the table in every cell. The gap is
+widest at four weight bits (1.99–2.18×) and narrowest at eight (1.22×), for the reason
+above.
 
 Arithmetic loses its constant multipliers entirely, which is the full
 constant-folding factor the unit-cost probe measured at 5.5×. The table loses only
@@ -103,7 +116,13 @@ Two things this project had recorded as settled are wrong.
 
 **The LLM path is not blocked by weight residency.** The stated contradiction — the
 advantage requires baked weights, a language model requires streamed ones — does not
-hold. The advantage is larger under streaming, not smaller.
+hold. The advantage is larger under streaming, not smaller, and it holds in every cell
+measured rather than in a corner.
+
+**And it fits where the control does not.** At K=312, N=4, W4 the runtime arithmetic
+control takes 59% of the part against the table lowering's 29%. That is a different
+kind of claim than a ratio: at this depth the arithmetic version runs out of device
+before the table version is uncomfortable.
 
 **Logic binds, not memory.** The supporting argument for the contradiction compared
 TinyBERT-4's 14.2M parameters against 1.62 MB of BRAM. That compares the wrong
@@ -115,9 +134,13 @@ here.
 
 ## Limits
 
-- **One depth, one precision.** K=26 and W4, at two widths. The W8 and K=312
-  studies are running; until they land, the claim is bounded to shallow
-  contractions at four weight bits.
+- **Four cells, not a surface.** Two precisions, two depths, three widths — enough to
+  say the sign of the result does not depend on them, not enough to map where it would
+  turn over. W2 and ternary are unmeasured, and every competing paper operates there.
+- **The deep shape is narrow.** K=312 was measured at N=4 because the runtime
+  arithmetic control extrapolated past the part at N=8 (79,412 LUT at N=4 is already
+  59% of the device against the table's 29%). So the deep cell is not directly
+  stackable against the shallow ones on width.
 - **Compute only.** The weight port is a port. A real design feeds it from BRAM, and
   the address generation, buffering and routing for that are not counted on either
   side. The comparison between the two lowerings is fair — both need the same weight
