@@ -11,6 +11,12 @@
 
 ## Results
 
+- [`ffn-tile-findings.md`](ffn-tile-findings.md) — **the first composed sub-layer on
+  silicon.** One streamed, hardware-reusing feed-forward tile (K=312 → H=16 → N=8):
+  13,837 LUT at 10% utilisation against the arithmetic lowering's 28,101, for 2.09× on
+  area × time. Lower than the 2.45–2.70× the bare kernels give, because ~5,400 LUT of
+  GELU tables, requantization and control is common to both. Data:
+  [`measurements/ffn-streaming-tile--k312-h16.json`](measurements/ffn-streaming-tile--k312-h16.json).
 - [`weight-residency-findings.md`](weight-residency-findings.md) — **the advantage
   is larger when the weights stream.** Making weights runtime costs the arithmetic
   control 5.70× and the shared-table lowering only 2.86×, so the orientation is
