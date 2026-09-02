@@ -1,0 +1,62 @@
+[
+  {
+    "primitive": "add",
+    "group_bits": 0,
+    "width": 13,
+    "inputs": 2,
+    "luts": 13,
+    "carry": 4,
+    "muxf": 0,
+    "cells": 56
+  },
+  {
+    "primitive": "mux",
+    "group_bits": 1,
+    "width": 13,
+    "inputs": 2,
+    "luts": 13,
+    "carry": 0,
+    "muxf": 0,
+    "cells": 53
+  },
+  {
+    "primitive": "mux",
+    "group_bits": 2,
+    "width": 13,
+    "inputs": 4,
+    "luts": 13,
+    "carry": 0,
+    "muxf": 0,
+    "cells": 80
+  },
+  {
+    "primitive": "mux",
+    "group_bits": 3,
+    "width": 13,
+    "inputs": 8,
+    "luts": 39,
+    "carry": 0,
+    "muxf": 0,
+    "cells": 159
+  },
+  {
+    "primitive": "mux",
+    "group_bits": 4,
+    "width": 13,
+    "inputs": 16,
+    "luts": 71,
+    "carry": 0,
+    "muxf": 6,
+    "cells": 302
+  },
+  {
+    "primitive": "mux",
+    "group_bits": 5,
+    "width": 13,
+    "inputs": 32,
+    "luts": 174,
+    "carry": 0,
+    "muxf": 29,
+    "cells": 637
+  }
+]
