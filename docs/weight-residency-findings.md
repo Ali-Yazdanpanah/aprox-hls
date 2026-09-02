@@ -19,18 +19,27 @@ asked is what streaming does to the *control*, which loses considerably more.
 
 ## The result
 
-| K=26, N=8 | arith LUT | table LUT | area | F_max | area×delay |
-|---|---:|---:|---:|---:|---:|
-| **baked** | 2,241 | 2,090 | 1.07× | 0.82× | **0.88×** |
-| **runtime** | 12,773 | 5,972 | 2.14× | **1.15×** | **2.45×** |
+| K=26 | | arith LUT | table LUT | area | F_max | area×delay |
+|---|---|---:|---:|---:|---:|---:|
+| **N=8** | baked | 2,241 | 2,090 | 1.07× | 0.82× | **0.88×** |
+| | runtime | 12,773 | 5,972 | 2.14× | **1.15×** | **2.45×** |
+| **N=32** | baked | 7,772 | 6,386 | 1.22× | 0.85× | **1.03×** |
+| | runtime | 51,229 | 24,162 | 2.12× | **1.27×** | **2.70×** |
+
+Two widths, and the streaming advantage **grows** with N (2.45× → 2.70×) just as the
+baked one does (0.88× → 1.03×) — but from a base roughly 2.6× higher. It is not a
+small-N artifact.
 
 Above 1.00× favours the table. The streaming penalty is asymmetric — almost exactly
 a factor of two:
 
-| lowering | baked | runtime | penalty |
-|---|---:|---:|---:|
-| arithmetic | 2,241 | 12,773 | **5.70×** |
-| table (g=2) | 2,090 | 5,972 | **2.86×** |
+| lowering | N=8 penalty | N=32 penalty |
+|---|---:|---:|
+| arithmetic | **5.70×** | **6.59×** |
+| table (g=2) | **2.86×** | **3.78×** |
+
+Both penalties grow with width, and their ratio holds near 1.7–2.0× across both
+shapes — so the asymmetry is a property of the lowerings, not of one shape.
 
 Arithmetic loses its constant multipliers entirely, which is the full
 constant-folding factor the unit-cost probe measured at 5.5×. The table loses only
@@ -45,11 +54,17 @@ free wiring and `g` only trades table build against reduction depth, which put t
 optimum at 5. Runtime, a read is a `2**g`-to-1 multiplexer, so the two are different
 questions and both were measured.
 
-| g | LUT | CARRY | MUXF | adds | muxes | F_max | vs runtime arith |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 7,379 | 2,408 | 0 | 816 | 832 | 88.9 | 1.98× |
-| 2 | **5,972** | 1,199 | **0** | 413 | 1,248 | 89.3 | **2.45×** |
-| 5 | 17,619 | 806 | **6,360** | 306 | 4,992 | 70.5 | **0.66×** |
+| N | g | LUT | CARRY | MUXF | F_max | vs runtime arith |
+|---:|---:|---:|---:|---:|---:|---:|
+| 8 | 1 | 7,379 | 2,408 | 0 | 88.9 | 1.98× |
+| 8 | 2 | **5,972** | 1,199 | **0** | 89.3 | **2.45×** |
+| 8 | 5 | 17,619 | 806 | **6,360** | 70.5 | **0.66×** |
+| 32 | 1 | 29,377 | 9,632 | 0 | 82.4 | 2.20× |
+| 32 | 2 | **24,162** | 4,679 | **0** | 83.1 | **2.70×** |
+
+g=2 wins at both widths, and the carry count halves at both (2,408→1,199 and
+9,632→4,679) exactly as the halved add count predicts. The mechanism is
+shape-independent.
 
 **A prediction recorded before the run was wrong.** The reasoning was that a mux has
 no carry chain where an add gets one free, so g=1 — which shares nothing and is
@@ -100,9 +115,9 @@ here.
 
 ## Limits
 
-- **One shape.** K=26, N=8, W4 — and N=8 is a shape where the *baked* table loses
-  (0.88×), so this asks the streaming question where the orientation is not
-  otherwise at its best. The N=32 sweep, where the baked table wins, is running.
+- **One depth, one precision.** K=26 and W4, at two widths. The W8 and K=312
+  studies are running; until they land, the claim is bounded to shallow
+  contractions at four weight bits.
 - **Compute only.** The weight port is a port. A real design feeds it from BRAM, and
   the address generation, buffering and routing for that are not counted on either
   side. The comparison between the two lowerings is fair — both need the same weight
