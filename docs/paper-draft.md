@@ -43,16 +43,31 @@ deploying a trained network, not of any lowering. LUTMUL's headline compares a
 constant-weight LUT multiplier against a *general* multiplier and so contains this
 factor; ours does not.
 
-Measured at block level the same factor appears as 5.48–7.18× (K=26, N=8…64), and the
-full three-way decomposition is:
+Measured at block level the same factor appears as 5.48–7.18× (K=26, N=8…64). The full
+three-way decomposition below is **Yosys cell counts, W8**, not post-place-and-route —
+labelled, because this paper's own §"Negative result 2" is about trusting the wrong
+tool, and an unlabelled Yosys table in the section that sets up that argument would be
+indefensible:
 
 | N | Runtime weights | Constant arith | Shared table | rt/table | **arith/table** |
 |---:|---:|---:|---:|---:|---:|
 | 8 | 45,064 | 8,228 | 5,487 | 8.21× | 1.50× |
 | 64 | 360,512 | 50,220 | 30,493 | **11.82×** | **1.65×** |
 
-By the field's convention our number is 11.8×. Honestly reported it is 1.65×. We report
-the second.
+Post-place-and-route the same three designs exist at W4, K=26, N=8, and the spread is
+narrower but the point is sharper — **identical circuits, one part, one clock**:
+
+| Convention | Baseline | Subject | Area | Area×delay |
+|---|---:|---:|---:|---:|
+| the field's: general multiplier | 12,773 | 2,090 | **6.11×** | **7.20×** |
+| ours: constant-weight arithmetic | 2,241 | 2,090 | 1.07× | **0.88×** |
+
+The same hardware is a 6.11× win or a 12% loss — an **8.2× spread in the headline from
+the choice of baseline alone**, with nothing else changed. Applying the field's own
+convention to our own designs lands at 6.11×, inside LUTMUL's claimed 6–14× per
+multiply, so the gap between their numbers and ours was never a gap in outcome.
+
+We report the smaller number. The spread is the contribution.
 
 ---
 
