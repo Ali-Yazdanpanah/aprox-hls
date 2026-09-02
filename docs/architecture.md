@@ -150,6 +150,7 @@ flowchart TD
         runtime["runtime.py<br/>weights on a port, not baked<br/><i>the mux the wiring becomes</i>"]
         sequential["sequential.py<br/>contraction over cycles<br/><i>one core, many chunks</i>"]
         ffn["ffn.py<br/>up -> GELU -> down<br/><i>the first composed sub-layer</i>"]
+        sffn["ffn_streaming.py<br/>the same block, streamed<br/><i>one core per projection</i>"]
     end
 
     subgraph model ["reference semantics and analysis"]
@@ -183,6 +184,9 @@ flowchart TD
     ffn --> tmac
     ffn --> lut
     ffn --> nonlinear
+    sffn --> ffn
+    sffn --> sequential
+    sffn --> runtime
     tiled --> matmul
     deep --> network
     lowbit --> transformer

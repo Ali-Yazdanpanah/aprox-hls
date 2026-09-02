@@ -20,5 +20,27 @@
     "achieved_ns": 9.863,
     "fmax_mhz": 101.38902970698571,
     "seconds": 317.0
+  },
+  {
+    "style": "table",
+    "residency": "baked",
+    "k": 26,
+    "n": 32,
+    "w_bits": 4,
+    "act_bits": 8,
+    "group": 5,
+    "part": "xc7a200tfbg676-2",
+    "weight_port_bits": 0,
+    "luts": 6386,
+    "dsps": 0,
+    "lut_logic": 6386,
+    "flip_flops": 688,
+    "carry": 1891,
+    "muxf": 0,
+    "slices": 1980,
+    "wns_ns": -7.602,
+    "achieved_ns": 11.602,
+    "fmax_mhz": 86.19203585588691,
+    "seconds": 269.6
   }
 ]

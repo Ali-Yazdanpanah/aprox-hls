@@ -32,6 +32,7 @@ logic. What that costs is measured, not assumed.
     runtime    both orientations with the weights on a port instead of baked in
     sequential the contraction split over cycles, one core reused across chunks
     ffn        up-projection, tabulated GELU, down-projection, as one block
+    ffn_streaming  the same block, weights as data and one core per projection
 
 **Training and benchmarks.**
 
@@ -51,6 +52,11 @@ from lutc.attention import (
     parse_attention_mlir,
 )
 from lutc.ffn import FfnSpec, evaluate_ffn, ffn_mlir
+from lutc.ffn_streaming import (
+    StreamingFfnSpec,
+    evaluate_streaming_ffn,
+    streaming_ffn_mlir,
+)
 from lutc.linalg import generate_linalg_matmul_mlir, lower_linalg_to_hw
 from lutc.lowbit import classifier_agreement_study, mixed_w2_w4, symmetric_w4, ternary_weights
 from lutc.lutdot import LutDotSpec, arith_dot_mlir, evaluate_dot, lut_dot_mlir
@@ -82,6 +88,7 @@ __all__ = [
     "AttentionSpec",
     "FfnSpec",
     "SequentialSpec",
+    "StreamingFfnSpec",
     "LutDotSpec",
     "CirctError",
     "SynthResult",
@@ -105,6 +112,8 @@ __all__ = [
     "evaluate_dot",
     "evaluate_ffn",
     "ffn_mlir",
+    "evaluate_streaming_ffn",
+    "streaming_ffn_mlir",
     "generate_attention_mlir",
     "generate_linalg_matmul_mlir",
     "generate_tile_mlir",

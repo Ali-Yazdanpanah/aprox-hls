@@ -29,6 +29,7 @@ lutc/          the compiler, one package in four layers:
                               attention.py · lutdot.py · tmac.py
                  scaling      runtime.py (weights as data) · sequential.py
                               ffn.py (up -> GELU -> down)
+                              ffn_streaming.py (both, streamed + reused)
                  model        transformer.py · lowbit.py · nonlinear.py
                               streaming.py · tiled.py · deep.py · benchmark.py
 tests/         one suite; tool-dependent tests skip when Verilator/Yosys are absent
