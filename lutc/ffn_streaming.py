@@ -66,6 +66,21 @@ class StreamingFfnSpec:
     style: str = "table"
     label: str = "sffn"
     gelu_scale: float = 1.0 / 32.0
+    pipelined: bool = False
+    """Overlap the two stages instead of running them in series.
+
+    Serially a vector costs ``up_cycles + down_cycles`` and each core idles while
+    the other works -- at K=312/26 into H=16/4 the up core is busy 75% of the
+    time and the down core 25%. Pipelined, the hidden vector is *registered* at
+    the boundary, so the up-projection starts the next vector while the
+    down-projection consumes the current one, and a vector completes every
+    ``max(up_cycles, down_cycles)`` instead.
+
+    Requires the two stages to take the same number of cycles: an unbalanced
+    pipeline runs at the slower stage and the faster one idles anyway, so the
+    chunk sizes have to be chosen together. ``up_chunk=39`` with
+    ``down_chunk=2`` balances K=312 into H=16 at eight cycles each.
+    """
 
     def __post_init__(self) -> None:
         if self.down.k != self.up.n:
@@ -85,6 +100,13 @@ class StreamingFfnSpec:
         # SequentialSpec validates divisibility; construct both so a bad chunk
         # size fails here rather than halfway through emission.
         _ = self.up_sequential, self.down_sequential
+        if self.pipelined and self.up_cycles != self.down_cycles:
+            raise ValueError(
+                f"a pipelined block needs balanced stages, but the up-projection "
+                f"takes {self.up_cycles} cycles and the down-projection "
+                f"{self.down_cycles}; pick chunk sizes that divide K={self.up.k} "
+                f"and H={self.hidden} into equal counts"
+            )
 
     @property
     def up_sequential(self) -> SequentialSpec:
@@ -108,8 +130,24 @@ class StreamingFfnSpec:
 
     @property
     def cycles(self) -> int:
-        """Clocks per input vector -- the latency the harness must wait out."""
+        """Clocks between one vector and the next -- the throughput figure.
+
+        Serially that is both stages back to back. Pipelined it is one stage,
+        because the other is working on a different vector.
+        """
+        if self.pipelined:
+            return max(self.up_cycles, self.down_cycles)
         return self.up_cycles + self.down_cycles
+
+    @property
+    def latency(self) -> int:
+        """Clocks from a vector arriving to its result being valid.
+
+        Equal to ``cycles`` when serial. Pipelined it is two periods, since a
+        vector is still two stages deep -- the pipeline buys throughput, not
+        latency, and conflating the two is how sequential designs get oversold.
+        """
+        return 2 * self.cycles if self.pipelined else self.cycles
 
     @property
     def counter_bits(self) -> int:
@@ -134,9 +172,14 @@ class StreamingFfnSpec:
 
     @property
     def name(self) -> str:
+        # The pipelining suffix is not cosmetic: without it a serial and a
+        # pipelined block of the same shape share a module name, so build
+        # directories collide and a measurement can silently report the wrong
+        # design.
+        mode = "_pipe" if self.pipelined else ""
         return (
             f"{self.label}_{self.style}_k{self.up.k}x{self.up_chunk}"
-            f"_h{self.hidden}x{self.down_chunk}_n{self.down.n}_w{self.up.w_bits}"
+            f"_h{self.hidden}x{self.down_chunk}_n{self.down.n}_w{self.up.w_bits}{mode}"
         )
 
 
@@ -177,12 +220,14 @@ def _constant(body: _Body, value: int, width: int) -> str:
 
 @dataclass
 class _Control:
-    index: str          # cycle index within the vector, valid this cycle
+    index: str          # cycle index within the period, valid this cycle
+    up_start: str
     up_enable: str
     down_enable: str
     down_start: str
     up_index: str       # which chunk of the activation vector
     down_index: str     # which chunk of the hidden vector
+    hidden_latch: str   # capture the completed hidden vector (pipelined only)
 
 
 def _controller(body: _Body, spec: StreamingFfnSpec) -> _Control:
@@ -202,6 +247,34 @@ def _controller(body: _Body, spec: StreamingFfnSpec) -> _Control:
     body.emit(f"{index} = comb.mux %start, {zero}, {counter} : i{cw}")
     stepped = body.fresh()
     body.emit(f"{stepped} = comb.add {index}, {one} : i{cw}")
+
+    if spec.pipelined:
+        # One period, both stages live, wrapping rather than phasing. Every
+        # signal either fires at the period boundary or is always on, so there
+        # is no phase bit at all: the two cores are simply always working, on
+        # different vectors.
+        one1 = _constant(body, 1, 1)
+        last = _constant(body, spec.cycles - 1, cw)
+        at_last = body.fresh()
+        body.emit(f"{at_last} = comb.icmp eq {index}, {last} : i{cw}")
+        wrapped = body.fresh()
+        body.emit(f"{wrapped} = comb.mux {at_last}, {zero}, {stepped} : i{cw}")
+        body.emit(f"{counter} = seq.compreg {wrapped}, %clk : i{cw}")
+
+        at_zero = body.fresh()
+        body.emit(f"{at_zero} = comb.icmp eq {index}, {zero} : i{cw}")
+        bits = max(1, (spec.cycles - 1).bit_length())
+        return _Control(
+            index=index,
+            up_start=at_zero,
+            up_enable=one1,
+            down_enable=one1,
+            down_start=at_zero,
+            up_index=body.extract(index, cw, 0, bits),
+            down_index=body.extract(index, cw, 0, bits),
+            hidden_latch=at_zero,
+        )
+
     body.emit(f"{counter} = seq.compreg {stepped}, %clk : i{cw}")
 
     # phase: 0 while the up-projection runs, 1 while the down-projection does.
@@ -231,13 +304,18 @@ def _controller(body: _Body, spec: StreamingFfnSpec) -> _Control:
 
     up_bits = max(1, (spec.up_cycles - 1).bit_length())
     down_bits = max(1, (spec.down_cycles - 1).bit_length())
+    always = _constant(body, 1, 1)
     return _Control(
         index=index,
+        up_start="%start",
         up_enable=up_enable,
         down_enable=phase,
         down_start=down_start,
         up_index=body.extract(index, cw, 0, up_bits),
         down_index=body.extract(shifted, cw, 0, down_bits),
+        # Serial: the hidden bus feeds the down core combinationally, held in
+        # place by the up accumulator's enable rather than by a register.
+        hidden_latch=always,
     )
 
 
@@ -319,16 +397,32 @@ def _emit(spec: StreamingFfnSpec, *, internal_weights: bool) -> tuple[str, str]:
     body.emit(
         f'{up_total} = hw.instance "up" @{up_seq.name}'
         f"(clk: %clk: !seq.clock, addr: {up_addr}: i{up_seq.in_bits}, "
-        f"wsel: {up_w}: i{up_seq.weight_bits}, start: %start: i1, "
+        f"wsel: {up_w}: i{up_seq.weight_bits}, start: {control.up_start}: i1, "
         f"enable: {control.up_enable}: i1) -> (y: i{up_seq.out_bits})"
     )
 
     hidden = _hidden_bus(body, spec, up_total)
+    hidden_bits = spec.hidden * _ACT_BITS
+
+    if spec.pipelined:
+        # The boundary register, and the whole reason the stages can overlap.
+        # It captures the completed hidden vector on the period edge -- the same
+        # edge on which the up accumulator restarts -- so the down core reads a
+        # value that is stable for a whole period while the up core has already
+        # moved on to the next vector.
+        held = body.fresh()
+        captured = body.fresh()
+        body.emit(
+            f"{captured} = comb.mux {control.hidden_latch}, {hidden}, {held} : i{hidden_bits}"
+        )
+        body.emit(f"{held} = seq.compreg {captured}, %clk : i{hidden_bits}")
+        hidden = held
+
     down_bits = down_seq.in_bits
     hidden_slices = [
         body.extract(
             hidden,
-            spec.hidden * _ACT_BITS,
+            hidden_bits,
             min(c, spec.down_cycles - 1) * down_bits,
             down_bits,
         )

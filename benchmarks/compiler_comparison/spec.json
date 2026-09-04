@@ -1,0 +1,19 @@
+{
+  "name": "tinybert_projection_k26_n8_w4a8",
+  "operation": "y[n] = sum(k, x[k] * w[k][n])",
+  "dimensions": {"m": 1, "k": 26, "n": 8},
+  "types": {
+    "activation": "signed_int8",
+    "weight_logical": "signed_int4",
+    "accumulator": "signed_int32",
+    "output": "signed_int32"
+  },
+  "weight_residency": "runtime_input",
+  "vectors": {"seed": 20260904, "count": 1000},
+  "target": {
+    "part": "xc7a200tfbg676-2",
+    "clock_period_ns": 10.0,
+    "require_dsp_free": true
+  }
+}
+

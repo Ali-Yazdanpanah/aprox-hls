@@ -1,0 +1,32 @@
+[
+  {
+    "approach": "LUTMUL",
+    "k": 16,
+    "n": 8,
+    "w_bits": 4,
+    "act_bits": 4,
+    "luts": 1402,
+    "lut_logic": 1402,
+    "dsps": 0,
+    "carry": 368,
+    "muxf": 0,
+    "flip_flops": 1443,
+    "fmax_mhz": 263.2271650434325,
+    "seconds": 141.9
+  },
+  {
+    "approach": "tuned-vivado-hls",
+    "k": 16,
+    "n": 8,
+    "w_bits": 4,
+    "act_bits": 4,
+    "luts": 897,
+    "lut_logic": 863,
+    "dsps": 0,
+    "carry": 210,
+    "muxf": 13,
+    "flip_flops": 1121,
+    "fmax_mhz": 277.77777777777777,
+    "seconds": 164.3
+  }
+]

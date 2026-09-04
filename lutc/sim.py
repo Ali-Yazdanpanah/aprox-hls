@@ -42,6 +42,7 @@ __all__ = [
     "simulate_matmul",
     "simulate_pipelined",
     "simulate_sequential",
+    "simulate_sequential_sv",
 ]
 
 _PREFIX = "Vdut"
@@ -267,9 +268,7 @@ def simulate_pipelined(
     return [int(tok, 16) & mask for tok in raw]
 
 
-def _generate_sequential_testbench(
-    addr_bits: int, out_width: int, cycles: int, label: str
-) -> str:
+def _generate_sequential_testbench(addr_bits: int, out_width: int, cycles: int, label: str) -> str:
     """C++ main() that holds each address for a whole contraction, then samples.
 
     Unlike the pipelined harness this does not stream: a sequential contraction
@@ -360,6 +359,43 @@ def simulate_sequential(
     return [int(tok, 16) & mask for tok in raw]
 
 
+def simulate_sequential_sv(
+    sv_text: str,
+    top: str,
+    addr_bits: int,
+    out_width: int,
+    cycles: int,
+    build_dir: Path,
+    *,
+    tools: Toolchain | None = None,
+    clean: bool = False,
+    waive: tuple[str, ...] = (),
+) -> list[int]:
+    """Sweep raw SystemVerilog with the sequential harness.
+
+    Backend library modules such as inferred BRAMs deliberately live outside
+    the MLIR seam. They still use the same vector protocol and equivalence
+    harness; only the source of ``design.sv`` differs.
+    """
+    tools = tools or toolchain()
+    if clean and build_dir.exists():
+        shutil.rmtree(build_dir)
+    build_dir.mkdir(parents=True, exist_ok=True)
+    (build_dir / "design.sv").write_text(sv_text, encoding="utf-8", newline="")
+    (build_dir / "tb.cpp").write_text(
+        _generate_sequential_testbench(addr_bits, out_width, cycles, top),
+        encoding="utf-8",
+        newline="",
+    )
+    _verilate(tools, build_dir, top, waive=waive)
+    tools.run("./obj_dir/sim", "results.txt", cwd=build_dir)
+    raw = (build_dir / "results.txt").read_text().split()
+    expected = 1 << addr_bits
+    if len(raw) != expected:
+        raise ValueError(f"expected {expected} result lines, got {len(raw)}")
+    mask = (1 << out_width) - 1
+    return [int(tok, 16) & mask for tok in raw]
+
 
 def _pack_signed(values: Iterable[int], width: int) -> int:
     """Pack signed elements, first element least significant, into one integer."""
@@ -415,8 +451,7 @@ def _input_accessor(port: str, width: int, first_word: int) -> str:
             terms.append(f"((uint64_t)stimulus[{first_word + 1}] << 32)")
         return f"    dut->{port} = " + " | ".join(terms) + ";"
     return "\n".join(
-        f"    dut->{port}[{index}] = stimulus[{first_word + index}];"
-        for index in range(words)
+        f"    dut->{port}[{index}] = stimulus[{first_word + index}];" for index in range(words)
     )
 
 
@@ -517,9 +552,7 @@ def _matrix(
 ) -> NDArray[np.object_]:
     array = np.asarray(value, dtype=object)
     if array.shape != shape:
-        raise ValueError(
-            f"vector {vector_index} {name} has shape {array.shape}, expected {shape}"
-        )
+        raise ValueError(f"vector {vector_index} {name} has shape {array.shape}, expected {shape}")
     # Packing performs the integer/range checks and gives element-specific errors.
     try:
         _pack_signed(array.flat, width)
@@ -610,9 +643,7 @@ def simulate_matmul(
     for index, line in enumerate(lines):
         tokens = line.split()
         if len(tokens) != c_words:
-            raise ValueError(
-                f"result vector {index} has {len(tokens)} words, expected {c_words}"
-            )
+            raise ValueError(f"result vector {index} has {len(tokens)} words, expected {c_words}")
         packed = sum(int(token, 16) << (32 * word) for word, token in enumerate(tokens))
         values = _unpack_signed(packed, spec.acc_width, spec.m * spec.n)
         result = np.asarray(values, dtype=object).reshape(spec.m, spec.n)

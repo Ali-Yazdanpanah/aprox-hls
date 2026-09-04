@@ -1,0 +1,17 @@
+[
+  {
+    "variant": "LUTMUL-WS-fold2",
+    "k": 16,
+    "n": 8,
+    "fold": 2,
+    "primitives": 320,
+    "luts_per_multiply": 7.15,
+    "cycles_per_result": 2,
+    "luts": 915,
+    "carry": 199,
+    "muxf": 0,
+    "flip_flops": 746,
+    "fmax_mhz": 260.62027625749283,
+    "seconds": 223.9
+  }
+]

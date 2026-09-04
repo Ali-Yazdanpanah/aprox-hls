@@ -1,0 +1,40 @@
+[
+  {
+    "design": "hls-plain",
+    "k": 26,
+    "n": 8,
+    "w_bits": 4,
+    "act_bits": 8,
+    "part": "xc7a200tfbg676-2",
+    "hls_luts": 4741,
+    "hls_ff": 2496,
+    "hls_dsp": 1,
+    "hls_latency_cycles": 2329,
+    "hls_interval_cycles": 2329,
+    "luts": 796,
+    "dsps": 0,
+    "carry": 10,
+    "flip_flops": 447,
+    "fmax_mhz": 260.4845011721803,
+    "seconds": 242.2
+  },
+  {
+    "design": "hls-tuned",
+    "k": 26,
+    "n": 8,
+    "w_bits": 4,
+    "act_bits": 8,
+    "part": "xc7a200tfbg676-2",
+    "hls_luts": 5842,
+    "hls_ff": 5931,
+    "hls_dsp": 0,
+    "hls_latency_cycles": 10,
+    "hls_interval_cycles": 1,
+    "luts": 2324,
+    "dsps": 0,
+    "carry": 612,
+    "flip_flops": 3250,
+    "fmax_mhz": 278.5515320334262,
+    "seconds": 258.9
+  }
+]

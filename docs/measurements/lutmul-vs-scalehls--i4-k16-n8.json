@@ -1,0 +1,32 @@
+[
+  {
+    "approach": "LUTMUL",
+    "k": 16,
+    "n": 8,
+    "w_bits": 4,
+    "act_bits": 4,
+    "luts": 1261,
+    "lut_logic": 1261,
+    "dsps": 0,
+    "carry": 348,
+    "muxf": 0,
+    "flip_flops": 1390,
+    "fmax_mhz": 265.2519893899204,
+    "seconds": 201.8
+  },
+  {
+    "approach": "ScaleHLS",
+    "k": 16,
+    "n": 8,
+    "w_bits": 4,
+    "act_bits": 4,
+    "luts": 897,
+    "lut_logic": 863,
+    "dsps": 0,
+    "carry": 210,
+    "muxf": 13,
+    "flip_flops": 1121,
+    "fmax_mhz": 277.77777777777777,
+    "seconds": 281.8
+  }
+]

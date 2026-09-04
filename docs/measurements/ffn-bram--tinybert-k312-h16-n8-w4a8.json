@@ -1,0 +1,26 @@
+[
+  {
+    "style": "arith",
+    "k": 312,
+    "hidden": 16,
+    "n": 8,
+    "up_chunk": 26,
+    "down_chunk": 4,
+    "cycles": 17,
+    "w_bits": 4,
+    "act_bits": 8,
+    "group": 2,
+    "part": "xc7a200tfbg676-2",
+    "up_word_bits": 1664,
+    "down_word_bits": 128,
+    "luts": 33247,
+    "flip_flops": 642,
+    "carry": 6922,
+    "muxf": 208,
+    "dsps": 0,
+    "bram": 19.5,
+    "fmax_mhz": 61.94251734390486,
+    "ns_per_vector": 274.448,
+    "seconds": 1336.3279999999795
+  }
+]

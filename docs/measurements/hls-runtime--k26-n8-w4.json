@@ -1,0 +1,21 @@
+[
+  {
+    "design": "hls-tuned",
+    "k": 26,
+    "n": 8,
+    "w_bits": 4,
+    "act_bits": 8,
+    "part": "xc7a200tfbg676-2",
+    "hls_luts": 4512,
+    "hls_ff": 4376,
+    "hls_dsp": 128,
+    "hls_latency_cycles": 6,
+    "hls_interval_cycles": 1,
+    "luts": 16025,
+    "dsps": 0,
+    "carry": 3872,
+    "flip_flops": 7576,
+    "fmax_mhz": 157.4555188159345,
+    "seconds": 591.7
+  }
+]

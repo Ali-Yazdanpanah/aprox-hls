@@ -20,6 +20,13 @@ dev = [
     "pytest==8.4.2",
     "ruff==0.14.1",
 ]
+benchmark = [
+    "torch==2.8.0",
+    "transformers==4.56.2",
+    "datasets==4.1.1",
+    "safetensors==0.6.2",
+    "huggingface-hub==0.35.1",
+]
 
 [build-system]
 requires = ["hatchling"]

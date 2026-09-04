@@ -172,3 +172,35 @@ def test_runtime_lowerings_agree_exhaustively_in_rtl(tmp_path, w_bits: int) -> N
             waive=("UNUSEDSIGNAL",),
         )
         assert observed == golden, f"{style} disagrees with the golden model at W{w_bits}"
+
+
+@needs_tools
+@pytest.mark.parametrize("stages", [1, 2, 3])
+def test_pipelined_runtime_table_agrees_exhaustively(tmp_path, stages: int) -> None:
+    """Pipelining must not change the function, only when the answer arrives.
+
+    The trap this guards is specific: registering *inside* a reduction tree would
+    combine values that left the previous stage on different cycles. The staged
+    cuts register everything crossing a boundary together, and this sweep is what
+    says so rather than assuming it.
+    """
+    from lutc.sim import simulate_pipelined
+
+    spec = TmacSpec(weights=_spec(4).weights, act_bits=3, group=2, label="pl", registered=True)
+    golden = _golden(spec)
+    top = f"wrap_stages{stages}"
+    mlir = (
+        tmac_matvec_runtime_mlir(spec, stages=stages)
+        + "\n"
+        + tie_weights(spec, runtime_tmac_name(spec, stages=stages), top)
+    )
+    observed = simulate_pipelined(
+        mlir,
+        top,
+        spec.in_bits,
+        spec.out_bits,
+        2 + stages,  # input register + pipeline cuts + output register
+        tmp_path / f"s{stages}",
+        waive=("UNUSEDSIGNAL",),
+    )
+    assert observed == golden, f"stages={stages} changed the function"

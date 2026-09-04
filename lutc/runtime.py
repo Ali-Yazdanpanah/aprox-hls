@@ -55,9 +55,7 @@ def pack_weights(spec: TmacSpec, *, w_bits: int | None = None) -> int:
     """
     width = spec.w_bits if w_bits is None else w_bits
     if width < spec.w_bits:
-        raise ValueError(
-            f"w_bits={width} cannot hold weights needing {spec.w_bits} bits"
-        )
+        raise ValueError(f"w_bits={width} cannot hold weights needing {spec.w_bits} bits")
     mask = (1 << width) - 1
     packed = 0
     for channel, row in enumerate(spec.weights):
@@ -71,11 +69,12 @@ def runtime_arith_name(spec: TmacSpec) -> str:
     return f"{spec.label}_rtarith_k{spec.k}_n{spec.n}_a{spec.act_bits}_w{spec.w_bits}{suffix}"
 
 
-def runtime_tmac_name(spec: TmacSpec) -> str:
+def runtime_tmac_name(spec: TmacSpec, *, stages: int = 0) -> str:
     suffix = "_reg" if spec.registered else ""
+    pipeline = f"_p{stages}" if stages else ""
     return (
         f"{spec.label}_rttmac_k{spec.k}_n{spec.n}_a{spec.act_bits}"
-        f"_w{spec.w_bits}_g{spec.group}{suffix}"
+        f"_w{spec.w_bits}_g{spec.group}{pipeline}{suffix}"
     )
 
 
@@ -84,17 +83,13 @@ def _weight(body: _Body, spec: TmacSpec, channel: int, position: int) -> str:
     return body.extract("%wsel", weight_bits(spec), offset, spec.w_bits)
 
 
-def _weight_plane(
-    body: _Body, spec: TmacSpec, channel: int, position: int, plane: int
-) -> str:
+def _weight_plane(body: _Body, spec: TmacSpec, channel: int, position: int, plane: int) -> str:
     """One bit of one weight -- pure wiring, which is what makes the mask free."""
     offset = (channel * spec.k + position) * spec.w_bits + plane
     return body.extract("%wsel", weight_bits(spec), offset, 1)
 
 
-def _mux_tree(
-    body: _Body, selector: str, sel_bits: int, entries: list[str], width: int
-) -> str:
+def _mux_tree(body: _Body, selector: str, sel_bits: int, entries: list[str], width: int) -> str:
     """Select one of ``2**sel_bits`` equal-width values, LSB of the selector first.
 
     A balanced tree of ``2**sel_bits - 1`` two-input muxes. This is the whole
@@ -108,9 +103,7 @@ def _mux_tree(
         nxt: list[str] = []
         for index in range(0, len(level), 2):
             out = body.fresh()
-            body.emit(
-                f"{out} = comb.mux {select}, {level[index + 1]}, {level[index]} : i{width}"
-            )
+            body.emit(f"{out} = comb.mux {select}, {level[index + 1]}, {level[index]} : i{width}")
             nxt.append(out)
         level = nxt
     return level[0]
@@ -122,6 +115,29 @@ def _prologue(body: _Body, spec: TmacSpec) -> str:
     acts = body.fresh()
     body.emit(f"{acts} = seq.compreg %addr, %clk : i{spec.in_bits}")
     return acts
+
+
+def _stage(body: _Body, values: list[_Val]) -> list[_Val]:
+    """Register a whole set of values at once -- one pipeline boundary.
+
+    Every value crossing the boundary is registered together, which is what makes
+    this safe. Registering *inside* a reduction tree would not be: the tree depth
+    differs between call sites, so per-level registers would combine values that
+    left the previous stage on different cycles, and the result would be wrong in
+    a way no width check catches.
+
+    Registering the shared table entries has a second effect worth having. Each
+    entry drives every output channel and every bit-plane -- 32 readers at N=8,
+    256 at N=64 -- and a register is something ``phys_opt_design`` can replicate
+    to break that fanout. Sharing is where the area advantage comes from and
+    fanout is what it costs; this gives the tool a handle on it.
+    """
+    out: list[_Val] = []
+    for value in values:
+        name = body.fresh()
+        body.emit(f"{name} = seq.compreg {value.name}, %clk : i{value.width}")
+        out.append(_Val(name, value.width, value.low, value.high))
+    return out
 
 
 def _activations(body: _Body, spec: TmacSpec, source: str) -> list[_Val]:
@@ -161,11 +177,7 @@ def arith_matvec_runtime_mlir(spec: TmacSpec) -> str:
 
     limit = 1 << (spec.w_bits - 1)
     prod_width = spec.w_bits + spec.act_bits
-    corners = [
-        w * a
-        for w in (-limit, limit - 1)
-        for a in (spec.act_low, spec.act_high)
-    ]
+    corners = [w * a for w in (-limit, limit - 1) for a in (spec.act_low, spec.act_high)]
     prod_low, prod_high = min(corners), max(corners)
 
     outputs: list[_Val] = []
@@ -183,7 +195,7 @@ def arith_matvec_runtime_mlir(spec: TmacSpec) -> str:
     return _finish(body, spec, math, outputs, runtime_arith_name(spec))
 
 
-def tmac_matvec_runtime_mlir(spec: TmacSpec) -> str:
+def tmac_matvec_runtime_mlir(spec: TmacSpec, *, stages: int = 0) -> str:
     """The table orientation with the weights as an index rather than as wiring.
 
     The subset-sum tables are still built from the activations and still shared
@@ -194,7 +206,17 @@ def tmac_matvec_runtime_mlir(spec: TmacSpec) -> str:
     entries, not only the referenced ones) and both sparse build and
     symmetrisation are unavailable -- neither knows at compile time which masks
     will be asked for.
+
+    ``stages`` inserts pipeline registers at the datapath's natural boundaries:
+    1 registers shared table entries, 2 also registers per-plane totals, and 3
+    registers the completed channel sums before packing. Each adds one cycle of
+    latency and leaves throughput at one result per cycle. It requires
+    ``registered=True``, since otherwise there is no clock in scope.
     """
+    if not 0 <= stages <= 3:
+        raise ValueError("stages must be between zero and three")
+    if stages and not spec.registered:
+        raise ValueError("pipelining needs registered=True -- there is no clock otherwise")
     body = _Body()
     math = _Ranged(body, spec.acc_bits, exact=spec.exact_width, mode=spec.reduction)
     source = _prologue(body, spec)
@@ -224,7 +246,13 @@ def tmac_matvec_runtime_mlir(spec: TmacSpec) -> str:
             rest = mask & (mask - 1)
             base = values[positions[lowest]]
             built[mask] = base if rest == 0 else math.add(built[rest], base)
-        tables.append([math.at(built[mask], common) for mask in range(1 << size)])
+        entries = [
+            _Val(math.at(built[mask], common), common, span_low, span_high)
+            for mask in range(1 << size)
+        ]
+        if stages >= 1 and spec.registered:
+            entries = _stage(body, entries)
+        tables.append([e.name for e in entries])
         entry_ranges.append((span_low, span_high))
 
     outputs: list[_Val] = []
@@ -236,8 +264,7 @@ def tmac_matvec_runtime_mlir(spec: TmacSpec) -> str:
             for group_index, positions in enumerate(groups):
                 size = len(positions)
                 bits = [
-                    _weight_plane(body, spec, channel, position, plane)
-                    for position in positions
+                    _weight_plane(body, spec, channel, position, plane) for position in positions
                 ]
                 selector = body.concat(list(reversed(bits)), [1] * size, size)
                 span_low, span_high = entry_ranges[group_index]
@@ -247,9 +274,15 @@ def tmac_matvec_runtime_mlir(spec: TmacSpec) -> str:
             shifted = math.shl(math.reduce(terms), plane)
             (negative if plane == sign_plane else positive).append(shifted)
 
+        if stages >= 2 and spec.registered:
+            cut = _stage(body, positive + negative)
+            positive, negative = cut[: len(positive)], cut[len(positive) :]
         outputs.append(math.sub(math.reduce(positive), math.reduce(negative)))
 
-    return _finish(body, spec, math, outputs, runtime_tmac_name(spec))
+    if stages >= 3 and spec.registered:
+        outputs = _stage(body, outputs)
+
+    return _finish(body, spec, math, outputs, runtime_tmac_name(spec, stages=stages))
 
 
 def tie_weights(spec: TmacSpec, inner_name: str, wrapper_name: str) -> str:
@@ -266,11 +299,17 @@ def tie_weights(spec: TmacSpec, inner_name: str, wrapper_name: str) -> str:
     constant = body.fresh()
     body.emit(f"{constant} = hw.constant {pack_weights(spec)} : i{weight_bits(spec)}")
     out = body.fresh()
+    # A registered or pipelined core needs the clock threaded through, or the
+    # instance simply has the wrong arity.
+    clock = "clk: %clk: !seq.clock, " if spec.registered else ""
     body.emit(
         f'{out} = hw.instance "core" @{inner_name}'
-        f"(addr: %addr: i{spec.in_bits}, wsel: {constant}: i{weight_bits(spec)})"
+        f"({clock}addr: %addr: i{spec.in_bits},"
+        f" wsel: {constant}: i{weight_bits(spec)})"
         f" -> (y: i{spec.out_bits})"
     )
     body.emit(f"hw.output {out} : i{spec.out_bits}")
-    ports = f"in %addr : i{spec.in_bits}, out y : i{spec.out_bits}"
-    return f"hw.module @{wrapper_name}({ports}) {{\n{body.render()}\n}}"
+    ports = ["in %clk : !seq.clock"] if spec.registered else []
+    ports.append(f"in %addr : i{spec.in_bits}")
+    ports.append(f"out y : i{spec.out_bits}")
+    return f"hw.module @{wrapper_name}({', '.join(ports)}) {{\n{body.render()}\n}}"

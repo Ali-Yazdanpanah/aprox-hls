@@ -1,0 +1,32 @@
+{
+  "experiment": "matched BRAM-backed TinyBERT FFN tile",
+  "part": "xc7a200tfbg676-2",
+  "target_ns": 4.0,
+  "timeout_seconds": 7200,
+  "common": {
+    "k": 312,
+    "hidden": 16,
+    "n": 8,
+    "up_chunk": 26,
+    "down_chunk": 4,
+    "cycles": 17,
+    "w_bits": 4,
+    "act_bits": 8,
+    "group": 2,
+    "up_word_bits": 1664,
+    "down_word_bits": 128,
+    "max_dsp": 0,
+    "out_of_context": true
+  },
+  "arith": {
+    "status": "routed",
+    "measurement_file": "ffn-bram--tinybert-k312-h16-n8-w4a8.json",
+    "seconds": 1336.328
+  },
+  "table": {
+    "status": "post-route-timeout",
+    "seconds": 7200,
+    "valid_utilization_report": false,
+    "valid_timing_report": false
+  }
+}

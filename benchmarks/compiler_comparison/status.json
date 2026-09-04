@@ -1,0 +1,19 @@
+{
+  "allo": {
+    "repository": "https://github.com/cornell-zhang/allo",
+    "revision": "185c24a8f0a5de6447c672aa15552cd7cc371903",
+    "container": "alloprj/allo-container:latest",
+    "status": "container_download_in_progress"
+  },
+  "scalehls": {
+    "repository": "https://github.com/UIUC-ChenLab/scalehls",
+    "revision": "b69f334c9c122fad3759fcf388d3f039689b6fc0",
+    "status": "source_checked_out_polygeist_pending"
+  },
+  "comparison": {
+    "spec": "spec.json",
+    "target": "xc7a200tfbg676-2",
+    "vivado": "2019.1",
+    "paper_environment_mismatch": "Allo paper uses U280/Vitis 2022.1; common-target rerun is required"
+  }
+}
