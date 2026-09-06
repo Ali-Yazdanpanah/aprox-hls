@@ -1,4 +1,4 @@
-# Sharing is free: the Q/K/V block trades area for cycles at 1:1 and keeps its clock
+# Sharing costs area linearly and cycles inversely. The clock number is not real yet
 
 **Measured 6 September 2026.** Post-place-and-route, `xc7a200tfbg676-2`,
 out-of-context, fabric only (`-max_dsp 0`), 4 ns constraint, registered input to
@@ -27,35 +27,48 @@ projections over TinyBERT's real contraction depth, sharing one activation feed.
 | 26 | 12 | 37,167 | 28% | 7,629 | 0 | 552 | **462.5** | 25.9 | **964,261** |
 | 52 | 6 | 75,316 | 56% | 15,618 | 0 | 552 | 460.8 | 13.0 | 980,614 |
 
-Three things move together and one does not.
+Two things move as expected and the third is not measuring what it appears to.
 
 **Area is linear in chunk** — 1.94× then 2.03× per doubling. **Cycles are exactly
-inverse** — 24, 12, 6. **F_max does not move at all**: 457.0, 462.5, 460.8, a
-1.2% spread across a 4× range of contraction width.
+inverse** — 24, 12, 6. Both are real: cell counts do not depend on the timing
+constraint, all three points ran at the same 4 ns, and the cycle count is
+structural.
 
-So the product is flat. Area×time varies by **4.4%** end to end, which is inside
-place-and-route noise; the nominal minimum at chunk=26 is not a defensible
-optimum and should not be quoted as one. **The finding is the flatness, not the
-minimum.**
+**The F_max column is an artifact and must not be quoted.** See below. The
+``ns/vector`` and ``LUT·ns`` columns are derived from it and inherit the problem,
+so the flatness of the area–time product is *not* established by this run.
 
-## Why the clock does not move
+## Why the clock number is not real
 
-The prediction recorded before the run was that F_max would fall as chunk grew,
-because a wider contraction is a longer combinational path. It does not, and the
-reason is that the path was never the contraction: every chunk boundary is
-already a register, so what the tool sees is one chunk's table read and reduction
-tree, whose depth grows logarithmically where the width grows linearly. Doubling
-the chunk adds one level to a tree that already meets timing with 45% margin
-(WNS +1.812 ns against a 4 ns request at chunk=13).
+`lutc/vivado.py` issues `create_clock` and nothing else — no `set_input_delay`,
+no `set_output_delay` — so any path that starts or ends at a port is
+unconstrained and excluded from WNS.
 
-The flip-flop column says the same thing from the other side. It is **552 at
-every point** — exactly 3 projections × 8 channels × 23 accumulator bits. The
-registers are the accumulators and nothing else. Widening the chunk buys no
-pipelining and costs none.
+`lutc/sequential.py` builds its core with `registered=False`. The only registers
+in the block are the accumulator and the counter, so `%addr` and the weight ports
+are unregistered inputs, and the whole datapath — table build, mux read,
+reduction tree — is an *input*-to-register path that Vivado never times.
 
-Zero MUXF7/MUXF8 at every point confirms g=2 remains right at W8: a 4:1 mux is
-four data plus two select, the six inputs a LUT6 holds, so a read stays one LUT
-per bit. See [`weight-residency-findings.md`](weight-residency-findings.md).
+The report says so directly
+([`measurements/qkv-sharing--k312-n8-w8a8--critical-path.rpt`](measurements/qkv-sharing--k312-n8-w8a8--critical-path.rpt)):
+
+    Source:       v/v2_reg[150]/C
+    Destination:  v/v2_reg[159]/D
+    Logic Levels: 4  (CARRY4=3 LUT3=1)
+
+Accumulator to itself, through three carry cells and one LUT. The timing summary
+reports **552 total endpoints** — exactly the flip-flop count. Every one of the
+19,169 LUTs contributed zero timed endpoints.
+
+So 457 MHz is the accumulator adder's carry chain. And because the accumulator is
+23 bits wide whatever the chunk is, **that path does not vary with the knob being
+swept** — which makes the observed flatness of F_max close to tautological rather
+than a result.
+
+The FFN streaming tile is the cross-check: it omits `registered=True` too, but
+reports 80.8 MHz, because it has a genuine register-to-register path through the
+requantizer and GELU between its two projections. A design with a real internal
+path reports a real number. This one had none.
 
 ## What this changes
 
@@ -72,13 +85,13 @@ Q/K/V layer.** TinyBERT projects 312 channels, not 8. At chunk=52 one tile
 already occupies 56% of the part. Sharing is not an optimisation available to
 this design, it is the precondition for the design existing.
 
-The second is a correction. This project has repeatedly reported itself as
-area-efficient and clock-poor — 89.3 MHz at K=26/N=8 rising to 130.6 with two
-pipeline stages, against HLS at 157–278 MHz. **That was an artifact of the
-spatial lowering, not a property of the table orientation.** The same orientation,
-sequenced, runs at 457 MHz — 3.5× the best number previously measured here, and
-above every HLS figure this project has compared against. The weakness was in how
-the kernel was scheduled, not in what it computes.
+**A second claim made from this run has been withdrawn.** It said that this
+project's 89.3–130.6 MHz figures were an artifact of the spatial lowering rather
+than a property of the table orientation, on the strength of 457 MHz here. That
+comparison was invalid: the 89.3 MHz measurement passes `registered=True`, so its
+whole contraction sat register-to-register and was timed, while this one timed a
+two-level accumulator loop. Nothing here says anything about the orientation's
+clock. The question is still open.
 
 ## Limits
 
@@ -94,6 +107,9 @@ the kernel was scheduled, not in what it computes.
   and must not be read as a ratio against anything.
 - **One shape, one seed.** K=312, N=8, W8/A8, g=2, seed 7. Output-channel count
   is the axis that actually blocks a full layer and it is not swept here.
+- **No usable timing at all.** Until the ports are constrained, this run
+  establishes area and cycles only. Whether area×time is genuinely flat across
+  the sharing knob — the question the sweep was built to answer — is unmeasured.
 - **The weight port is a port.** 2,496–9,984 bits of it. A real design feeds that
   from BRAM and nothing here counts the address generation or buffering — the
   same caveat as every streamed measurement in this project.
