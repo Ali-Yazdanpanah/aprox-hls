@@ -144,6 +144,7 @@ def _script(
     physical_opt: bool = False,
     place_directive: str | None = None,
     route_directive: str | None = None,
+    constrain_ports: bool = True,
 ) -> str:
     """The TCL Vivado runs: synthesize, place, route, then report.
 
@@ -158,6 +159,17 @@ def _script(
     The trade is that pad delays vanish from the timing path, so out-of-context
     numbers are optimistic in absolute terms and must only be compared against
     other out-of-context numbers.
+
+    ``constrain_ports`` budgets zero external delay on every port, which is what
+    makes port-to-register and register-to-port paths *timed*. Without it
+    ``create_clock`` alone leaves them unconstrained and WNS reports only the
+    register-to-register paths -- so a design whose datapath hangs off
+    unregistered inputs reports the F_max of whatever small loop it happens to
+    contain. That is not a hypothetical: the Q/K/V block read 457 MHz for an
+    accumulator carry chain while its entire 19,169-LUT datapath went untimed,
+    contributing none of the 552 endpoints Vivado looked at. Zero is the
+    least-aggressive honest budget -- the port path gets the whole period, and
+    nothing is excluded.
     """
     mode = " -mode out_of_context" if out_of_context else ""
     # -max_dsp 0 forces every multiplier into fabric. Without it Vivado is free
@@ -165,6 +177,14 @@ def _script(
     # an arithmetic one that quietly took hardened multipliers as well.
     dsp = f" -max_dsp {max_dsp}" if max_dsp is not None else ""
     constrain = f"create_clock -name clk -period {target_ns} [get_ports clk]\n" if clocked else ""
+    if clocked and constrain_ports:
+        # all_inputs includes clk, which must not carry a data delay.
+        constrain += (
+            "set _din [get_ports * -filter {DIRECTION == IN && NAME != clk}]\n"
+            "if {[llength $_din]} { set_input_delay 0 -clock clk $_din }\n"
+            "set _dout [get_ports * -filter {DIRECTION == OUT}]\n"
+            "if {[llength $_dout]} { set_output_delay 0 -clock clk $_dout }\n"
+        )
     if clocked:
         # Ask the timing engine for the slack directly and write it as one bare
         # number. Scraping ``report_timing_summary`` works until a Vivado release
@@ -285,6 +305,7 @@ def implement(
     physical_opt: bool = False,
     place_directive: str | None = None,
     route_directive: str | None = None,
+    constrain_ports: bool = True,
     vivado: str | None = None,
     timeout: int = 5400,
 ) -> VivadoResult:
@@ -294,14 +315,27 @@ def implement(
     port and gets a clock constraint, a combinational one does not and gets a data-path
     query instead. ``target_ns`` is the constraint F_max is recovered against; make it
     aggressive enough that the tool is actually pushed.
+
+    ``constrain_ports`` defaults on, and changes what F_max *means* for any design
+    that does not register its own ports: those paths become timed. Numbers taken
+    before this existed are not comparable with numbers taken after unless the
+    design registered its inputs and outputs itself.
     """
     launcher = vivado or find_vivado()
     build_dir.mkdir(parents=True, exist_ok=True)
     (build_dir / "design.sv").write_text(sv_text, encoding="utf-8", newline="")
     (build_dir / "run.tcl").write_text(
         _script(
-            top, part, target_ns, clocked, out_of_context, max_dsp,
-            physical_opt, place_directive, route_directive,
+            top,
+            part,
+            target_ns,
+            clocked,
+            out_of_context,
+            max_dsp,
+            physical_opt,
+            place_directive,
+            route_directive,
+            constrain_ports,
         ),
         encoding="utf-8",
         newline="",

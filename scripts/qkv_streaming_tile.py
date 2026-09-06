@@ -35,6 +35,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import shutil
 from dataclasses import asdict, dataclass
@@ -80,23 +81,23 @@ class Row:
     seconds: float
 
 
-def _spec(args, chunk: int, style: str) -> StreamingQKVSpec:
+def _spec(args, chunk: int, style: str, channels: int) -> StreamingQKVSpec:
     """Three projections over the same K, each with its own weights."""
     return StreamingQKVSpec(
         q=TmacSpec(
-            weights=weights(args.channels, args.k, args.seed, args.w_bits),
+            weights=weights(channels, args.k, args.seed, args.w_bits),
             act_bits=args.act_bits,
             group=args.group,
             label="q",
         ),
         k=TmacSpec(
-            weights=weights(args.channels, args.k, args.seed + 1, args.w_bits),
+            weights=weights(channels, args.k, args.seed + 1, args.w_bits),
             act_bits=args.act_bits,
             group=args.group,
             label="k",
         ),
         v=TmacSpec(
-            weights=weights(args.channels, args.k, args.seed + 2, args.w_bits),
+            weights=weights(channels, args.k, args.seed + 2, args.w_bits),
             act_bits=args.act_bits,
             group=args.group,
             label="v",
@@ -110,7 +111,14 @@ def _spec(args, chunk: int, style: str) -> StreamingQKVSpec:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--k", type=int, default=312, help="TinyBERT's contraction depth")
-    parser.add_argument("--channels", type=int, default=8, help="output channels per projection")
+    parser.add_argument(
+        "--channels",
+        type=int,
+        nargs="+",
+        default=[8],
+        help="output channels per projection. Sweeping this splits the fixed table "
+        "build from the per-channel read: LUT(N) = A + B*N, and one point cannot.",
+    )
     parser.add_argument(
         "--chunks",
         type=int,
@@ -143,17 +151,18 @@ def main() -> None:
         print(f"\n{'style':<7}{'chunk':>7}{'cyc':>5}{'w port':>9}{'MLIR lines':>12}")
         print("-" * 40)
         for style in args.styles:
-            for chunk in args.chunks:
-                spec = _spec(args, chunk, style)
+            for channels, chunk in itertools.product(args.channels, args.chunks):
+                spec = _spec(args, chunk, style, channels)
                 text = streaming_qkv_mlir(spec)
                 port = 3 * spec.q_sequential.weight_bits
                 print(
-                    f"{style:<7}{chunk:>7}{spec.cycles:>5}{port:>9,}{len(text.splitlines()):>12,}"
+                    f"{style:<7}{channels:>5}{chunk:>7}{spec.cycles:>5}{port:>9,}"
+                    f"{len(text.splitlines()):>12,}"
                 )
         return
 
     header = (
-        f"{'style':<7}{'chunk':>7}{'cyc':>5}{'LUT':>9}{'util':>7}{'CARRY':>7}"
+        f"{'style':<7}{'N':>5}{'chunk':>7}{'cyc':>5}{'LUT':>9}{'util':>7}{'CARRY':>7}"
         f"{'MUXF':>7}{'FF':>7}{'F_max':>8}{'ns/vec':>8}{'LUT*ns':>12}{'min':>7}"
     )
     print(header)
@@ -161,9 +170,9 @@ def main() -> None:
 
     rows: list[Row] = []
     for style in args.styles:
-        for chunk in args.chunks:
-            spec = _spec(args, chunk, style)
-            directory = BUILD / f"{style}_k{args.k}_n{args.channels}_c{chunk}"
+        for channels, chunk in itertools.product(args.channels, args.chunks):
+            spec = _spec(args, chunk, style, channels)
+            directory = BUILD / f"{style}_k{args.k}_n{channels}_c{chunk}"
             try:
                 measured = implement(
                     emit_verilog(streaming_qkv_mlir(spec)),
@@ -178,14 +187,14 @@ def main() -> None:
                     timeout=args.timeout,
                 )
             except VivadoError as exc:
-                print(f"{style:<7}{chunk:>7}  FAILED: {str(exc)[:60]}", flush=True)
+                print(f"{style:<7}{channels:>5}{chunk:>7}  FAILED: {str(exc)[:60]}", flush=True)
                 continue
 
             per_vector = spec.cycles / measured.fmax_mhz * 1000 if measured.fmax_mhz else None
             row = Row(
                 style=style,
                 k=args.k,
-                channels=args.channels,
+                channels=channels,
                 chunk=chunk,
                 cycles=spec.cycles,
                 w_bits=args.w_bits,
@@ -210,7 +219,7 @@ def main() -> None:
             rows.append(row)
             nan = float("nan")
             print(
-                f"{row.style:<7}{row.chunk:>7}{row.cycles:>5}{row.luts:>9,}"
+                f"{row.style:<7}{row.channels:>5}{row.chunk:>7}{row.cycles:>5}{row.luts:>9,}"
                 f"{row.luts / BUDGET_LUT:>6.0%}{row.carry:>7,}{row.muxf:>7,}"
                 f"{row.flip_flops:>7,}"
                 f"{(row.fmax_mhz if row.fmax_mhz else nan):>8.1f}"
