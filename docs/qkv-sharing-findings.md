@@ -1,8 +1,9 @@
 # Sharing costs area linearly and cycles inversely. The clock number is not real yet
 
 **Measured 6 September 2026.** Post-place-and-route, `xc7a200tfbg676-2`,
-out-of-context, fabric only (`-max_dsp 0`), 4 ns constraint, registered input to
-output. K=312, N=8 per projection, W8/A8, g=2, weights streamed. Data:
+out-of-context, fabric only (`-max_dsp 0`), 4 ns constraint. Ports are *not*
+constrained and the block does not register them — see the timing section, which
+is why no F_max here is usable. K=312, N=8 per projection, W8/A8, g=2, weights streamed. Data:
 [`measurements/qkv-sharing--k312-n8-w8a8.json`](measurements/qkv-sharing--k312-n8-w8a8.json).
 Script: [`scripts/qkv_streaming_tile.py`](../scripts/qkv_streaming_tile.py).
 
@@ -21,11 +22,11 @@ projections over TinyBERT's real contraction depth, sharing one activation feed.
 
 ## The result
 
-| chunk | cycles | LUT | util | CARRY | MUXF | FF | F_max | ns/vector | **LUT·ns** |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 13 | 24 | 19,169 | 14% | 4,006 | 0 | 552 | 457.0 | 52.5 | 1,006,603 |
-| 26 | 12 | 37,167 | 28% | 7,629 | 0 | 552 | **462.5** | 25.9 | **964,261** |
-| 52 | 6 | 75,316 | 56% | 15,618 | 0 | 552 | 460.8 | 13.0 | 980,614 |
+| chunk | cycles | LUT | util | CARRY | MUXF | FF | **LUT × cycles** | ~~F_max~~ |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 13 | 24 | 19,169 | 14% | 4,006 | 0 | 552 | **460,056** | ~~457.0~~ |
+| 26 | 12 | 37,167 | 28% | 7,629 | 0 | 552 | **446,004** | ~~462.5~~ |
+| 52 | 6 | 75,316 | 56% | 15,618 | 0 | 552 | **451,896** | ~~460.8~~ |
 
 Two things move as expected and the third is not measuring what it appears to.
 
@@ -34,9 +35,16 @@ inverse** — 24, 12, 6. Both are real: cell counts do not depend on the timing
 constraint, all three points ran at the same 4 ns, and the cycle count is
 structural.
 
-**The F_max column is an artifact and must not be quoted.** See below. The
-``ns/vector`` and ``LUT·ns`` columns are derived from it and inherit the problem,
-so the flatness of the area–time product is *not* established by this run.
+**The F_max column is an artifact and must not be quoted**, which is why it is
+struck through; the section below says why. Anything derived from it — ns/vector,
+LUT·ns — goes with it.
+
+What survives is better anchored than what was lost. **LUT × cycles is flat to
+3.2%** (460,056 / 446,004 / 451,896) and needs no timing measurement at all: it
+is measured cell counts times a structural cycle count. So the sharing knob
+trades area against cycles at essentially exactly 1:1 across a 4× range. Whether
+that becomes a flat area×*time* product depends on F_max being constant too,
+which this run cannot say.
 
 ## Why the clock number is not real
 
@@ -72,13 +80,10 @@ path reports a real number. This one had none.
 
 ## What this changes
 
-**Two earlier readings of this project's results were wrong.**
-
-The first is the one this measurement was designed to test. Parallel is not the
-right default here — it is not even a trade. Going from chunk=52 to chunk=13
-costs **nothing** in area×time and returns 56% of the device to 14%. A compiler
-that always parallelises is not buying throughput with area; it is spending area
-for free.
+Parallel is not the right default here. Going from chunk=52 to chunk=13 buys back
+56% of the device down to 14% while **LUT × cycles moves by 3%** — so a compiler
+that always parallelises is not trading area for throughput, it is spending area
+at a rate the work does not repay.
 
 That matters more than the ratio suggests, because **N=8 is 1/39th of a real
 Q/K/V layer.** TinyBERT projects 312 channels, not 8. At chunk=52 one tile
@@ -100,16 +105,16 @@ clock. The question is still open.
   activation overflows: exactly 1/16 of vectors come out sign-flipped
   (`a[last] == -2**(act_bits-1)`). `chunk == K` does not emit at all — the
   sign-extension helper is asked to widen by −1. Both are recorded as tests in
-  `tests/test_qkv_streaming.py`, one `xfail(strict=True)`. So the flat region is
-  demonstrated over 13–52, and whether it stays flat to 1 is unmeasured.
+  `tests/test_qkv_streaming.py`, one `xfail(strict=True)`. So the 1:1 trade is
+  demonstrated over 13–52, and whether it holds to 1 is unmeasured.
 - **No arithmetic control.** Every row is the table lowering. This says what the
   sharing knob does; it says nothing about table versus arithmetic at this shape,
   and must not be read as a ratio against anything.
 - **One shape, one seed.** K=312, N=8, W8/A8, g=2, seed 7. Output-channel count
   is the axis that actually blocks a full layer and it is not swept here.
 - **No usable timing at all.** Until the ports are constrained, this run
-  establishes area and cycles only. Whether area×time is genuinely flat across
-  the sharing knob — the question the sweep was built to answer — is unmeasured.
+  establishes area and cycles only. The area×*time* question the sweep was built
+  to answer is still open; area×cycles is what it actually settles.
 - **The weight port is a port.** 2,496–9,984 bits of it. A real design feeds that
   from BRAM and nothing here counts the address generation or buffering — the
   same caveat as every streamed measurement in this project.
