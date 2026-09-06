@@ -164,3 +164,96 @@ def test_streamed_block_matches_the_flat_golden_exhaustively(tmp_path, style: st
         waive=("UNUSEDSIGNAL", "WIDTHEXPAND", "WIDTHTRUNC"),
     )
     assert observed == _golden(spec), f"the streamed {style} block disagrees"
+
+
+def _wide_weight_spec() -> StreamingQKVSpec:
+    """Eight-bit weights, four-bit activations.
+
+    K=4 keeps the sweep at 65,536 vectors; one channel per projection keeps the
+    packed output inside ``lutc.sim``'s 64-bit testbench path.
+    """
+    q = TmacSpec(weights=((127, -128, 63, -64),), act_bits=4, group=2, label="qw")
+    k = TmacSpec(weights=((-128, 127, -1, 1),), act_bits=4, group=2, label="kw")
+    v = TmacSpec(weights=((64, 64, -64, -64),), act_bits=4, group=2, label="vw")
+    return StreamingQKVSpec(q=q, k=k, v=v, chunk=2, style="table", label="sqkvw")
+
+
+def test_the_measured_weight_precision_is_gated() -> None:
+    """scripts/qkv_streaming_tile.py measures W8. The original sweeps gate W4.
+
+    Without this, the reported area would be for a weight width no test had ever
+    executed -- the same class of gap as tmac.py shipping its headline result
+    with no equivalence test at all.
+    """
+    assert _wide_weight_spec().q.w_bits == 8
+
+
+@needs_tools
+def test_eight_bit_weights_match_the_flat_golden_exhaustively(tmp_path) -> None:
+    """The gate for the weight precision actually being synthesized."""
+    from lutc.sim import simulate_sequential
+
+    spec = _wide_weight_spec()
+    mlir, top, cycles = streaming_qkv_verification_mlir(spec)
+    observed = simulate_sequential(
+        mlir,
+        top,
+        spec.full_in_bits,
+        spec.out_bits,
+        cycles,
+        tmp_path / "w8",
+        waive=("UNUSEDSIGNAL", "WIDTHEXPAND", "WIDTHTRUNC"),
+    )
+    assert observed == _golden(spec), "the W8 block disagrees with the golden model"
+
+
+def test_a_single_cycle_block_cannot_be_emitted() -> None:
+    """``chunk == K`` leaves nothing to sequence, and the emitter breaks on it.
+
+    The accumulator is as wide as one chunk's sum, so the sign-extension helper
+    is asked to widen by -1 and emits ``i-1``, which CIRCT refuses. Recorded
+    rather than fixed: a one-cycle "sequential" block is a spatial block with a
+    register, so the useful fix is to reject the spec, not to emit it.
+    """
+    from lutc.verilog import CirctError, emit_verilog
+
+    one = TmacSpec(weights=((3, -4),), act_bits=4, group=2, label="q1")
+    spec = StreamingQKVSpec(q=one, k=one, v=one, chunk=2, style="table", label="one")
+    assert spec.cycles == 1
+    with pytest.raises(CirctError, match="parse"):
+        emit_verilog(streaming_qkv_verification_mlir(spec)[0])
+
+
+@needs_tools
+@pytest.mark.xfail(
+    strict=True,
+    reason="chunk=1 clamps the core to group=1, where negating the most-negative "
+    "activation overflows: a[last] == -2**(act_bits-1) comes out sign-flipped. "
+    "Delete this marker when lutc.sequential is fixed.",
+)
+def test_maximum_sharing_is_bit_exact(tmp_path) -> None:
+    """``chunk=1`` is the fully-shared end of the sweep, and it is wrong today.
+
+    One activation per clock is the configuration the P-sweep calls P=1 and the
+    one the plan cares most about, so its being unverified was the gap that
+    mattered. Exactly 1/16 of vectors fail at act_bits=4 -- every vector whose
+    final activation is -8 -- each off by twice the weight-times-activation
+    product, which is a two's-complement negation overflow, not a wiring error.
+    """
+    from lutc.sim import simulate_sequential
+
+    q = TmacSpec(weights=((3, -4),), act_bits=4, group=2, label="qs")
+    k = TmacSpec(weights=((-4, 3),), act_bits=4, group=2, label="ks")
+    v = TmacSpec(weights=((2, -2),), act_bits=4, group=2, label="vs")
+    spec = StreamingQKVSpec(q=q, k=k, v=v, chunk=1, style="table", label="share")
+    mlir, top, cycles = streaming_qkv_verification_mlir(spec)
+    observed = simulate_sequential(
+        mlir,
+        top,
+        spec.full_in_bits,
+        spec.out_bits,
+        cycles,
+        tmp_path / "c1",
+        waive=("UNUSEDSIGNAL", "WIDTHEXPAND", "WIDTHTRUNC"),
+    )
+    assert observed == _golden(spec)
