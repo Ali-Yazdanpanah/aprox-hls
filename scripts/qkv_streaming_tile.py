@@ -38,6 +38,7 @@ import argparse
 import itertools
 import json
 import shutil
+import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -186,7 +187,12 @@ def main() -> None:
                     max_dsp=None if args.max_dsp < 0 else args.max_dsp,
                     timeout=args.timeout,
                 )
-            except VivadoError as exc:
+            except (VivadoError, subprocess.TimeoutExpired) as exc:
+                # A timeout is a data point about the design, not a reason to
+                # abandon the sweep: implement() raises TimeoutExpired, which is
+                # not a VivadoError, so without this one slow point aborts every
+                # point after it. That is how the first N sweep lost three of
+                # four cells.
                 print(f"{style:<7}{channels:>5}{chunk:>7}  FAILED: {str(exc)[:60]}", flush=True)
                 continue
 

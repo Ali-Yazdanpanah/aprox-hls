@@ -1,10 +1,12 @@
-# Sharing costs area linearly and cycles inversely. The clock number is not real yet
+# Sharing buys latency at a poor exchange rate
 
-**Measured 6 September 2026.** Post-place-and-route, `xc7a200tfbg676-2`,
-out-of-context, fabric only (`-max_dsp 0`), 4 ns constraint. Ports are *not*
-constrained and the block does not register them — see the timing section, which
-is why no F_max here is usable. K=312, N=8 per projection, W8/A8, g=2, weights streamed. Data:
-[`measurements/qkv-sharing--k312-n8-w8a8.json`](measurements/qkv-sharing--k312-n8-w8a8.json).
+**Re-measured 7 September 2026.** Post-place-and-route, `xc7a200tfbg676-2`,
+out-of-context, fabric only (`-max_dsp 0`), 4 ns constraint, **all ports
+constrained**. K=312, N=8 per projection, W8/A8, g=2, weights streamed. Data:
+[`measurements/qkv-sharing--k312-n8-w8a8-constrained.json`](measurements/qkv-sharing--k312-n8-w8a8-constrained.json)
+(superseding the unconstrained
+[`qkv-sharing--k312-n8-w8a8.json`](measurements/qkv-sharing--k312-n8-w8a8.json),
+whose F_max column is void).
 Script: [`scripts/qkv_streaming_tile.py`](../scripts/qkv_streaming_tile.py).
 
 ## The question
@@ -22,81 +24,54 @@ projections over TinyBERT's real contraction depth, sharing one activation feed.
 
 ## The result
 
-| chunk | cycles | LUT | util | CARRY | MUXF | FF | **LUT × cycles** | ~~F_max~~ |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 13 | 24 | 19,169 | 14% | 4,006 | 0 | 552 | **460,056** | ~~457.0~~ |
-| 26 | 12 | 37,167 | 28% | 7,629 | 0 | 552 | **446,004** | ~~462.5~~ |
-| 52 | 6 | 75,316 | 56% | 15,618 | 0 | 552 | **451,896** | ~~460.8~~ |
+**Re-measured 7 September 2026 with ports constrained.** The first run of this
+sweep left `set_input_delay`/`set_output_delay` unset, so only the accumulator
+recurrence was timed and every F_max read ~460 MHz. Those numbers were
+withdrawn; these replace them. Area is unchanged to within one cell, which is
+the expected result, since cell counts do not depend on a timing constraint.
 
-Two things move as expected and the third is not measuring what it appears to.
+| terms/clock | cycles | LUT | util | CARRY | MUXF | FF | F_max | ns/vector | LUT·ns |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 13 | 24 | 19,169 | 14% | 4,006 | 0 | 552 | **67.1** | 357.7 | **6,857,135** |
+| 52 | 6 | 75,317 | 56% | 15,618 | 0 | 552 | **44.1** | 136.1 | 10,251,849 |
 
-**Area is linear in chunk** — 1.94× then 2.03× per doubling. **Cycles are exactly
-inverse** — 24, 12, 6. Both are real: cell counts do not depend on the timing
-constraint, all three points ran at the same 4 ns, and the cycle count is
-structural.
+Area is linear in the parameter and cycles exactly inverse, so the naive
+prediction is that parallelism converts area into latency one for one. It does
+not, because the third quantity is not constant: **F_max falls by 1.52×** as the
+contraction widens, returning part of the cycle count it saved.
 
-**The F_max column is an artifact and must not be quoted**, which is why it is
-struck through; the section below says why. Anything derived from it — ns/vector,
-LUT·ns — goes with it.
+The measured exchange is **3.93× the area for 2.63× the latency**, and area×time
+favours the shared end by **1.50×**.
 
-What survives is better anchored than what was lost. **LUT × cycles is flat to
-3.2%** (460,056 / 446,004 / 451,896) and needs no timing measurement at all: it
-is measured cell counts times a structural cycle count. So the sharing knob
-trades area against cycles at essentially exactly 1:1 across a 4× range. Whether
-that becomes a flat area×*time* product depends on F_max being constant too,
-which this run cannot say.
+## What the earlier run got wrong, and why it mattered
 
-## Why the clock number is not real
+The unconstrained run reported F_max flat at ~460 MHz and concluded that area
+and cycles trade at exactly 1:1 with a flat product. That conclusion was an
+artifact twice over. The timed path was the accumulator carry chain, four logic
+levels, and the accumulator is 23 bits wide whatever the chunk is, so the timed
+path **did not vary with the knob being swept**. Flatness was therefore close to
+tautological.
 
-`lutc/vivado.py` issues `create_clock` and nothing else — no `set_input_delay`,
-no `set_output_delay` — so any path that starts or ends at a port is
-unconstrained and excluded from WNS.
+Constrained, the critical path is `addr[0]` to the accumulator through 26 logic
+levels: activation port, table build, mux read, reduction tree, accumulate.
+See [`measurements/qkv-sharing--constrained-critical-path.rpt`](measurements/qkv-sharing--constrained-critical-path.rpt).
 
-`lutc/sequential.py` builds its core with `registered=False`. The only registers
-in the block are the accumulator and the counter, so `%addr` and the weight ports
-are unregistered inputs, and the whole datapath — table build, mux read,
-reduction tree — is an *input*-to-register path that Vivado never times.
-
-The report says so directly
-([`measurements/qkv-sharing--k312-n8-w8a8--critical-path.rpt`](measurements/qkv-sharing--k312-n8-w8a8--critical-path.rpt)):
-
-    Source:       v/v2_reg[150]/C
-    Destination:  v/v2_reg[159]/D
-    Logic Levels: 4  (CARRY4=3 LUT3=1)
-
-Accumulator to itself, through three carry cells and one LUT. The timing summary
-reports **552 total endpoints** — exactly the flip-flop count. Every one of the
-19,169 LUTs contributed zero timed endpoints.
-
-So 457 MHz is the accumulator adder's carry chain. And because the accumulator is
-23 bits wide whatever the chunk is, **that path does not vary with the knob being
-swept** — which makes the observed flatness of F_max close to tautological rather
-than a result.
-
-The FFN streaming tile is the cross-check: it omits `registered=True` too, but
-reports 80.8 MHz, because it has a genuine register-to-register path through the
-requantizer and GELU between its two projections. A design with a real internal
-path reports a real number. This one had none.
+The corrected result is stronger than the one it replaces. Flat meant the knob
+was free and the compiler had no decision to make beyond fitting. A curve with a
+1.50× spread and a poor exchange rate means there is a real decision, and its
+answer depends on whether the budget in force is area or latency.
 
 ## What this changes
 
-Parallel is not the right default here. Going from chunk=52 to chunk=13 buys back
-56% of the device down to 14% while **LUT × cycles moves by 3%** — so a compiler
-that always parallelises is not trading area for throughput, it is spending area
-at a rate the work does not repay.
+Parallel is not the right default. Moving from the most parallel configuration
+to the most shared returns 56% of the device to 14% while area×time *improves*
+by 1.50×. A tool that parallelises by default is buying latency above the posted
+price.
 
 That matters more than the ratio suggests, because **N=8 is 1/39th of a real
-Q/K/V layer.** TinyBERT projects 312 channels, not 8. At chunk=52 one tile
-already occupies 56% of the part. Sharing is not an optimisation available to
+Q/K/V layer.** TinyBERT projects 312 channels. At the parallel end one tile
+already occupies 56% of the part, so sharing is not an optimisation available to
 this design, it is the precondition for the design existing.
-
-**A second claim made from this run has been withdrawn.** It said that this
-project's 89.3–130.6 MHz figures were an artifact of the spatial lowering rather
-than a property of the table orientation, on the strength of 457 MHz here. That
-comparison was invalid: the 89.3 MHz measurement passes `registered=True`, so its
-whole contraction sat register-to-register and was timed, while this one timed a
-two-level accumulator loop. Nothing here says anything about the orientation's
-clock. The question is still open.
 
 ## Limits
 
@@ -112,9 +87,9 @@ clock. The question is still open.
   and must not be read as a ratio against anything.
 - **One shape, one seed.** K=312, N=8, W8/A8, g=2, seed 7. Output-channel count
   is the axis that actually blocks a full layer and it is not swept here.
-- **No usable timing at all.** Until the ports are constrained, this run
-  establishes area and cycles only. The area×*time* question the sweep was built
-  to answer is still open; area×cycles is what it actually settles.
+- **The middle of the range is unmeasured constrained.** 13 and 52 terms per
+  clock are; 26 has area but no constrained F_max, so the curve is drawn through
+  two points and its shape between them is assumed, not shown.
 - **The weight port is a port.** 2,496–9,984 bits of it. A real design feeds that
   from BRAM and nothing here counts the address generation or buffering — the
   same caveat as every streamed measurement in this project.
