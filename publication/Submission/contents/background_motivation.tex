@@ -1,140 +1,190 @@
-\section{Background}
-\label{sec:background}
+\section{Background and Motivation}
+\label{sec:background-motivation}
 
-\subsection{The encoder layer as a compilation target}
+\subsection{Transformer inference on FPGAs}
 
-A transformer encoder layer~\cite{bert} is, for our purposes, six matrix
-multiplications and three elementwise stages. The query, key, and value
-projections each contract the model dimension $d$ against $d$ outputs; scaled
-dot-product attention forms $QK^{\top}$ and applies the resulting weights to
-$V$; an output projection returns to $d$; and the feed-forward network expands
-to an intermediate width $h$ and contracts back. Layer normalization, the GELU
-nonlinearity, and residual additions sit between them.
+Transformer inference comprises a heterogeneous sequence of operations with
+substantially different computational and hardware characteristics. An encoder
+or decoder block combines linear projections, attention-score computation,
+normalization, Softmax, and nonlinear transformations~\cite{bert}. Although
+matrix multiplication typically dominates the operation count, the remaining
+stages can still determine the resource footprint and critical path of an FPGA
+implementation. Their tensor shapes, dataflow requirements, and numerical
+properties differ from those of the projections; consequently, a mapping that
+is efficient for one operation need not be efficient for another.
 
-We target TinyBERT-4~\cite{tinybert}, whose $d = 312$ and $h = 1200$ give
-$1{,}138{,}176$ weights per encoder layer. Two properties of that number matter
-here. First, the four projections and the two feed-forward matrices account for
-all of it, and every one of them contracts a runtime activation vector against a
-matrix of \emph{trained constants}. Second, the two matrix products inside
-attention itself do not: both of their operands are activations. This
-distinction, rather than any property of the layer's size, determines which
-optimizations are available where, and we return to it in
-Section~\ref{sec:motivation}.
+FPGAs offer a particularly broad implementation space for these operations.
+Their fabric can realize conventional arithmetic datapaths, deeply pipelined
+dataflow structures, and application-specific logic, while its lookup tables
+(LUTs) provide a dominant programmable resource for implementing Boolean
+functions and selection logic. Quantized transformer models such as
+TinyBERT~\cite{tinybert}, TernaryBERT~\cite{ternarybert}, and
+ZeroQuant~\cite{zeroquant} demonstrate the importance of reduced-precision
+representations, but reduced precision is only one source of specialization.
 
-\subsection{Low-bit fixed-point matrix multiplication}
+\subsection{Specialized operation implementations}
 
-Quantized transformers~\cite{ternarybert,zeroquant} represent weights and
-activations as narrow signed integers with a shared scale. A projection becomes
-\[
-  y_n = \sum_{k=0}^{K-1} x_k \, w_{k,n},
-\]
-with $x_k$ an $A$-bit and $w_{k,n}$ a $W$-bit signed integer, accumulated
-exactly in a width wide enough that no intermediate wraps. Only when the
-accumulator is handed to the next layer is it requantized: an arithmetic shift
-followed by a saturating narrow, which is the one place where information is
-deliberately discarded.
+Matrix multiplication illustrates the available choices. A conventional
+implementation forms products with arithmetic multipliers and reduces them
+with an adder tree. A LUT-based implementation instead replaces selected
+multiplications or groups of products with table construction and lookup.
+LUTMUL~\cite{lutmul}, T-MAC~\cite{tmac}, LUT Tensor Core~\cite{luttensorcore},
+and LUT-LLM~\cite{lutllm} exemplify the range of table-oriented designs for
+neural inference. LUT-NN~\cite{lutnn} and FPGA LUT-network approaches such as
+LogicNets~\cite{logicnets}, PolyLUT~\cite{polylut}, and
+NeuraLUT~\cite{neuralut} further show how LUT fabric can support specialized
+neural computations.
 
-Everything in this formulation is exact integer arithmetic. A hardware
-realization is therefore either bit-exact against the quantized model or it is
-wrong. There is no approximation budget to trade against area. We take that
-seriously enough to make it a precondition rather than a check, and it is what
-permits several structurally different realizations of the same block to be
-compared as implementations of one function.
+Table~\ref{tab:matmul-implementations} makes this concrete on a real operation
+from the model this paper targets: TinyBERT's own Q-projection dot product
+($K=312$, W8A8), implemented as constant-weight arithmetic (with and without
+DSP mapping) and as a centroid-lookup network (LUT-NN's mechanism) at four
+hardware-sharing factors, all measured post-place-and-route on the same part
+under the same 4\,ns constraint. LUT, flip-flop, DSP, and achieved-clock counts
+each move differently across the seven implementations, and no single
+implementation is best on every column: the smallest design is not the
+fastest, and the highest-throughput design is not the smallest. Which
+implementation is preferable is a property of the operating point being
+optimized for, not of the operation being implemented -- the argument this
+paper's compiler is built around. The centroid-lookup network approximates
+the arithmetic row's exact dot product (product quantization against learned
+centroids), so this compares implementation cost across an accuracy/cost
+family, not seven implementations of one identical function.
 
-\subsection{What the fabric actually provides}
+\begin{table*}[htbp]
+\caption{Post-place-and-route measurements of TinyBERT's Q-projection dot
+product ($K=312$, W8A8), same part, same 4\,ns constraint, out-of-context.
+$P=10$: one dedicated lane per group (no time-multiplexing); $P=1$: maximum
+sharing. The $P=10$+DSP row is bit-for-bit identical to $P=10$ (no DSP): the
+centroid-lookup encoder's distance and argmin logic contains no multiplication
+for the synthesizer to map onto a DSP48 regardless of whether it is allowed
+to.}
+\label{tab:matmul-implementations}
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+\textbf{Implementation} & \textbf{LUT} & \textbf{FF} & \textbf{DSP} & $\boldsymbol{F_{max}}$ \textbf{(MHz)} & \textbf{Latency (ns)} & \textbf{LUT}$\boldsymbol{\times}$\textbf{ns} \\
+\midrule
+Arithmetic + DSP        & 3,530  & 224   & 287 & 52.37 & 19.09  & 67,402 \\
+Arithmetic, no DSP       & 12,727 & 2,520 & 0   & 48.56 & 20.59  & 262,100 \\
+LUTNN $P=10$ (none)      & 75,633 & 2,848 & 0   & 39.45 & 76.05  & 5,751,663 \\
+LUTNN $P=5$              & 63,051 & 2,766 & 0   & 36.91 & 108.37 & 6,832,711 \\
+LUTNN $P=2$              & 28,388 & 2,763 & 0   & 34.28 & 204.18 & 5,796,148 \\
+LUTNN $P=1$ (max)        & 14,726 & 2,702 & 0   & 33.17 & 361.75 & 5,327,160 \\
+LUTNN $P=10$ + DSP       & 75,633 & 2,848 & 0   & 39.45 & 76.05  & 5,751,663 \\
+\bottomrule
+\end{tabular}
+\end{table*}
 
-An FPGA's resources are not interchangeable, and low-bit arithmetic interacts
-with them in ways that low-precision studies on ASICs do not predict.
+The same opportunity extends beyond MatMul. Softmax and other nonlinear stages
+can be implemented by exact arithmetic, by table-driven approximations, or by
+other specialized functions. These alternatives expose different use of LUTs,
+DSPs, memory, routing, and pipeline stages. They are therefore not merely
+interchangeable code-generation choices: each changes the hardware mapping of
+the surrounding transformer block.
 
-\textbf{The LUT is a six-input function generator.} A LUT6 computes any Boolean
-function of six inputs. This makes one specific structure free: a four-to-one
-multiplexer needs four data inputs and two select lines, exactly six, so it
-costs one LUT per bit. An eight-to-one multiplexer needs eleven and does not
-fit.
+\subsection{Existing FPGA and compiler approaches}
 
-\textbf{Adders get a hardened carry chain; multiplexers do not.} Every slice
-contains dedicated carry logic that propagates faster than general routing can.
-Measured on our target part, a 13-bit adder and a 13-bit four-to-one multiplexer
-both cost 13 LUTs, but the adder additionally consumes four carry cells and
-gains their latency advantage. The carry chain buys \emph{time}, not area.
+Prior FPGA transformer systems demonstrate the value of specialization.
+FTRANS~\cite{ftrans}, DFX~\cite{dfx}, FlightLLM~\cite{flightllm},
+EdgeLLM~\cite{edgellm}, ProTEA~\cite{protea}, and
+SECDA-TFLite~\cite{secdatflite} use accelerator-specific architectures,
+compression, and dataflow decisions to improve transformer execution. Their
+designs establish that committing hardware to a model and a target can be
+valuable, but the mapping choices are generally fixed by the accelerator
+architecture or made manually during design.
+
+The LUT and approximate-computing literature supplies many individual
+techniques, while compiler and high-level-synthesis frameworks such as
+ScaleHLS~\cite{scalehls} and Allo~\cite{allo} automate portions of hardware
+generation. These directions are complementary, but neither by itself solves
+the model-wide decision. A specialized operator implementation is commonly
+evaluated in isolation, and a general compiler does not treat such
+implementations as alternatives that can be selected independently for each
+transformer layer. Consequently, current flows cannot decide where a
+LUT-oriented MatMul is preferable to arithmetic, where a particular Softmax
+implementation should be used, or whether these local choices compose into a
+better whole-model mapping.
+
+\subsection{Why mapping decisions must be per layer}
+
+The preferred implementation can vary across a transformer even for the same
+operation class. Figure~\ref{fig:motivation-matmul} is an illustrative
+placeholder for the resource profiles that motivate per-layer MatMul selection:
+the arithmetic and LUT-based realizations trade places across representative
+layers. The values are intentionally schematic and will be replaced by measured
+target-specific results.
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}
 \begin{axis}[
-  width=\columnwidth, height=4.2cm,
-  xlabel={Multiplexer width (inputs)}, ylabel={Cells, 13-bit datapath},
-  xmode=log, log basis x=2, xtick={2,4,8,16,32}, xticklabels={2,4,8,16,32},
-  ymin=0, ymax=190,
-  legend style={font=\scriptsize, at={(0.02,0.97)}, anchor=north west, draw=none},
+  width=\columnwidth, height=4.3cm,
+  ybar, bar width=8pt, ymin=0,
+  ylabel={Illustrative normalized resource use},
+  symbolic x coords={Q projection,Attention output,FFN expand,FFN project},
+  xtick=data,
+  x tick label style={font=\scriptsize, rotate=18, anchor=east},
+  legend style={font=\scriptsize, at={(0.5,1.03)}, anchor=south,
+    legend columns=2, draw=none},
+  enlarge x limits=0.14,
 ]
-\addplot[mark=*, thick] coordinates {(2,13) (4,13) (8,39) (16,71) (32,174)};
-\addplot[mark=square*, thick, dashed] coordinates {(2,0) (4,0) (8,0) (16,6) (32,29)};
-\legend{LUT, MUXF7/MUXF8}
+\addplot[fill=gray!35, draw=gray!70] coordinates {
+  (Q projection,42) (Attention output,35) (FFN expand,58) (FFN project,49)
+};
+\addplot[fill=black!75, draw=black] coordinates {
+  (Q projection,29) (Attention output,41) (FFN expand,39) (FFN project,54)
+};
+\legend{Arithmetic MatMul,LUT-based MatMul}
 \end{axis}
 \end{tikzpicture}
-\caption{The LUT6 boundary. A four-to-one multiplexer costs the same 13 LUTs as
-a 13-bit adder, because four data inputs plus two select lines are exactly the
-six a LUT6 holds. Beyond it the cost turns superlinear and the design begins
-spending MUXF primitives to cascade cells.}
-\label{fig:unitcost}
+\caption{Illustrative placeholder: resource use of arithmetic and LUT-based
+MatMul implementations can differ by transformer layer. The values are not
+measurements.}
+\label{fig:motivation-matmul}
 \end{figure}
 
-Figure~\ref{fig:unitcost} shows where that parity ends. Selection stays flat to
-four inputs and then turns superlinear, reaching 174 LUTs and 29 MUXF
-primitives at 32 inputs. This single discontinuity governs the group size of any
-table-based lowering on this fabric.
+The same point applies to nonlinear operations. Figure~\ref{fig:motivation-softmax}
+uses a second illustrative placeholder to show that Softmax alternatives can
+have different resource profiles under different attention configurations. A
+choice made once for every Softmax instance can therefore leave resources on the
+table in another part of the model.
 
-\textbf{DSP blocks are scarce and contended.} We constrain every measurement to
-\texttt{-max\_dsp 0}, forcing all arithmetic into fabric. Without that
-constraint a table-based lowering is compared against an arithmetic one that has
-quietly claimed hardened multipliers, which measures the DSP budget rather than
-the technique.
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=\columnwidth, height=4.3cm,
+  ybar, bar width=6pt, ymin=0,
+  ylabel={Illustrative normalized resource use},
+  symbolic x coords={Short attention,Medium attention,Long attention},
+  xtick=data,
+  x tick label style={font=\scriptsize},
+  legend style={font=\scriptsize, at={(0.5,1.03)}, anchor=south,
+    legend columns=3, draw=none},
+  enlarge x limits=0.18,
+]
+\addplot[fill=gray!35, draw=gray!70] coordinates {
+  (Short attention,26) (Medium attention,44) (Long attention,71)
+};
+\addplot[fill=black!75, draw=black] coordinates {
+  (Short attention,33) (Medium attention,36) (Long attention,48)
+};
+\addplot[fill=gray!10, draw=black] coordinates {
+  (Short attention,38) (Medium attention,31) (Long attention,53)
+};
+\legend{Exact arithmetic,Table approximation,Polynomial approximation}
+\end{axis}
+\end{tikzpicture}
+\caption{Illustrative placeholder: alternative Softmax implementations can
+have different resource profiles across attention configurations. The values
+are not measurements.}
+\label{fig:motivation-softmax}
+\end{figure}
 
-\textbf{On-chip memory is not the binding constraint; logic is.} One TinyBERT
-encoder layer's weights occupy 1.09\,MB at $W8$ and 0.54\,MB at $W4$, both of
-which fit the 1.64\,MB of block RAM on our target device. The same layer laid
-out spatially is roughly $65\times$ the available LUTs. What must be reused is
-logic, not memory. That is why weights arrive as data, and why
-Section~\ref{sec:motivation} treats weight residency as the central variable.
-
-\subsection{Two ways to lower a contraction}
-
-The conventional realization instantiates multipliers and a reduction tree. We
-call this the \emph{arithmetic} lowering, and when weights are compile-time
-constants each multiplier folds into a small amount of shift-and-add logic.
-
-The alternative exploits the narrowness of the weights. Partition the
-contraction into groups of $g$ activations and precompute, for each group, every
-sum of a subset of those $g$ values, giving $2^{g}$ entries built once by a
-small adder tree. A group of $g$ weights then \emph{indexes} that table rather than
-multiplying into it, and the same table serves every output channel. This is the
-weight-indexed or table orientation, used by T-MAC~\cite{tmac},
-LUT-NN~\cite{lutnn}, LUT Tensor Core~\cite{luttensorcore},
-LUTMUL~\cite{lutmul}, and LUT-LLM~\cite{lutllm}, and it is distinct from the
-line of work that absorbs entire trained neurons into LUT
-networks~\cite{logicnets,polylut,neuralut,treelut,lutdnnsurvey}, which changes
-the model rather than the realization of a fixed one.
-
-The parameter $g$ is the orientation's principal knob. It trades table
-construction cost, which grows as $2^{g}$, against reduction depth, which falls
-as $1/g$. Section~\ref{sec:motivation} shows that the fabric properties above
-place its optimum somewhere the arithmetic alone would not predict, and that the
-optimum moves with conditions outside the kernel.
-
-\subsection{Lowering path}
-
-\textsc{Proteus} emits MLIR text in the \texttt{hw}, \texttt{comb}, and
-\texttt{seq} dialects from an xDSL~\cite{xdsl} front end, and consumes it with a
-CIRCT~\cite{circt} back end that lowers to synthesizable SystemVerilog. The
-textual IR is the single interface: every candidate realization is produced as
-that text and nothing downstream distinguishes them, so one verification
-apparatus answers for all of them. Only operations with recorded round-trip
-evidence are permitted to cross, which is what makes that guarantee mechanical
-rather than aspirational.
-
-Unlike ScaleHLS~\cite{scalehls} and Allo~\cite{allo}, which raise C or Python
-through affine and loop-level transformations toward an HLS backend, \textsc{Proteus}
-targets the structural dialects directly. The reason is that the decisions we
-care about, namely table orientation, group size, sharing factor, and weight
-residency, are not loop transformations and have no natural expression as pragmas.
+These examples expose the missing compiler capability. Existing approaches do
+not provide a mechanism to represent multiple specialized implementations,
+compose them across a transformer, and select which implementation to apply to
+each layer according to the target FPGA's hardware tradeoffs. That gap is the
+motivation for an automated, target-aware transformer mapping flow.

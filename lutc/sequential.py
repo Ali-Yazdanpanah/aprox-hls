@@ -153,12 +153,27 @@ def _shell(spec: SequentialSpec) -> str:
         f" -> (y: i{core.out_bits})"
     )
 
+    # ``core``'s row 0 has its extreme columns forced to +-limit so its
+    # inferred *weight* width matches the parent's even on a slice that never
+    # contains the parent's real extremes (see ``core`` above) -- but that
+    # forcing also feeds ``acc_range``, which is bounded over actual weight
+    # values, not ``w_bits``. So a modest-valued full row can make a small
+    # chunk's *forced* range wider than the full row's *real* one, and
+    # ``chunk_accw`` can come out above ``accw``. The real runtime partial
+    # (built from the true sliced weights, never from this forced row) is
+    # always within the full row's range regardless -- a sum over any subset
+    # of a row's terms cannot fall outside that row's own min/max -- so taking
+    # only the low ``min(chunk_accw, accw)`` bits of the core's output is
+    # exact, not lossy: those extra high bits are redundant sign-extension the
+    # core added for a value this design will never actually produce.
+    take = min(chunk_accw, accw)
+
     accumulator = body.fresh()
     nexts: list[str] = []
     for channel in range(n):
         previous = body.extract(accumulator, spec.out_bits, channel * accw, accw)
-        field = body.extract(partial, core.out_bits, channel * chunk_accw, chunk_accw)
-        widened = body.sign_extend(field, chunk_accw, accw)
+        field = body.extract(partial, core.out_bits, channel * chunk_accw, take)
+        widened = body.sign_extend(field, take, accw)
         total = body.fresh()
         body.emit(f"{total} = comb.add {previous}, {widened} : i{accw}")
         # Hold when not enabled. Without this the accumulator keeps adding every
