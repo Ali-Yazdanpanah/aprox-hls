@@ -1,0 +1,94 @@
+\section{Introduction}
+
+Transformer models are moving to hardware that cannot host a datacenter GPU:
+edge devices bounded by power, by latency, or by the requirement to run without
+a network. Two developments have made this newly practical. Quantized
+transformers now retain useful accuracy at four bits and
+below~\cite{tinybert,ternarybert,zeroquant}, and FPGA implementations have shown
+that committing silicon to one model's shapes and one numeric format pays
+substantial dividends~\cite{ftrans,dfx,flightllm,edgellm}.
+
+At those precisions something qualitative happens to the dominant operation.
+Matrix multiplication governs transformer cost, and multiplication governs
+matrix multiplication, but when one operand has only a handful of possible
+values, every product it can enter can be enumerated in advance. The multiply
+becomes a table lookup. This is doubly attractive on an FPGA, because the lookup
+table is the primitive the fabric is physically built from, and a growing family
+of accelerators exploits it~\cite{tmac,lutnn,luttensorcore,lutmul,lutllm}.
+
+Yet those accelerators do not agree with one another. Each fixes a table
+orientation, a group size, and a degree of parallelism, and the values they fix
+differ substantially between designs. The one systematic account of why these
+parameters should take the values they do~\cite{ternarylutdse} derives them for
+ASIC synthesis, where the ratio between the cost of an adder and the cost of a
+read-out, which is what decides them, is not the ratio an FPGA fabric offers.
+The compiler frameworks that would ordinarily settle such questions cannot be
+applied either: ScaleHLS~\cite{scalehls} and Allo~\cite{allo} raise sequential
+code toward an arithmetic datapath and have no representation of a table-based
+lowering at all. A designer targeting an FPGA therefore picks a LUT architecture
+by hand and hopes the choice transfers, or uses a compiler that cannot express
+the technique.
+
+We show that the choice does not transfer, and that the mechanism behind the
+failure is straightforward enough to be exploited. When a TinyBERT projection is
+lowered with its weights compiled in as constants, conventional arithmetic is
+the smaller of the two realizations at half the shapes we measure, since a
+multiplier by a known small integer collapses into a few shifts and adds. When
+the same projection is lowered with its weights arriving at runtime, as they
+must be for any model whose layers do not fit the device simultaneously, the
+table realization becomes the smaller one at every shape we measure, because
+streaming costs the arithmetic datapath its constant folding entirely while it
+costs a table only the difference between a wire and a multiplexer. We refer to
+this reversal as \emph{residency inversion}, and quantify it in
+Section~\ref{sec:motivation}. Its significance is that nothing about the
+operator changed: a property of the surrounding system, namely whether the layer
+fits in logic, determined which realization was correct, and a fixed
+architecture must commit to one side of that property before it is known.
+
+This motivates our research question: \emph{given a low-bit transformer block, a
+target device, and an area or latency budget, can a compiler choose among
+candidate hardware realizations better than a fixed architectural commitment,
+while preserving the quantized model's semantics exactly?} The final clause is
+not decoration. A lowering that perturbs the arithmetic perturbs the model's
+accuracy, and two designs computing different functions cannot be compared on
+area at all. We therefore treat exhaustive bit-exact equivalence against a
+software golden model as a precondition for reporting any hardware number rather
+than as a check performed afterwards.
+
+We present \textsc{Proteus}, a compiler that lowers low-bit transformer blocks to
+synthesizable RTL through one intermediate representation shared by every
+candidate, so that structurally unrelated realizations remain answerable to a
+single verification. Our contributions are:
+
+\begin{itemize}
+  \item \textbf{We identify and quantify residency inversion.} Streaming the
+    weights improves the table realization's advantage rather than eroding it,
+    which is the opposite of what the literature assumes when it treats
+    on-chip weight residency as a precondition for LUT-based inference. Across
+    our grid the orientation spans $0.87\times$ to $1.43\times$ with compiled-in
+    weights, losing at half the points measured, and $1.86\times$ to
+    $2.70\times$ when they stream, losing at none.
+  \item \textbf{The parameters do not transfer either.} We measure primitive
+    costs on the target fabric and show why the group-size optimum sits at two:
+    a four-to-one multiplexer is four data inputs plus two select lines, exactly
+    the six a LUT6 holds. Reusing a group size tuned under a different residency
+    costs $3.7\times$ in area and reverses the conclusion.
+  \item \textbf{Hardware reuse is a compiler decision on a measured curve.} For
+    the query/key/value block, moving from the most shared configuration to the
+    most parallel costs $3.93\times$ the area and returns only $2.63\times$ the
+    latency, because widening the contraction lengthens the critical path and
+    gives back part of the cycle count it saves. The area time product therefore
+    favours sharing by $1.50\times$. Parallelism here is bought at a poor
+    exchange rate, and a compiler holding an area or latency budget can choose
+    its point on that curve rather than defaulting to one end of it.
+  \item \textbf{A verified selection path.} \textsc{Proteus} enumerates legal
+    candidates, costs them against recorded measurements rather than an
+    interpolating model, and reports candidates it cannot cost instead of
+    assigning them optimistic defaults.
+\end{itemize}
+
+Section~\ref{sec:background} covers the target operators and the fabric they
+compete for; Section~\ref{sec:motivation} develops the instability above;
+Section~\ref{sec:methodology} describes \textsc{Proteus};
+Section~\ref{sec:evaluation} reports measurements; and
+Section~\ref{sec:conclusion} concludes.

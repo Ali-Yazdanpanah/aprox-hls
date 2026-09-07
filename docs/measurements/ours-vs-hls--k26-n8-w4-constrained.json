@@ -1,0 +1,24 @@
+[
+  {
+    "design": "ours-table",
+    "luts": 6119,
+    "flip_flops": 1061,
+    "carry": 1247,
+    "muxf": 0,
+    "dsps": 0,
+    "fmax_mhz": 126.21481761958854,
+    "wns_ns": -3.923,
+    "seconds": 523.8119999999763
+  },
+  {
+    "design": "ours-arith",
+    "luts": 12773,
+    "flip_flops": 328,
+    "carry": 3200,
+    "muxf": 0,
+    "dsps": 0,
+    "fmax_mhz": 78.88923950773115,
+    "wns_ns": -8.676,
+    "seconds": 592.265000000014
+  }
+]

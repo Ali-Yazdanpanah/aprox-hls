@@ -1,0 +1,27 @@
+[
+  {
+    "style": "table",
+    "k": 312,
+    "channels": 8,
+    "chunk": 26,
+    "cycles": 12,
+    "w_bits": 8,
+    "act_bits": 8,
+    "group": 2,
+    "part": "xc7a200tfbg676-2",
+    "weight_port_bits": 4992,
+    "luts": 37167,
+    "dsps": 0,
+    "lut_logic": 37167,
+    "flip_flops": 552,
+    "carry": 7629,
+    "muxf": 0,
+    "slices": 11660,
+    "wns_ns": -18.499,
+    "achieved_ns": 22.499,
+    "fmax_mhz": 44.446419840881816,
+    "ns_per_vector": 269.988,
+    "area_time": 10034643.996,
+    "seconds": 5299.4
+  }
+]

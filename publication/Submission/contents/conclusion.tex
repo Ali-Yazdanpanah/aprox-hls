@@ -1,0 +1,45 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+Lookup-table realizations of low-bit matrix multiplication have been reported as
+architectures: a fixed orientation, a fixed group size, a fixed degree of
+parallelism. We have shown that none of those choices is a constant. The same
+projection, lowered two ways and proven to compute the same function, changes
+which realization is smaller according to where its weights live, and the change
+is a reversal rather than a shift in margin. With weights compiled in, the table orientation loses at half the shapes we
+measure; with weights streamed, as they must be for any layer too large to sit
+in logic in its entirety, it wins at all of them. We term this reversal
+residency inversion. Its own group size moves from five to
+two across that same boundary, and inheriting the wrong one costs $3.7\times$ in
+area and inverts the verdict a second time.
+
+This is what makes the problem a compilation problem rather than an engineering
+one. The quantity that decides the answer is not a property of the operator; it
+is a property of the device, the model, and the budget the design is built
+against. A fixed architecture must commit before any of those are known.
+
+\textsc{Proteus} treats the commitment as a search instead. It enumerates the legal
+realizations of a block, costs them against recorded measurements rather than an
+interpolating model, reports the ones it cannot cost instead of assigning them
+optimistic defaults, and emits every candidate through one intermediate
+representation so that structurally unrelated designs remain answerable to a
+single exhaustive equivalence check. That last property is what allows the
+comparisons in this paper to be read as area measurements at all.
+
+Two results generalize beyond our own compiler. The primitive costs we report
+place a hard boundary on any table-based lowering for this fabric: a four-to-one
+multiplexer and an adder cost the same, so a table read is free only while the
+group fits a single LUT6, and every design that crosses that boundary pays for
+it in cascaded multiplexers. And the sharing measurement shows that parallelism
+is bought above the posted price, $3.93\times$ the area returning $2.63\times$
+the latency, which is worth knowing for any flow whose default is to unroll.
+
+The clearest limitation is also the clearest direction. The blocks measured here
+hold all of an encoder layer's parameters but not all of its computation:
+attention contracts activations against activations, offering nothing for a
+weight-indexed table to index, and must fall back to arithmetic. A compiler that
+selects per operator rather than per network is the right response to that, and
+is what the structure described in Section~\ref{sec:methodology} is built to
+support. Extending the recorded cost model to cover a complete encoder layer,
+and to precisions below four bits where the competing literature operates,
+remains future work.

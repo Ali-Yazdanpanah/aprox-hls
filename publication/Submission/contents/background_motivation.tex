@@ -1,0 +1,140 @@
+\section{Background}
+\label{sec:background}
+
+\subsection{The encoder layer as a compilation target}
+
+A transformer encoder layer~\cite{bert} is, for our purposes, six matrix
+multiplications and three elementwise stages. The query, key, and value
+projections each contract the model dimension $d$ against $d$ outputs; scaled
+dot-product attention forms $QK^{\top}$ and applies the resulting weights to
+$V$; an output projection returns to $d$; and the feed-forward network expands
+to an intermediate width $h$ and contracts back. Layer normalization, the GELU
+nonlinearity, and residual additions sit between them.
+
+We target TinyBERT-4~\cite{tinybert}, whose $d = 312$ and $h = 1200$ give
+$1{,}138{,}176$ weights per encoder layer. Two properties of that number matter
+here. First, the four projections and the two feed-forward matrices account for
+all of it, and every one of them contracts a runtime activation vector against a
+matrix of \emph{trained constants}. Second, the two matrix products inside
+attention itself do not: both of their operands are activations. This
+distinction, rather than any property of the layer's size, determines which
+optimizations are available where, and we return to it in
+Section~\ref{sec:motivation}.
+
+\subsection{Low-bit fixed-point matrix multiplication}
+
+Quantized transformers~\cite{ternarybert,zeroquant} represent weights and
+activations as narrow signed integers with a shared scale. A projection becomes
+\[
+  y_n = \sum_{k=0}^{K-1} x_k \, w_{k,n},
+\]
+with $x_k$ an $A$-bit and $w_{k,n}$ a $W$-bit signed integer, accumulated
+exactly in a width wide enough that no intermediate wraps. Only when the
+accumulator is handed to the next layer is it requantized: an arithmetic shift
+followed by a saturating narrow, which is the one place where information is
+deliberately discarded.
+
+Everything in this formulation is exact integer arithmetic. A hardware
+realization is therefore either bit-exact against the quantized model or it is
+wrong. There is no approximation budget to trade against area. We take that
+seriously enough to make it a precondition rather than a check, and it is what
+permits several structurally different realizations of the same block to be
+compared as implementations of one function.
+
+\subsection{What the fabric actually provides}
+
+An FPGA's resources are not interchangeable, and low-bit arithmetic interacts
+with them in ways that low-precision studies on ASICs do not predict.
+
+\textbf{The LUT is a six-input function generator.} A LUT6 computes any Boolean
+function of six inputs. This makes one specific structure free: a four-to-one
+multiplexer needs four data inputs and two select lines, exactly six, so it
+costs one LUT per bit. An eight-to-one multiplexer needs eleven and does not
+fit.
+
+\textbf{Adders get a hardened carry chain; multiplexers do not.} Every slice
+contains dedicated carry logic that propagates faster than general routing can.
+Measured on our target part, a 13-bit adder and a 13-bit four-to-one multiplexer
+both cost 13 LUTs, but the adder additionally consumes four carry cells and
+gains their latency advantage. The carry chain buys \emph{time}, not area.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=\columnwidth, height=4.2cm,
+  xlabel={Multiplexer width (inputs)}, ylabel={Cells, 13-bit datapath},
+  xmode=log, log basis x=2, xtick={2,4,8,16,32}, xticklabels={2,4,8,16,32},
+  ymin=0, ymax=190,
+  legend style={font=\scriptsize, at={(0.02,0.97)}, anchor=north west, draw=none},
+]
+\addplot[mark=*, thick] coordinates {(2,13) (4,13) (8,39) (16,71) (32,174)};
+\addplot[mark=square*, thick, dashed] coordinates {(2,0) (4,0) (8,0) (16,6) (32,29)};
+\legend{LUT, MUXF7/MUXF8}
+\end{axis}
+\end{tikzpicture}
+\caption{The LUT6 boundary. A four-to-one multiplexer costs the same 13 LUTs as
+a 13-bit adder, because four data inputs plus two select lines are exactly the
+six a LUT6 holds. Beyond it the cost turns superlinear and the design begins
+spending MUXF primitives to cascade cells.}
+\label{fig:unitcost}
+\end{figure}
+
+Figure~\ref{fig:unitcost} shows where that parity ends. Selection stays flat to
+four inputs and then turns superlinear, reaching 174 LUTs and 29 MUXF
+primitives at 32 inputs. This single discontinuity governs the group size of any
+table-based lowering on this fabric.
+
+\textbf{DSP blocks are scarce and contended.} We constrain every measurement to
+\texttt{-max\_dsp 0}, forcing all arithmetic into fabric. Without that
+constraint a table-based lowering is compared against an arithmetic one that has
+quietly claimed hardened multipliers, which measures the DSP budget rather than
+the technique.
+
+\textbf{On-chip memory is not the binding constraint; logic is.} One TinyBERT
+encoder layer's weights occupy 1.09\,MB at $W8$ and 0.54\,MB at $W4$, both of
+which fit the 1.64\,MB of block RAM on our target device. The same layer laid
+out spatially is roughly $65\times$ the available LUTs. What must be reused is
+logic, not memory. That is why weights arrive as data, and why
+Section~\ref{sec:motivation} treats weight residency as the central variable.
+
+\subsection{Two ways to lower a contraction}
+
+The conventional realization instantiates multipliers and a reduction tree. We
+call this the \emph{arithmetic} lowering, and when weights are compile-time
+constants each multiplier folds into a small amount of shift-and-add logic.
+
+The alternative exploits the narrowness of the weights. Partition the
+contraction into groups of $g$ activations and precompute, for each group, every
+sum of a subset of those $g$ values, giving $2^{g}$ entries built once by a
+small adder tree. A group of $g$ weights then \emph{indexes} that table rather than
+multiplying into it, and the same table serves every output channel. This is the
+weight-indexed or table orientation, used by T-MAC~\cite{tmac},
+LUT-NN~\cite{lutnn}, LUT Tensor Core~\cite{luttensorcore},
+LUTMUL~\cite{lutmul}, and LUT-LLM~\cite{lutllm}, and it is distinct from the
+line of work that absorbs entire trained neurons into LUT
+networks~\cite{logicnets,polylut,neuralut,treelut,lutdnnsurvey}, which changes
+the model rather than the realization of a fixed one.
+
+The parameter $g$ is the orientation's principal knob. It trades table
+construction cost, which grows as $2^{g}$, against reduction depth, which falls
+as $1/g$. Section~\ref{sec:motivation} shows that the fabric properties above
+place its optimum somewhere the arithmetic alone would not predict, and that the
+optimum moves with conditions outside the kernel.
+
+\subsection{Lowering path}
+
+\textsc{Proteus} emits MLIR text in the \texttt{hw}, \texttt{comb}, and
+\texttt{seq} dialects from an xDSL~\cite{xdsl} front end, and consumes it with a
+CIRCT~\cite{circt} back end that lowers to synthesizable SystemVerilog. The
+textual IR is the single interface: every candidate realization is produced as
+that text and nothing downstream distinguishes them, so one verification
+apparatus answers for all of them. Only operations with recorded round-trip
+evidence are permitted to cross, which is what makes that guarantee mechanical
+rather than aspirational.
+
+Unlike ScaleHLS~\cite{scalehls} and Allo~\cite{allo}, which raise C or Python
+through affine and loop-level transformations toward an HLS backend, \textsc{Proteus}
+targets the structural dialects directly. The reason is that the decisions we
+care about, namely table orientation, group size, sharing factor, and weight
+residency, are not loop transformations and have no natural expression as pragmas.

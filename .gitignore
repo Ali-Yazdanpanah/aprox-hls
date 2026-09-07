@@ -18,3 +18,17 @@ obj_dir/
 
 # downloaded benchmark data (not committed)
 data/
+
+# LaTeX build products for the DATE manuscript. Keep the source, bibliography,
+# class file, and figures under version control; ignore only generated metadata
+# and the reproducible final PDF.
+publication/Submission/main.aux
+publication/Submission/main.bbl
+publication/Submission/main.blg
+publication/Submission/main.fdb_latexmk
+publication/Submission/main.fls
+publication/Submission/main.log
+publication/Submission/main.out
+publication/Submission/main.synctex.gz
+publication/Submission/main.toc
+publication/Submission/main.pdf

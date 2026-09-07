@@ -1,0 +1,233 @@
+\section{Evaluation}
+\label{sec:evaluation}
+
+\subsection{Research questions}
+
+\begin{description}
+  \item[RQ1] Does weight residency change which lowering is smaller, and in
+    which direction?
+  \item[RQ2] Do the parameters of a lowering transfer between operating
+    regimes?
+  \item[RQ3] What does hardware reuse cost, and is it a decision worth making?
+  \item[RQ4] Do the block-level results hold at the scale of a real transformer
+    tile?
+\end{description}
+
+\subsection{Method}
+
+All designs target a Xilinx Artix-7 XC7A200T (\texttt{xc7a200tfbg676-2}) and are
+reported after place and route, never from synthesis estimates. Vivado 2019.1
+runs out of context with a 4\,ns clock request, \texttt{-max\_dsp 0} so that no
+design may claim a hardened multiplier, and all ports constrained so that
+port-to-register paths are timed rather than excluded. Utilization is read from
+the routed report and $F_{max}$ from the achieved period.
+
+Every design is first proven bit-exact against a software golden model by
+exhaustive simulation over its entire input space; no measurement is reported
+for a configuration that has not passed. Where a design takes its weights on a
+port, the verification build ties them off through constant multiplexers driven
+by the same counter as the measured build, and a test asserts the two contain
+identical control structure. Area is never read through that wrapper, because
+tying weights to constants is exactly the constant folding whose absence the
+streamed configuration exists to measure.
+
+Because a sequential design buys area with cycles, we report area, cycles, and
+$F_{max}$ separately, and use area time per vector, $\mathrm{LUT} \times
+\mathrm{cycles} / F_{max}$, as the combined figure of merit. Ratios above
+$1.00\times$ favour the table lowering.
+
+\subsection{RQ1: residency inversion}
+
+Table~\ref{tab:residency} reports both lowerings of the same projection at four
+shapes, under both residencies, with each pair proven equivalent before
+synthesis.
+
+\begin{table}[htbp]
+\caption{Table over arithmetic, area time. Above $1.00\times$ favours the table.}
+\label{tab:residency}
+\centering
+\begin{tabular}{rrrcc}
+\toprule
+$K$ & $N$ & $W$ & \textbf{Weights baked} & \textbf{Weights streamed} \\
+\midrule
+26  & 8  & 4 & 0.88$\times$ & \textbf{2.45$\times$} \\
+26  & 32 & 4 & 1.03$\times$ & \textbf{2.70$\times$} \\
+26  & 8  & 8 & 1.43$\times$ & \textbf{1.86$\times$} \\
+312 & 4  & 4 & 0.87$\times$ & \textbf{2.25$\times$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=\columnwidth, height=4.4cm,
+  ybar, bar width=7pt, ymin=0, ymax=3.0,
+  ylabel={Area time vs.\ arithmetic},
+  symbolic x coords={{26/8/W4},{26/32/W4},{26/8/W8},{312/4/W4}},
+  xtick=data, x tick label style={font=\scriptsize},
+  legend style={font=\scriptsize, at={(0.5,1.03)}, anchor=south, legend columns=2, draw=none},
+  enlarge x limits=0.15,
+]
+\addplot[fill=gray!35, draw=gray!70] coordinates
+  {({26/8/W4},0.88) ({26/32/W4},1.03) ({26/8/W8},1.43) ({312/4/W4},0.87)};
+\addplot[fill=black!75, draw=black] coordinates
+  {({26/8/W4},2.45) ({26/32/W4},2.70) ({26/8/W8},1.86) ({312/4/W4},2.25)};
+\draw[dashed, gray] ({rel axis cs:0,0}|-{axis cs:{26/8/W4},1}) --
+                    ({rel axis cs:1,0}|-{axis cs:{26/8/W4},1});
+\legend{Weights baked, Weights streamed}
+\end{axis}
+\end{tikzpicture}
+\caption{Weight residency reverses the verdict. The dashed line is parity with
+the arithmetic lowering: baked, the table orientation falls below it at half the
+shapes; streamed, it clears it at all of them.}
+\label{fig:residency}
+\end{figure}
+
+With weights compiled in, the table orientation spans $0.87\times$ to
+$1.43\times$ and loses at two of four shapes. With weights streamed it spans
+$1.86\times$ to $2.70\times$ and loses at none. Figure~\ref{fig:residency} shows
+the reversal directly.
+
+The mechanism is visible in what streaming costs each side. Measured as area
+alone, the arithmetic lowering pays $5.70\times$, $6.59\times$, $3.84\times$ and
+$5.08\times$ across the four shapes, because every constant-folded multiplier
+becomes a general one. The table lowering pays $2.86\times$, $3.78\times$,
+$3.15\times$ and $2.33\times$, because a table read was already an indexed
+operation and loses only the difference between a wire and a multiplexer. The
+asymmetry is close to a factor of two at $W4$, and narrows at $W8$ as constant
+folding has less to give back, which is why the $W8$ row shows the smallest
+streamed advantage of the four.
+
+\subsection{RQ2: the parameters do not transfer}
+
+The group size $g$ trades table construction against reduction depth. With baked
+weights a read is free wiring and the optimum is $g = 5$. With streamed weights
+a read is a $2^{g}$-to-one multiplexer, and Table~\ref{tab:group} shows the
+optimum moves to $g = 2$.
+
+\begin{table}[htbp]
+\caption{Group size under streamed weights, $K{=}26$, $N{=}8$, $W4$.}
+\label{tab:group}
+\centering
+\begin{tabular}{crrrrc}
+\toprule
+$g$ & LUT & CARRY & MUXF & $F_{max}$ & Area time \\
+\midrule
+1 & 7{,}379  & 2{,}408 & 0        & 88.9 & 1.98$\times$ \\
+2 & \textbf{5{,}972}  & 1{,}199 & \textbf{0} & 89.3 & \textbf{2.45$\times$} \\
+5 & 17{,}619 & 806     & \textbf{6{,}360} & 70.5 & 0.66$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two columns explain the shape. Carry falls monotonically, $2{,}408$ to
+$1{,}199$ to $806$, as larger groups remove reduction adds, exactly as the
+arithmetic predicts. Against that, MUXF7/MUXF8 usage is zero at $g \le 2$ and
+$6{,}360$ at $g = 5$. Those primitives exist to cascade LUT6s into wider
+multiplexers, so their appearance is the fabric reporting that the read no
+longer fits a single cell. The optimum is where the two curves cross, and the
+fabric places that at $g = 2$ for the reason given in
+Section~\ref{sec:background}: a four-to-one multiplexer is four data inputs plus
+two select lines, exactly the six a LUT6 holds.
+
+The consequence for a compiler is that reusing the baked optimum is not a small
+error. Measured at $g = 5$, the streamed table lowering reads $0.66\times$, a
+clear loss; measured at its own optimum, $2.45\times$, a clear win. One inherited
+parameter, a $3.7\times$ swing in area, and a reversed conclusion.
+
+\subsection{RQ3: reuse is a real decision}
+
+Table~\ref{tab:sharing} sweeps how much of the contraction the Q/K/V block
+performs per clock, from the same emitter with one parameter changed.
+
+\begin{table}[htbp]
+\caption{Sharing sweep, Q/K/V block, $K{=}312$, $N{=}8$ per projection, $W8/A8$.}
+\label{tab:sharing}
+\centering
+\begin{tabular}{rrrrrr}
+\toprule
+Terms/clk & Cycles & LUT & Util. & $F_{max}$ & ns/vector \\
+\midrule
+13 & 24 & 19{,}169 & 14\% & 67.1 & 357.7 \\
+52 & 6  & 75{,}317 & 56\% & 44.1 & 136.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Area is linear in the parameter and cycles exactly inverse, which predicts that
+parallelism converts area into latency one for one. That prediction does not
+survive measurement, because widening the contraction lengthens the critical
+path: $F_{max}$ falls by $1.52\times$ across the range, returning part of the
+cycle count that was saved. The measured exchange is
+$3.93\times$ the area for $2.63\times$ the latency, and area time favours the
+shared end by $1.50\times$.
+
+The consequence is that the sharing factor is a decision to be made against a
+stated budget rather than a default to be assumed. A design under an area budget should
+share aggressively, because the penalty is sublinear in the area returned. A
+design under a latency budget may still buy parallelism, but is paying above the
+posted price. The distinction is not academic at this scale: $N = 8$ is one
+thirty-ninth of a TinyBERT projection, and the parallel configuration already
+occupies $56\%$ of the device.
+
+\subsection{RQ4: the result holds at tile scale}
+
+Table~\ref{tab:ffn} reports a complete streamed feed-forward tile, two
+projections with a saturating requantization and a tabulated GELU between them,
+which is the largest composed block we measure.
+
+\begin{table}[htbp]
+\caption{Streamed FFN tile, $K{=}312/26 \to H{=}16/4 \to N{=}8$, $W4/A8$,
+16 cycles per vector for both.}
+\label{tab:ffn}
+\centering
+\begin{tabular}{lrrrrr}
+\toprule
+Lowering & LUT & Util. & CARRY & $F_{max}$ & ns/vector \\
+\midrule
+Arithmetic & 28{,}132 & 21\% & 6{,}928 & 76.4 & 209.5 \\
+Table      & \textbf{13{,}843} & \textbf{10\%} & 2{,}621 & \textbf{80.5} & \textbf{198.8} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The table lowering is $2.03\times$ smaller and $1.05\times$ faster, for
+$2.14\times$ on area time, at identical cycle counts. The kernel-level advantage
+therefore survives composition, though at a slightly lower ratio than the
+$2.45\times$ measured for a bare projection at comparable shape, which is
+consistent with roughly $5{,}400$\,LUT of requantization, nonlinearity and
+control shared by both lowerings and diluting the difference.
+
+\subsection{Discussion and limitations}
+
+\textbf{Baseline convention dominates published comparisons.} The same circuit
+in our own data reads as $6.11\times$ against a general-multiplier baseline or
+$0.88\times$ against a constant-weight one, a spread of $8.2\times$ attributable
+entirely to a choice of reference. We therefore state our baseline explicitly:
+every ratio in this section compares two lowerings of the same function, proven
+equivalent, placed and routed under identical constraints, on the same part.
+
+\textbf{Out-of-context measurement is optimistic in absolute terms.} Pad delays
+are absent and the weight port is a port; a deployed design feeds it from block
+RAM, and neither the address generation nor the buffering is counted. The
+comparison between lowerings is unaffected, since both require the same weight
+delivery, but absolute $F_{max}$ should not be read as a system frequency.
+
+\textbf{The grid is small.} Four shapes, two precisions, one seed per
+configuration. This is enough to show that the sign of the residency result does
+not depend on shape, and not enough to locate where it would turn over. $W2$ and
+ternary are unmeasured, and much of the competing literature operates there.
+
+\textbf{Two configurations at the extremes of the sharing knob are unavailable.}
+One term per clock is functionally incorrect in our current implementation, and a
+chunk equal to the full contraction does not emit. Both are recorded as failing
+tests. The sharing curve is therefore demonstrated across a fourfold range and
+extrapolated nowhere.
+
+\textbf{Attention is out of scope.} Both operands of $QK^{\top}$ and of the
+application of attention weights to $V$ are activations, so no weight-indexed
+table applies and those operators fall back to arithmetic. The blocks measured
+here account for the four projections and the two feed-forward matrices, which
+are all of an encoder layer's parameters, but not all of its computation.

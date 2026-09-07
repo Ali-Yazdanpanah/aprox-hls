@@ -134,6 +134,43 @@ two sections are the most important for positioning the compiler contribution.
     Defines the encoder operations implemented by the project: attention,
     projections, feed-forward layers, residuals, and normalization.
 
+## FPGA transformer acceleration
+
+26. **FTRANS: Energy-Efficient Acceleration of Transformers using FPGA.**
+    [arXiv:2007.08563](https://arxiv.org/abs/2007.08563). Combines
+    block-circulant weight compression with an FPGA architecture for
+    transformer language models, establishing an early compressed-inference
+    baseline.
+
+27. **DFX: A Low-latency Multi-FPGA Appliance for Accelerating
+    Transformer-based Text Generation** (MICRO 2022).
+    [arXiv:2209.10797](https://arxiv.org/abs/2209.10797). Maps GPT-2 inference
+    end to end across four FPGA cards using model parallelism and a
+    model-aware dataflow.
+
+28. **FlightLLM: Efficient Large Language Model Inference with a Complete
+    Mapping Flow on FPGAs** (FPGA 2024).
+    [arXiv:2401.03868](https://arxiv.org/abs/2401.03868). Provides a complete
+    mapping flow for compressed LLMs and explicitly co-designs sparse compute,
+    mixed precision, on-chip decoding, and the FPGA memory hierarchy.
+
+29. **EdgeLLM: A Highly Efficient CPU-FPGA Heterogeneous Edge Accelerator for
+    Large Language Models.**
+    [arXiv:2407.21325](https://arxiv.org/abs/2407.21325). Maps complete LLM
+    inference to a CPU-FPGA edge system with mixed-precision compute and a
+    compiler-directed data-parallel organization.
+
+30. **ProTEA: Programmable Transformer Encoder Acceleration on FPGA.**
+    [arXiv:2409.13975](https://arxiv.org/abs/2409.13975). Implements a
+    runtime-programmable dense transformer encoder and studies tiling across
+    attention and feed-forward blocks.
+
+31. **SECDA-TFLite: A Toolkit for Efficient Development of FPGA-based DNN
+    Accelerators for Edge Inference** (JPDC 2023).
+    [DOI:10.1016/j.jpdc.2022.11.005](https://doi.org/10.1016/j.jpdc.2022.11.005).
+    Integrates FPGA accelerators with TFLite and evaluates a BERT-family design
+    on an edge FPGA, making it relevant to end-to-end framework integration.
+
 ## Recommended reading order
 
 For a compact introduction to the project, read TinyBERT, LogicNets, LUTMUL,

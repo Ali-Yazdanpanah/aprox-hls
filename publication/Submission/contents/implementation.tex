@@ -1,0 +1,126 @@
+\section{Methodology}
+\label{sec:methodology}
+
+\textsc{Proteus} separates three concerns that are usually entangled: what an
+operator means, how it may be realized, and what a realization costs on a given
+device. The first is fixed by the quantized model, the second is a finite
+enumerable space, and the third is supplied by a cost model whose provenance is
+retained. Selection is then an ordinary search over legal candidates.
+
+\subsection{One intermediate representation, one verification}
+
+Every path through the compiler produces MLIR text in the \texttt{hw},
+\texttt{comb}, and \texttt{seq} dialects, and the CIRCT back end consumes that
+text without knowing which path produced it. The interface is deliberately
+narrow: an operation may cross it only if it has recorded round-trip evidence,
+meaning it survives printing from the front end, parsing by CIRCT, the
+sequential-to-structural lowering, and Verilog export without change. Operations
+lacking that evidence are refused at emission rather than failing later in the
+tool flow.
+
+The consequence that matters is not portability but comparability. Because two
+structurally unrelated realizations of a projection are the same kind of object
+by the time anything downstream sees them, one simulation harness and one golden
+model answer for both, and a comparison between them is a comparison of
+implementations of a single function.
+
+\subsection{Operations and the schedule space}
+
+An operation records semantics only. A projection carries its contraction
+length, output count, weight and activation widths, and nothing about time or
+resources. Feed-forward and query/key/value blocks are composite operations over
+these.
+
+A \emph{schedule} is one implementation choice bound by name to an operation:
+
+\begin{itemize}
+  \item \textbf{compute style}, either arithmetic or shared table;
+  \item \textbf{chunk width}, how many contraction terms are consumed per clock,
+    ranging from the full contraction (spatial, one cycle) down to a single term
+    (one core reused);
+  \item \textbf{table group} $g$, the number of activations whose $2^{g}$ subset
+    sums form one table, defined only for shared-table schedules;
+  \item \textbf{memory plan}, comprising weight residency (block RAM, LUT ROM,
+    or external), bank count, read ports per bank, and whether banks are double
+    buffered;
+  \item \textbf{pipeline depth}, the number of register boundaries cut into the
+    datapath.
+\end{itemize}
+
+Candidate generation is the Cartesian product of these, filtered by legality.
+Legality is structural and checked against the operation rather than assumed:
+the chunk width must divide the contraction length, the table group must divide
+the chunk width, a table group is meaningless for an arithmetic schedule and is
+rejected rather than ignored, and pipeline depth is bounded. A schedule also
+computes what follows from it without consulting any cost model, including cycle
+count, weight word width per clock, memory depth, and bits per bank. These are
+consequences of the choice, not estimates of it.
+
+\subsection{Targets}
+
+A target description names a part and states a resource budget in LUTs, flip
+flops, DSP blocks, and block RAM, together with a clock period and a tool time
+limit. Two are defined: the Artix-7 XC7A200T used for every measurement in
+Section~\ref{sec:evaluation}, and a Zynq UltraScale+ XCZU9EG. A candidate whose
+requirements exceed the budget is marked infeasible and retained with a reason
+rather than discarded, so that a selection which fails for want of a device can
+be distinguished from one that fails for want of a cost estimate.
+
+\subsection{Cost model and provenance}
+
+A cost model maps an operation and a schedule to an estimate, or to nothing.
+That second possibility is the design's load-bearing property. An analytical
+model that always returns a number will silently rank a configuration it has
+never seen against configurations it has, and the resulting selection looks
+identical to a well-founded one. \textsc{Proteus} instead treats an absent estimate
+as a first-class outcome: a candidate with no estimate is reported as such, and
+never assigned an optimistic default.
+
+The concrete model used here is a recorded one, holding exact schedule to cost
+records suitable for measured or calibrated data. This is a deliberate
+restriction. Section~\ref{sec:motivation} showed that a group size measured
+under one weight residency is actively misleading under another, so
+interpolation across the schedule space is precisely the operation the data
+does not support.
+
+\subsection{Selection}
+
+Selection takes an operation, a target, a cost model, and an objective, which is
+one of latency, LUT count, or the area time product. It evaluates every legal
+candidate, scores those with estimates, and returns the winner together with the
+complete candidate list, each entry carrying its estimate, its feasibility, and
+where applicable the reason it was excluded. The full list is returned rather
+than the winner alone because the interesting output of a selection is often the
+margin, and a selection made from two feasible candidates warrants less
+confidence than one made from twenty.
+
+\subsection{Verification as a precondition}
+
+No hardware number in this paper comes from a design that has not first been
+proven bit exact against a software golden model by exhaustive simulation over
+its entire input space. Where the input space is too large to enumerate, the
+configuration is reduced until it is, and the reduced configuration is the one
+reported.
+
+Two practices make this more than a formality. First, sequential designs take
+their weights on a port for measurement, but an exhaustive sweep needs those
+weights bound. The verification build therefore ties them off through constant
+multiplexers driven by \emph{the same counter} as the measured design, and a
+test asserts that the two emissions contain identical control structure, so what
+is verified is what is measured rather than a parallel implementation of it.
+Second, and for the same reason inverted, area is never read through the
+verification wrapper: tying weights to constants is exactly the constant folding
+whose absence the streamed configuration exists to measure.
+
+\subsection{Lowering}
+
+A selected schedule is lowered to MLIR by the emitter matching its compute
+style, parameterized by its chunk width, table group, and pipeline depth. The
+shared-table emitter builds each group's subset sums once and instantiates one
+read per output channel, which is the mechanism by which table construction cost
+is amortized. The sequential shell wraps either emitter in an accumulator
+recurrence driven by a chunk counter, with start and enable controls, so that
+chunk width is a parameter of one design rather than a choice between designs.
+Measurement is then place and route to a routed design under the target's
+constraints, with DSP inference disabled and all ports constrained, reporting
+utilization and timing.
