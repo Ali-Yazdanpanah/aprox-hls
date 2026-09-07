@@ -1,0 +1,722 @@
+                                          SOLE: Hardware-Software Co-design of Softmax
+                                         and LayerNorm for Efficient Transformer Inference
+                                                               Wenxun Wang∗ , Shuchang Zhou† , Wenyu Sun∗ , Peiqin Sun† and Yongpan Liu∗
+                                                                     ∗ Department of Electronic Engineering, Tsinghua University, Beijing, China
+                                                                                            † MEGVII Technology, Beijing, China
+
+                                            wx-wang23@mails.tsinghua.edu.cn, wy-sun@sz.tsinghua.edu.cn, ypliu@tsinghua.edu.cn, † {zsc,sunpeiqin}@megvii.com
+
+
+                                            Abstract—Transformers have shown remarkable performance                      Softmax       LayerNorm             Other
+                                         in both natural language processing (NLP) and computer vi-                                           Latency Breakdown
+                                         sion (CV) tasks. However, their real-time inference speed and
+arXiv:2510.17189v1 [cs.LG] 20 Oct 2025
+
+
+
+
+                                         efficiency are limited due to the inefficiency in Softmax and         FP32
+                                         Layer Normalization (LayerNorm). Previous works based on
+                                                                                                                                   Quantization                                 Non-linear Increase
+                                         function approximation suffer from inefficient implementation as
+                                         they place emphasis on computation while disregarding memory          INT8
+                                         overhead concerns. Moreover, such methods rely on retraining           (a)
+                                                                                                                                                              NxN
+                                         to compensate for approximation error which can be costly and                       1xN                                                Reuse:O(N)
+                                         inconvenient.                                                                                                                                        1xN
+                                            In this paper, we present SOLE, a hardware-software co-design
+                                                                                                                      Matrix Multiplication                                   Compute-bound
+                                         for Softmax and LayerNorm which is composed of E2Softmax
+                                         and AILayerNorm. E2Softmax utilizes log2 quantization of
+                                                                                                                                                                                Reuse:O(1)
+
+
+
+
+                                                                                                                                                   Stage1
+
+
+
+
+                                                                                                                                                                     Stage2
+                                                                                                                             1xN
+                                         exponent function and log-based division to approximate Softmax
+                                         while AILayerNorm adopts low-precision statistic calculation.                                                                                        1xN
+                                                                                                                          Softmax/
+                                         Compared with state-of-the-art designs, we achieve both low-                                                                         Memory-bound
+                                                                                                               (b)       LayerNorm                          Buffer
+                                         precision calculation and low bit-width storage on Softmax and
+                                         LayerNorm. Experiments show that SOLE maintains inference
+                                         accuracy without retraining while offering orders of magnitude       Fig. 1. (a) Latency Breakdown of Deit-Tiny with the image size of 448
+                                         speedup and energy savings over GPU, achieving 3.04×, 3.86×          on a 2080Ti GPU. (b) Difference between MatMul operations with Soft-
+                                         energy-efficiency improvements and 2.82×, 3.32× area-efficiency      max/LayerNorm operations.
+                                         improvements over prior state-of-the-art custom hardware for
+                                         Softmax and LayerNorm, respectively.
+                                            Index Terms—Transformers, neural networks, hardware-
+                                         software co-design, softmax, layer normalization                     Normalization (LayerNorm). Implemented by 32-bit floating-
+                                                                                                              point (FP32) arithmetic units, these operations severely re-
+                                                                                                              strict the enhancement of end-to-end transformer inference as
+                                                                 I. I NTRODUCTION                             reported in [20]. As shown in Fig. 1(a), this issue becomes
+                                            In recent years, transformer-based networks [1] have              worse when matrix multiplications are calculated using 8-bit
+                                         achieved success in enhancing the performance of computer            integer (INT8) arithmetic after quantization, emphasizing the
+                                         vision (CV) tasks [2]–[4] as well as natural language pro-           urgent need for a solution.
+                                         cessing (NLP) tasks [5]–[7]. Despite their impressive perfor-           Previous works have proposed methods based on function
+                                         mance, their computational characteristics have become a non-        approximation to optimize these operations. However, the ef-
+                                         negligible defect. Compared to other networks, like CNNs [8]         fectiveness of these works is limited to computation, and stor-
+                                         and RNNs [9], transformers have a large number of parameters         age concerns are often overlooked. Fig. 1(b) illustrates two dis-
+                                         and massive computation overhead, i.e. ViT-22B [10], GPT-3           tinct differences between Softmax/LayerNorm operations and
+                                         [11], PaLM [12]. Efforts have been made to mitigate the prob-        traditional matrix multiplication. Firstly, Softmax/LayerNorm
+                                         lem. Algorithms like quantization [13]–[15] are developed to         operations employ a two-stage dataflow, which requires buffer-
+                                         diminish memory footprint and reduce computation overhead            ing intermediate data since the output cannot be generated
+                                         while many accelerators have also been proposed to expedite          directly. Secondly, due to the rarity of input data reuse in
+                                         inference [16]–[19]. These endeavors primarily focused on            these operations, it is challenging to amortize memory costs
+                                         accelerating the matrix multiplication in transformers, which is     through computation. Collectively, these two factors contribute
+                                         widely considered the primary bottleneck of conventional net-        to the memory-bound issue of Softmax/LayerNorm operations.
+                                         work, such as CNNs and MLPs. However, little attention has           Prior works including Softermax [20] and I-BERT [21] fail
+                                         been paid to the non-linear computations that exist extensively      to address this problem as they still need to buffer 16-bit and
+                                         in self-attention mechanism, including Softmax and Layer             32-bit data in the process, respectively. Moreover, retraining or
+                                                                                                              fine-tuning is usually required for such works as compensation
+                                           Yongpan Liu and Peiqin Sun are the corresponding authors.          of approximation errors, incurring additional training overhead
+that becomes increasingly expensive as transformers grow
+                                                                                                             SOLE Software
+larger.                                                                                                      Approximation
+                                                                         E2Softmax/AILayerNorm                                             Transformer
+   In this paper, we propose SOLE, a hardware/software co-
+design method to solve these problems. In SOLE, we design                                                               8b
+                                                                       4b              Log2Exp                                                           Feature
+E2Softmax and AILayerNorm for Softmax and LayerNorm,                                                           Compress
+                                                                                                                                                 Prior               Our
+                                                                                                                                                         Accuracy
+respectively. For Softmax, log2 quantization is appiled on           Buffer           Reduction
+                                                                                                   Buffer
+                                                                                                                4b-LUT             Shift
+                                                                                                                                           12b            Check
+                                                                                                              Decompress           Acc
+the output of exponent function, which compresses interme-             4b             ALDivision
+                                                                                                      Mem
+                                                                                                                  Acc                       Ex     L                 J
+                                                                                                                             Ex2
+diate data to 4-bit and significantly mitigates the memory-                                                                                               Retrain
+                                                                                     E2Softmax                 Affine        AILayerNorm
+bound issue. With log2 quantization, the exponent function
+is implemented through a specialized Log2Exp Unit that is
+composed solely of shifters and adders. Besides, floating-                                                  SOLE Hardware
+point division is substituted with the proposed Approximate                                                                                                Feature
+
+
+
+
+                                                                        Controller
+Log-based Division to fully utilize the log2-quantized output.                               E2Softmax Unit              AILayerNorm Unit                Low-precision
+                                                                                                                                                          Calculation
+In this way, E2Softmax can be implemented multiplication-
+                                                                                                                                                         Low bit-width
+free and LUT-free. For LayerNorm, we find that the statistic                                                  Memory                                       Storage
+calculation is resilient to errors introduced by small variation
+in inputs. Hence, we adopt dynamic compression and combine
+it with Power-of-Two Factor (PTF) [22], uniformly optimizing                                          Fig. 2. Overview of SOLE
+the dataflow to achieve low-precision statistic calculation.
+Consequently, AILayerNorm requires only 8-bit data buffering
+and 4-bit multiplication for statistic calculation.                states at each layer of the model. Softmax and LayerNorm can
+                                                                   be defined as follows:
+   In summary, our contributions can be concluded as follows:
+                                                                                                   exp(Xi − Xmax )
+  • We propose Efficient log2 quantized Softmax                               Softmax(Xi ) = Pn
+                                                                                                  j=1 exp(Xj − Xmax )           (1)
+    (E2Softmax), a hardware-friendly softmax algorithm                                                   Xi − µ
+    based on log2 quantization of exponent function.                                 LayerNorm(Xi ) =            ·γ+β
+                                                                                                            σ
+  • We propose Approximate Integer Layer Normalization                                           q
+                                                                                   PC                  PC
+    (AILayerNorm), an efficient layernorm algorithm with           where µ = C1 i=1 Xi , σ = C1 i=1 (Xi − µ)2 . These op-
+    low-precision statistic calculation.                           erations contribute a large fraction of run-time in transformer
+  • Exclusive software experiments have been conducted on          inference when implemented with costly FP32 arithmetic
+    CV and NLP tasks with various transformer-based net-           computation [20]. For hardware targeting low-end device, it
+    work. Results show that SOLE incurs negligible accuracy        is considered as significant overhead [23]. Therefore, several
+    drops without additional training.                             methods have been proposed to address this issue.
+  • Hardware experiments demonstrate that SOLE delivers
+    36.2x and 61.3x average speedup, as well as orders-of-         B. Accelerating Non-Linear Operations
+    magnitude energy-efficiency improvements over GPU for             A conventional method for accelearating non-linear opera-
+    Softmax and LayerNorm, respectively. In comparison to          tions is function approximation [24], [25]. For instance, Softer-
+    state-of-the-art custom hardware, SOLE provides 2.82x          max [20] proposed low-precision computation for Softmax. I-
+    and 3.32x area-efficiency improvements and 3.04x and           BERT [21] used 32-bit integer arithmetic as an approximation
+    3.86x energy-efficiency improvements for Softmax and           of Softmax, LayerNorm and other non-linear operations. NN-
+    LayerNorm, respectively                                        LUT [26] adpoted hardware-friendly Look-up table (LUT)
+                                                                   and linear piece-wise approximation of non-linear operations
+                                                                   based on I-BERT code base. The LUT contents were obtained
+                                                                   through one-hidden-layer ReLU network. Desipte the bene-
+                     II. R ELATED WORK                             fits, there are two notable drawbacks associated with these
+                                                                   approaches. Firstly, fine-tuning or retraining is required for
+A. Prominent Non-Linear Operations in Transformers                 prior works [20], [21] to recover the performance, incurring
+                                                                   increasing costs as transformers grow larger. Secondly, these
+   A typical transformer model consists of stacked encoder and     works fail to make efficient implementation of Softmax and
+decoder blocks, each of which is composed of multiple layers       LayerNorm since both high-precision multiplication and high
+of two sub-modules: a multi-head self-attention block and a        bit-width data storage are still indispensable.
+feed-forward network [1]. Non-linear operations occupy sig-           Fig. 2 shows the overview of SOLE. Unlike prior works,
+nificant parts in the transformer computation [20], especially     SOLE develops E2Softmax and AILayerNorm algorithms
+Softmax and LayerNorm. The Softmax function is used to             specifically designed for Softmax and LayerNorm. These
+compute the attention weights for the multi-head self-attention    algorithms incur minimal accuracy loss without the require-
+mechanism, while LayerNorm is used to normalize the hidden         ment for retraining. Additionally, SOLE introduces custom
+hardware units to support these algorithm, enabling efficient
+implementation through low-precision calculation and low bit-                      0.2
+
+width storage.
+                                                                                   0.15
+                     III. SOLE S OFTWARE
+
+
+
+
+                                                                         Density
+   In SOLE, we design E2Softmax and AILayerNorm algo-                              0.1
+rithms for efficient Softmax and LayerNorm implementation.
+In this section, we first introduce the preliminaries of our
+                                                                                   0.05
+algorithms. Then, we explain the details of E2Softmax and
+AILayerNorm algorithms.
+                                                                                    0
+                                                                                        -16 -15 -14 -13 -12 -11 -10 -9   -8   -7   -6   -5   -4   -3   -2   -1   0
+A. Preliminary
+                                                                                                                  Log2(Exp(Xi-Xmax))
+   We explain the techniques relevant to the proposed algo-
+rithms in this section.                                                                   Fig. 3. Distribution of Exp(Xi − Xmax ) in logarithm.
+Log2 Quantization. Generally speaking, it converts continues
+value in (0, 1) into a set of discrete numbers like 20 , 2−1 , 2−2
+                                                                        B. E2Softmax
+[27]. Assuming the quantization bit-width b, the log2 quanti-
+zation process can be defined as:                                          E2Softmax algorithm adopts several techniques to improve
+                                                                        efficiency. Firstly, we apply log2 quantization on the output
+  Log2Q(X) = Clip(⌊−log2 (X)⌉, 0, 2b − 1), X ∈ (0, 1) (2)               of exponent function. Secondly, we substitute floating-point
+Log-based Division. Proposed by Mitchell [28], it uses linear           division and exponent function with approximate log-based
+approximation to compute the logarithm of binary numbers                division and Log2Exp function, as shown in Algorithm 1. All
+and performs division by subtract and shift operations. Sup-            computations are carried out in fixed-point precision with 8-
+pose an unsigned N-bit integer X, it can be defined as:                 bit quantized inputs. An online normalization scheme [29] is
+                                                                        added to further reduce latency.
+             N −1                    x −1
+                                    kX
+             X
+                     i     kx                                           Log2 Quantization of Exponent Output. The exponent func-
+       X=           2 bi = 2    +           2i bi = 2kx (1 + x)   (3)
+                                                                        tion is a crucial component of Softmax, but its non-linearity
+              i=0                   i=0
+                                                                        makes it expensive to implement. Typically, multiplication
+where kx represents the leading-one bit of X and x ∈ (0, 1).            and large LUTs are required to perform linear piece-wise
+The approximation of the logarithm is described as log2 (X) =           approximation, inducing power and area burden. To alleviate
+kx +x, where kx is the characteristic part and x is the decimal         the issue, we apply log2 quantization on the output of exponent
+part. When it comes to the division, for instance, Q = X X2 , we
+                                                          1
+                                                                        operation so that it can be implemented hardware-friendly,
+can approximate the log of quotient as:                                 which can be defined as follows:
+                 log2 (Q) = k1 + x1 − k2 − x2                     (4)                                                       1
+                                                                                Log2Exp(x) = −⌊log2(ex )⌉ = −⌊(x) ×            ⌉    (7)
+                                                                                                                          ln2
+   The approximate quotient is calculated by applying the
+                                                                         1
+inverse of the approximate logarithm:                                   ln2 can be approximated as 1.4375. Hence, the function is
+             (                                                          simply:
+         ′     2k1 −k2 −1 (2 + x1 − x2 ), x1 − x2 < 0
+       Q =                                            (5)                Log2Exp(x) = −⌊x + x >> 1 − x >> 4⌉, x ∈ (−∞, 0] (8)
+                 2k1 −k2 (1 + x1 − x2 ), x1 − x2 ≥ 0
+                                                                           We adopt this transformation mainly for three reasons.
+   Since the inverse of logarithm requires the fractional part
+                                                                        Firstly, the inputs of exponent function need to perform
+is in (0, 1), the expression is divided into two parts in case a
+                                                                        subtraction with the maximum of the related vector to avoid
+borrow is taken from the characteristic part when x1 −x2 < 0.
+                                                                        overflow, naturally satisfying the input range of Log2Exp
+Power-of-Two Factor (PTF). Proposed by [22] for Layer-
+                                                                        function. Secondly, the distribution of the exponent output
+Norm quantization, PTF equips different channels with dif-
+                                                                        is similar to the normalization distribution when plotted on
+ferent factors to address the inter-channel variation in the
+                                                                        a log2 scale (as shown in Fig. 3), making the log2 method
+inputs of LayerNorm layers. Assuming the input activation
+                                                                        an ideal quantization choice. Thirdly, the Softmax function
+X ∈ RB×L×C , the quantization bit-width b, the layer-wise
+                                                                        is concerned with the relative value of the exponent output
+quantization parameters s, zp ∈ R1 ,and the PTF α ∈ NC , the
+                                                                        instead of the absolute value. Therefore, the error introduced
+quantized activation XQ can be defined as:
+                                                                        through log2 quantization of the exponent output will be
+                            X                                           decreased after division [17]. In this way, we can also imple-
+              XQ = Clip(⌊ α ⌉ + zp, 0, 2b − 1)              (6)
+                           2 s                                          ment exponent function in a more efficient way. Experiments
+where s and zp stand for the quantization scale and zero point,         in Table I and Table II show that the exponent output can
+respectively. Generally speaking, channels with large range of          be quantized to 4-bit with minimal accuracy drop through
+activation will have larger α such that their scaling factors           log2 quantization, resulting in further downsizing of memory
+appropriately match their range.                                        footprints.
+Approximate Log-based Division. Another non-linear oper-             C. AILayerNorm
+ation in Softmax is division, which also relies large LUTs             AILayerNorm algorithm utilizes dynamic compression to
+and high-precision multipliers. Since 4-bit logarithm of the         achieve low-precision statistic calculation based on the PTF
+exponent output is obtained through log2 quantization, it is         quantization. The procedure of AILayerNorm is presented in
+reasonable to leverage log-based division to further reduce          Algorithm 2.
+computational complexity. Assuming the log2 quantized ex-            Dynamic Compression. LayerNorm utilizes mean and vari-
+ponent output ky = Log2Exp(Qy ) and the reduced sum                  ance to normalize inputs. Therefore statistic calculation is
+S = 2ks · (1 + s), s ∈ (0, 1), we have:                              a crucial part of the algorithm. To obtain the mean and
+                    Qy                   1                           variance, the expected value of the input and squared input
+                        = 2−(ky +ks ) ·                     (9)
+                     S                  1+s                          (E(x) and E(x2 )) are typically computed [30]. While E(x)
+ks represents the position of the leading-one of S and s stands      can be computed using only addition, E(x2 ) requires a large
+for the rest bits. We adopt linear approximation and quantize        number of multiplications. Therefore, we propose dynamic
+the s to 1-bit q(s):                                                 compression for low-precision statistic calculations, driven by
+                                                                     the fact that small values are less important in the reduction
+                        ⌊2 · s⌋
+               q(s) =           , q(s) ∈ {0, 0.5}                    of x2 than in x:
+                          2                           (10)
+                Qy                                                           x21        x1
+                    ≈ 2−(ky +ks +1) · (1 − q(s))                                   <          ,      x1 < x2 and x1 , x2 > 0          (14)
+                S                                                         x1 + x22
+                                                                           2         x1 + x 2
+Therefore, the error between approximate division and full-             To reduce computational complexity and minimize perfor-
+precision version can be formulated as:                              mance loss, we propose a dynamic compression method for 8-
+                               s − 1 − q(s) · (s + 1)                bit unsigned integer x[7 : 0] to generate a 4-bit approximation
+            δ = 2−(ky +ks ) ·                                 (11)
+                                     2(1 + s)                        y[3 : 0], which dynamically compresses inputs based on their
+Considering s as an uniform random variable that takes value         value. As shown in Fig. 5, we filter some less significant
+in [0, 1], we can get the expectation of the error:                  bits for compression. The length of bit-filtered is dynamically
+                         Z 0.5               Z 1                     changed based on the value of input, which can be defined as
+             −(ky +ks )         s−1                 s−3              y, s = Dynamic Compress(x):
+   E(δ) = 2             (               ds +                ds)
+                          0    2(s + 1)        0.5 4(1 + s)
+          = 2−(ky +ks +1) × (-0.636)
+                                                                                              (
+                                                                                                  Clip(⌊x/24 ⌉, 0, 15), 1, x[7 : 6] ̸= 0
+                                                              (12)   Dynamic Compress(x) =
+                                                                                                  Clip(⌊x/22 ⌉, 0, 15), 0, else
+To make our approximation unbiased, we modify the Approx-                                                                          (15)
+imate Log-based Division (ALDivision) as:                               With our compression method, the calculation of x2 can be
+                                                                     done using 4-bit integer arithmetic and shift operation. A 1-bit
+   ALDivision(ky , S) = 2−(ky +ks +1) · (1.636 − q(s))       (13)
+                                                                     signal s is also generated to determine the length of bit shift (2
+   In this way, we can perform division through hardware-            or 4) when recovering correct inputs. Experiments show that
+friendly shift and subtraction operation. In fact, the subtraction   our method only induces errors of 0.2% over E(x2 ) and 0.4%
+can be replaced with a two-way multiplexer since q(s) is a 1-        over standard deviation with uniformly distributed input data.
+bit number. Implementation details will be discussed in the          Low-precision statistic calculation. Our method is based on
+section 4.                                                           the PTF for LayerNorm quantization which addresses inter-
+                                                                     channel variation of LayerNorm and compresses input acvti-
+Algorithm 1 Efficient Log2 Quantized Softmax                         vation to 8-bit integer. However, channel-wise shift operations
+ 1: Input: X ∈ RL : Input Activation                                 are required before statistic calculation to obtain accurate value
+ 2: Ouput: Y ∈ RL : Softmax Output                                   of inputs, leading to high-precision calculation of variance.
+ 3: m0 ← −∞                                                          Specifically, 12-bit multiplication must be performed to cal-
+ 4: Sum ← 0                                                          culate X 2 after bit-shifting of 8-bit integer X. Hence, We
+ 5: for i ←1 to L do                                    ▷ Stage1     optimize the dataflow to tackle this problem based on an
+ 6:     mi ← Max(Xi , mi−1 )                                         equivalent mathematical transformation.
+ 7:     Yi ← Log2Exp(Xi − mi )
+ 8:     Sub ← Log2Exp(mi−1 − mi )                                                Square(X, α) = (X<<α) · (X<<α)
+                                                                                                                                      (16)
+ 9:     Sum ← Sum >> Sub + 2−Yi                                                                   = (X · X)<<(2α)
+10: end for
+                                                                        It is arranged in the Decompress phase along with the de-
+11: for i ← 1 to L do                                   ▷ Stage2     coding of dynamic compression. In conjunction with dynamic
+12:     Sub ← Log2Exp(mi − mL )                                      compression mentioned before, this optimization avoids 12-
+13:     Yi ← ALDivision(Sub + Yi , Sum)                              bit multiplication in statistic calculation and uses 4-bit integer
+14: end for
+                                                                     arithmetic instead, contributing to low-precision statistic cal-
+15: return Y
+                                                                     culation.
+                                                                                                                                                Input
+
+
+                                                                                                                    Stage 1
+             Stage 1: Unnormed Softmax                                         Log2Exp Output                                                    <<1             <<4
+                                                                                                                    Stage 2
+                                                                                                                                                 +
+Input
+                                          -     /                    /   Reduction                                            Log2Exp          Rounding
+         /                                            Log2 Exp
+Vector                                                                                                                          Unit
+                                                        Unit      Correction
+                                                                                          +                                                   Log2 Exp
+               Max Unit
+                              Local Max
+                                          -                               >>                                                  Log2 Exp       ReducedSum
+
+                                   Global Max
+
+                                   Max Buffer                        Sum Buffer                     Output
+                                                                                                    Buffer                       4b            LOD                   >>
+                                                                                                                                                4b
+                            Local Max           Global Max                                                                                           0.818   0.568
+                                                                                                                                         -
+                                          -
+                                                                                                                                                                     1b
+                                                             Log2 Exp Correction         Log2   Approximate Log2    Softmax
+                                                                                   +      Exp                       Output                              Mux
+         E2Softmax                                             Unit
+                                                                               ReducedSum
+                                                                                                     Divider
+                            Stage 2: Normalization
+            Unit                                                                                                              Approximate
+                                                                                                                                                 Right Shifter
+
+                                                                                                                              Log2 Divider              8b
+                                                                                                                                                     Attention
+
+
+                                                         Fig. 4. Hardware design of E2Softmax Unit
+
+
+Algorithm 2 Approximate Integer Layer Normalization                                    Fig. 4, the computation process is divided into two stages
+ 1: Input: X, α : quantized input activation, power of two                             to organize the dataflow. Buffers are designed ping-pong to
+    factor                                                                             support pipeline.
+ 2: γ, β, zp : affine weight, affine bias, zero point                                  Unnormed Softmax. Stage 1 consists of three subunits,
+ 3: Output: Y : quantized output activation                                            namely Max Unit, Log2Exp Unit and Reduction Unit. It
+ 4: for i ← 0 to C do                                  ▷ Stage1                        receives a slice of the input vector since the length of vector
+ 5:     Xi ← Xi − zp                                                                   can be as large as 1024. The Max Unit determines the local
+ 6:     Xc , s ← Dynamic Compress(Xi )              ▷ Compress                         maximum of input vector by using a comparison tree. Then
+ 7:     Xc ← Xc2 <<(4s + 4)            ▷ Square & Decompress                           it is subtracted from the input vector and GlobalM ax read
+ 8:     Ex ← Ex + Xi <<αi                           ▷ PTF Shift                        from buffer in case LocalM ax is larger than GlobalM ax. The
+ 9:     Ex2 ← Ex2 + Xc <<(2αi )                                                        Log2Exp Unit receives them as inputs to generate outputs by
+10: end for                                                                            shifts and additions, while modern hardware usually requires
+                       1
+11: Ex , Ex2 ← Ex · C    , (Ex2 <<4) · C1                                              LUTs and multiplier. Rounding operations are applied at the
+                                         1
+12: µ, stdinv ← Ex , (Ex2 − (Ex )2 )− 2                                                end to get 4-bit integer outputs, namely Log2Exp Output
+13: for i ← 0 to C do                                  ▷ Stage2                        and Correction. The Log2Exp Output are stored in the
+14:     A, B ← γi · stdinv , βi                                                        Output Buffer for Stage 2 and sent to the Reduction Unit at
+15:     Xi ← (Xi <<αi − µ)                                                             the same time, while the Correction modifies the data from
+16:     Yi ← A · Xi + B                                                                Sum Buffer for online normalization. Since Log2Exp Output
+17: end for                                                                            are quantized to 4-bit, little memory is required to store the
+18: return Y                                                                           intermediate result.
+                                                                                       Normalization. Once the computation of reduced sum is
+                                                                                       completed, Stage 2 starts to perform division and generate
+                     IV. SOLE H ARDWARE                                                softmax output. While division is generally approximated by
+   In SOLE, we design custom hardware units as commodity                               linear piece-wise functions that rely LUTs and high-precision
+hardware platforms do not support the special function units                           multipliers in prior works [20], [26], we introduce the Approx-
+involved in algorithms. With custom hardware design, it can be                         imate Log-based Divider in our design. Correction is firstly
+integrated into other dedicated accelerators or tensor process-                        computed and added to generate Log2Exp as modification,
+ing hardware like GPU tensor cores to accelerate transformer                           then Log2Exp and ReducedSum are sent to divider to obtain
+inference.                                                                             outputs. The Approximate Log-based Divider is simple and
+                                                                                       light-weight, consisting of a Leading-one detector (LOD), a
+A. E2Softmax Unit                                                                      subtractor, a two-way multiplexer and two shifters. As men-
+   We propose E2Softmax Unit to implement our algorithm.                               tioned in algorithm 1, the characteristic part of ReducedSum
+Its key features include the Log2Exp Unit and Approximate                              is produced by LOD and subtracts Log2Exp. Then it Selects
+Log-based Divider, which are implemented in a LUT-free and                             the bit next to the leading-one bit by shifting and generate a 1-
+multiplication-free manner to achieve efficiency. As shown in                          bit result. It is functioned as select signal s of the Multiplexer
+                                                                                                   8b                      8b                                << α                          << α
+                                                                                                                                                                              ……
+                                                                                                Compress                 Compress
+               Stage1 : Statistic                           Stage2 : Affine                                                                                              Accumulator
+                  Calculation                                 Transform                          4b-LUT         ……        4b-LUT
+                                                                                                                                                Ex Unit                           ×        1/n
+               Zero Point       Ex Unit
+                                                                                               Decompress               Decompress
+                                                                                Output
+                                           Preprocess          Affine Unit       /                                                                  [7:3]        [5:1]
+                                                                                                                                                                                                    <<4
+                                                                                                           Accumulator
+                   -
+                                                                                                                                            [7:6]
+ Input                              2                                                                                                                Rounding
+ Vector
+          /                    Ex Unit                                                                                                                                                         Mux
+
+                                                                                          Ex2 Unit              ×       1/n                  OR         Mux                                    <<2α
+                                                                                                                                                                   Compress Decompress
+                                                                                         Ex                                         Mean    Mean
+                                          Input                                                                                                                                                   Affine Unit
+                                                        /                                                                                                                 -
+                                          Buffer                                                            ×
+                                                                                                                                            Input
+                                                                              Stage 1                                                 Std                   << α                  ×                   +
+                                                                                                                    -       X-0.5
+                                                                                                                                                             ×
+                                                                              Stage 2
+              AILayerNorm Unit                                                           Ex2
+                                                                                                                         Preprocess
+                                                                                                                                             Std
+                                                                                                                                                                              γ            β
+                                                                                                                                                                                  Weight
+
+
+                                                             Fig. 5. Hardware design of AILayerNorm Unit
+
+
+
+to decide the output, which equals with the formula that:                                     as power of -0.5 (x−0.5 ) function are used in Preprocess Unit
+                                (                                                             to generate parameters that Stage 2 requires. The x−0.5 Unit
+                 1.636 − 0.5s      0.818, s = 0                                               is implemented using a LUT in our design which takes up
+            O=                =                           (17)
+                       2           0.568, s = 1                                               little area and power consumption due to its small operation
+                                                                                              density.
+   The result is then scaled using right shifter with respect
+                                                                                              Affine Transform. After Stage 1 finishes the calculation of
+to the subtraction result, thus obtaining the final output of
+                                                                                              statistic, Stage 2 starts to normalize inputs and rescale them
+E2Softmax. Compared with previous work, our divider utilizes
+                                                                                              with affine parameters γ, β. Catering to Algorithm 2, the
+the logarithm input produced by Log2Exp Unit, involving
+                                                                                              Affine Unit fuses normalization and rescale operation into two
+only a subtraction, a LOD, a two-way multiplex and two shift
+                                                                                              multiplication and two addition. The first multiplier computes
+operations.
+                                                                                              A with weights and Std. Inputs read from Input Buffer are
+B. AILayerNorm Unit                                                                           scaled with PTF and subtracted with µ from Ex Unit. At
+                                                                                              last, multiplication and accumulation are performed to obtain
+   We design AILayerNorm Unit characterized by low-
+                                                                                              outputs Y = A · X + B. It should be noted that weights are
+precision statistic calculation to implement AILayerNorm al-
+                                                                                              also quantized to 8-bit integers.
+gorithm. It is also divided into two stages to handle statistic
+calculation and affine transform. Ping-pong buffers are utilized                                                                       V. E VALUATION
+to design a pipelined unit. Unlike the batch normalization, the
+layer normalization does not impose any restriction on the size                               A. Experiment Setting
+of a mini-batch. So it is able to be used in the pure online                                  Software setup. To validate our algorithm, we conducted
+regime with the batch size equal to 1 [31].                                                   exclusive experiments on CV and NLP tasks. For CV tasks, we
+Statistic Calculation. Layer normalization computes mean                                      selected ImageNet-1K [32] as our benchmark with different
+and variance for normalization of inputs. Stage 1 is in charge                                vision transformers, i.e., DeiT [33], Swin Transformer [34].
+of the statistic calculation. It consists of two subunits, namely                             For NLP tasks, we conducted experiments on the GLUE
+Ex Unit and Ex2 Unit. While prior works require high-                                         benchmark [35] and SQuAD v1.1 dataset [36] with BERT-
+precision calculation for mean and variance which introduce                                   Base model [37]. FP32 and INT8 models were selected as our
+power and area inefficiency, for example INT32 for I-BERT                                     baseline. We chose INT8 model as baseline to demonstrate that
+[21], our design is capable of doing so in a low-precision                                    SOLE can serve as a plugin for other compression method
+manner. The 8-bit quantized inputs firstly subtract zero point                                like quantization. We further applied SOLE algorithms as
+and the results are sent to Ex, Ex2 Unit and Input Buffer.                                    a replacement for the floating-point version to evaluate the
+In Ex Unit, inputs are scaled with power of two factors                                       impact of SOLE on accuracy, which was noted as FP32+SOLE
+and then gathered to perform 12-bit reduction. In Ex2 Unit,                                   and INT8+SOLE. INT8 models in Table I are obtained through
+dynamic compression are firstly applied to obtain 4-bit in-                                   post-training quantization following the settings in [22] while
+puts. Since square function with 4-bit inputs only have 16                                    in Table II we performed quantization-aware fine-tuning with
+possible outcomes, we implement square function with 16-                                      8-bit weights and activation to get INT8 models [38].
+entry Look-up table instead of multiplier to achieve better                                   Hardware setup. To evaluate the impact of SOLE on speedup
+efficiency. Scaling operations are performed in the Decompress                                and hardware efficency, we implemented SOLE hardware in
+Unit as compensation for PTF and Dynamic Compression.                                         RTL-Verilog and synthesized RTL using Synopsys Design
+Accumulator
+Pn              receives
+                 Pn      the outputs to perform reduction. After                              Compiler on 28nm TSMC library with target 1ns clock period
+                          2
+   i=1 Xi and       i=1 Xi are obtained, other operations such                                (1GHz). Power consumption was estimated at the typical
+                           TABLE I                                                       C. Speedup
+      A LGORITHM E XPERIMENT ON I MAGE N ET-1K BENCHMARK .
+                                                                                            Fig. 6 reveals the speedup of SOLE over 2080Ti GPU.
+        Model       DeiT-T         DeiT-S    DeiT-B   Swin-T    Swin-S      Swin-B       We evaluate both stand along Softmax/LayerNorm operations
+        FP32            72.21      79.85     81.85     81.38     83.23       83.60       on DeiT-Tiny, across different batchsize from 1 to 16. Token
+     FP32 + SOLE    71.33          79.27     81.60    80.58     82.75       83.05        length is set as 785 corresponding to 448 × 448 image size.
+        INT8            71.72      79.25     81.42     80.42     82.84       83.14       We also test end-to-end speedup of INT8 model over FP32
+     INT8 + SOLE    71.07          78.89     81.12    80.14     82.60       82.79        model with and without our HW/SW optimization.
+                                                                                            As illustrated in Fig. 6(a), compared with GPU, SOLE
+                           TABLE II                                                      achieves 29.3×-57.5× and 38.4×-86.8× speedup on Softmax
+    A LGORITHM E XPERIMENT ON SQ UAD AND GLUE TASKS WITH                                 and LayerNorm with average speedup at 36.2× and 61.3×,
+                      BERT-BASE MODEL .                                                  respectively. The speedup mainly comes from that we design
+  Benchmark     CoLA      MRPC       SST-2    QQP     MNLI     QNLI      RTE     SQuAD
+                                                                                         highly specialized and pipelined datapath to reduce latency. In
+     FP32       83.49      85.66     92.19    91.35   84.06    91.63     62.81   88.17
+                                                                                         SOLE, ping-pong buffers and online normalization are utilized
+ FP32 + SOLE    83.56     86.38      91.52    91.00   84.09    90.91     62.62   87.57
+                                                                                         to maximize throughput. In Fig. 6(b), we can observe that
+     INT8       82.25      86.62     91.96    90.71   83.13    89.11     63.49   87.16
+                                                                                         INT8 model only achieve 1.10× to 1.28× speedup over FP32
+                                                                                         model in GPU. It is due to the fact that INT8 quantization only
+ INT8 + SOLE    82.72     85.74      91.41    90.39   82.89    88.70     65.39   86.45
+                                                                                         alleviates overhead in matrix multiplication whereas non-linear
+                                                                                         operations like Softmax and LayerNorm occupy a significant
+                                                                                         portion of the inference. However, with the optimization of
+corner by PrimeTimePX, with the switching activity from
+                                                                                         SOLE in non-linear operations, the burden can be significantly
+VCD simulation traces. Vector size of SOLE hardware was set
+                                                                                         alleviated, resulting in 1.50× to 2.09× end-to-end speedup
+as 32 to match the MAC throughput of traditional accelerators.
+                                                                                         over FP32 model.
+   For speedup evaluation, we chose NVIDIA 2080Ti GPU
+                                                                                            It has been demonstrated in section 5.2 that algorithms
+as our baseline. We scaled up our E2Softmax Unit and
+                                                                                         of SOLE can be integrated with INT8 quantization with
+AILayerNorm unit resource by 32 times to make relatively fair
+                                                                                         negligible accuracy drop. The hardware of SOLE can also
+comparisons. For area and power evaluation, apart from GPU,
+                                                                                         be easily integrated into modern accelerators since its 8-bit
+we compare SOLE with state-of-the-art custom hardware.
+                                                                                         input and output are compatible with existing 8-bit integer
+Softermax [20] was selected as the baseline for Softmax while
+                                                                                         vector MAC datapaths in accelerators and modern GPU tensor
+NN-LUT [26] was chosen as the baseline for LayerNorm 1 .
+                                                                                         cores. Thus, comprehensive optimization can be achieved to
+We re-implemented these designs under the same setting with
+                                                                                         get higher speedup. It is worth noticing that we simply use 32
+SOLE to extract power and area for fair comparison.
+                                                                                         E2Softmax Units and AILayerNorm Units to compare with
+                                                                                         GPU whose hardware resource still dominates ours. Whereas,
+B. Algorithm Performance                                                                 SOLE offers scalable acceleration over Softmax, LayerNorm
+   Table I and Table II summarize the accuracy comparison                                and end-to-end inference for transformer.
+on different transformer models, across CV and NLP tasks.                                D. Hardware efficiency
+Firstly, we compare the accuracy of FP32 and FP32+SOLE.
+The results show that SOLE incurs negligible accuracy drops.                             Energy-efficiency. We first compare energy-efficiency of
+The worst accuracy drop is under 0.9% while the average                                  SOLE with Softermax, NN-LUT and 2080Ti GPU in Table
+accuracy drop is nearly 0.38% on different datasets and                                  III. The setting is the same as mentioned in section 5.3 and
+models. Secondly, we compare the performance of INT8 and                                 we report the average energy-efficiency in Table III.For in-
+INT8+SOLE. The results reveal that SOLE functions well in                                depth evaluation, we compare the power consumption of the
+cooperation with INT8 quantization with the worst accuracy                               subunits, i.e. Normalization Unit and Statistic Unit mentioned
+drop at 0.8% and the average drop at 0.2%, demonstrating                                 in Section 4, which reveal computation power overhead. We
+that SOLE can be integrated with other model compression                                 also examine the complete hardware units, i.e. Softmax Unit
+methods. Note that only matrix multiplication is done under                              and LayerNorm Unit, to measure both computation and mem-
+INT8 format and other operations including Softmax and                                   ory overhead, thereby providing a comprehensive measure of
+LayerNorm are still under FP32 format in INT8 models.                                    power consumption. We find that SOLE offers 2.46× and
+Through integration with SOLE, Softmax and LayerNorm                                     11.3× energy-efficiency improvements in Normalization Unit
+can be calculated with the input and output in 8-bit format.                             and Statistic Unit, resulting in hardware that are 3.04× and
+Another notable advantage of SOLE is that SOLE maintains                                 3.86× more energy efficient for Softmax and LayerNorm
+inference accuracy without additional training or fine-tuning,                           respectively. The difference in energy-efficiency between sub-
+therefore avoiding expensive training overhead and making it                             units and complete hardware stems from the fact that power
+convenient to use.                                                                       consumption in complete hardware is mainly determined by
+                                                                                         memory overhead, as discussed in Section 1. Overall , our
+  1 In NN-LUT, the implement of non-linear operations adopted NN-based                   design averagely deliver 3.04×, 4925× energy-efficiency im-
+LUT design while the other followed the method of I-BERT.                                provements over Softermax and GPU in Softmax and 3.86×,
+                                                  LayerNorm                      Softmax                                                    TABLE III
+                100                       75.8                                                            86.8     SOLE C OMPARISON TO S OFTERMAX , NN-LUT AND GPU IN ENERGY
+                                                          49.9            55.7            38.4    57.5
+                                32.6              31.8            29.9            29.3                                                      AND AREA .
+
+                       10
+ Speedup
+
+
+
+
+                                                                                                                       Baseline                            Energy-Efficiency   Area-Efficiency
+                                                                                                                                     Normalization Unit         2.46×              2.89×
+                       1
+                                                                                                                    Softermax [20]
+                                                                                                                                       Softmax Unit             3.04×              2.82×
+ (a)                                                                                                                                    Statistic Unit          11.3×              3.79×
+                       0                                                                                            NN-LUT [26]
+                                      1               2               4                  8           16                               LayerNorm Unit            3.86×              3.32×
+                                                                  BatchSize
+                                      Other        LayerNorm          Softmax             w/o SOLE   w/ SOLE                           Softmax Unit             4925×                 -
+                                                                                                                     2080Ti GPU
+                        1     1.10x                                                                                                   LayerNorm Unit            4259×                 -
+                                                  1.19x           1.25x           1.27x           1.28x
+                                          1.50x
+                                                          1.72x
+  Normalized Latency
+
+
+
+
+                       0.75                                              1.97x            1.97x           2.09x
+
+
+                       0.5                                                                                        of the area-efficiency directly comes from the decreased size
+                                                                                                                  of buffer since SOLE reduces the bit-width of data stored in
+                       0.25                                                                                       buffer from 16/32-bit to 4/8-bit, for Softmax and LayeNorm
+  (b)                                                                                                             respectively.
+                        0
+                                      1               2               4                  8           16
+                                                                  BatchSize                                                                 VI. C ONCLUSION
+Fig. 6. (a) Speedup over GPU on Softmax and LayerNorm. (b) End-to-end                                                We propose SOLE, a hardware/software co-design method
+speedup and latency breakdown, the latency is normalized with respect to
+FP32 implementation.                                                                                              to enable efficient Softmax and LayerNorm inference in
+                                                                                                                  transformer. SOLE consists of E2Softmax and AILayerNorm
+                                                                                                                  which implement Softmax and LayerNorm with low-precision
+4259× energy-efficiency improvements over NN-LUT and                                                              calculation and low bit-width data storage to achieve better
+GPU in LayerNorm.                                                                                                 efficiency. Experiments show that SOLE incurs negligible
+   Results have shown prominent energy-efficiency improve-                                                        accuracy drop without additional training and can be integrated
+ments in both computation and memory. For Softmax, the                                                            with orthogonal compression method like quantization. SOLE
+computational advantage is due to the use of the Log2Exp                                                          achieves orders of magnitude speedup and energy savings
+Unit and Approximate Log-based Divider in E2Softmax Unit.                                                         over GPU while offering 3.04×, 3.86× energy-efficiency
+These units utilize shift and addition to implement non-linear                                                    improvements and 2.82×, 3.32× area-efficiency improvements
+operations while prior works need LUTs and multiplication.                                                        over Softermax and NN-LUT, respectively.
+Additionally, log2 quantization on the exponent output allows
+intermediate results to be temporarily stored in 4-bits, greatly                                                                               R EFERENCES
+reducing the cost of memory access compared to the 16-bits                                                        [1] A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez,
+required by Softermax. For LayerNorm, we adopt dynamic                                                                Ł. Kaiser, and I. Polosukhin, “Attention is all you need,” Advances in
+                                                                                                                      neural information processing systems, vol. 30, 2017.
+compression and low-precision statistic calculation in AILay-                                                     [2] A. Dosovitskiy, L. Beyer, A. Kolesnikov, D. Weissenborn, X. Zhai,
+erNorm to avoid INT32 multiplication in NN-LUT entirely,                                                              T. Unterthiner, M. Dehghani, M. Minderer, G. Heigold, S. Gelly, et al.,
+instead using only 16-entry LUTs and shift operation, resulting                                                       “An image is worth 16x16 words: Transformers for image recognition
+                                                                                                                      at scale,” arXiv preprint arXiv:2010.11929, 2020.
+in significant energy savings for computation. Futhermore,                                                        [3] X. Zhu, W. Su, L. Lu, B. Li, X. Wang, and J. Dai, “Deformable detr:
+intermediate memory access is saved to a large extent as SOLE                                                         Deformable transformers for end-to-end object detection,” arXiv preprint
+quantizes the input data to 8-bit while prior works need to store                                                     arXiv:2010.04159, 2020.
+                                                                                                                  [4] A. Ramesh, M. Pavlov, G. Goh, S. Gray, C. Voss, A. Radford, M. Chen,
+32-bit data. In general, SOLE significantly outperforms prior                                                         and I. Sutskever, “Zero-shot text-to-image generation,” in International
+works in energy-efficiency.                                                                                           Conference on Machine Learning, pp. 8821–8831, PMLR, 2021.
+Area-efficiency As shown in Table III, SOLE also exhibits                                                         [5] S. Zheng, J. Lu, H. Zhao, X. Zhu, Z. Luo, Y. Wang, Y. Fu, J. Feng,
+enhancements in terms of area compared with the state-                                                                T. Xiang, P. H. Torr, et al., “Rethinking semantic segmentation from a
+                                                                                                                      sequence-to-sequence perspective with transformers,” in Proceedings of
+of-the-art designs. Specifically, SOLE achieves 2.89× and                                                             the IEEE/CVF conference on computer vision and pattern recognition,
+3.79× area-efficiency improvements in Normalization Unit                                                              pp. 6881–6890, 2021.
+and Statistic Unit while offer 2.82× and 3.32× area-efficiency                                                    [6] B. Wang, K. Liu, and J. Zhao, “Inner attention based recurrent neural
+                                                                                                                      networks for answer selection,” in Proceedings of the 54th Annual
+improvements for complete Softmax Unit and LayerNorm Unit                                                             Meeting of the Association for Computational Linguistics (Volume 1:
+at the same time. The area saving in computation subunits                                                             Long Papers), pp. 1288–1297, 2016.
+comes from the simplified implementation. In Softmax, SOLE                                                        [7] S. Sukhbaatar, J. Weston, R. Fergus, et al., “End-to-end memory
+                                                                                                                      networks,” Advances in neural information processing systems, vol. 28,
+only needs shifters and adders while Softermax relies on                                                              2015.
+multipliers and LUTs. Similarly, SOLE utilizes 16-entry LUTs                                                      [8] K. Simonyan and A. Zisserman, “Very deep convolutional networks for
+and shifters to replace 32-bit multipliers in LayerNorm. The                                                          large-scale image recognition,” 2015.
+                                                                                                                  [9] D. E. Rumelhart, G. E. Hinton, and R. J. Williams, “Learning represen-
+entire calculation process is based on 8-bit input data so that                                                       tations by back-propagating errors,” nature, vol. 323, no. 6088, pp. 533–
+the computational area burden is alleviated. Another aspect                                                           536, 1986.
+[10] M. Dehghani, J. Djolonga, B. Mustafa, P. Padlewski, J. Heek, J. Gilmer,       [30] S. Lu, M. Wang, S. Liang, J. Lin, and Z. Wang, “Hardware accelerator
+     A. Steiner, M. Caron, R. Geirhos, I. Alabdulmohsin, et al., “Scal-                 for multi-head attention and position-wise feed-forward in the trans-
+     ing vision transformers to 22 billion parameters,” arXiv preprint                  former,” in 2020 IEEE 33rd International System-on-Chip Conference
+     arXiv:2302.05442, 2023.                                                            (SOCC), pp. 84–89, IEEE, 2020.
+[11] T. Brown, B. Mann, N. Ryder, M. Subbiah, J. D. Kaplan, P. Dhariwal,           [31] J. L. Ba, J. R. Kiros, and G. E. Hinton, “Layer normalization,” arXiv
+     A. Neelakantan, P. Shyam, G. Sastry, A. Askell, et al., “Language mod-             preprint arXiv:1607.06450, 2016.
+     els are few-shot learners,” Advances in neural information processing         [32] J. Deng, W. Dong, R. Socher, L.-J. Li, K. Li, and L. Fei-Fei, “Imagenet:
+     systems, vol. 33, pp. 1877–1901, 2020.                                             A large-scale hierarchical image database,” in 2009 IEEE conference on
+[12] D. Driess, F. Xia, M. S. Sajjadi, C. Lynch, A. Chowdhery, B. Ichter,               computer vision and pattern recognition, pp. 248–255, Ieee, 2009.
+     A. Wahid, J. Tompson, Q. Vuong, T. Yu, et al., “Palm-e: An embodied           [33] H. Touvron, M. Cord, M. Douze, F. Massa, A. Sablayrolles, and
+     multimodal language model,” arXiv preprint arXiv:2303.03378, 2023.                 H. Jégou, “Training data-efficient image transformers & distillation
+[13] Z. Liu, Y. Wang, K. Han, W. Zhang, S. Ma, and W. Gao, “Post-training               through attention,” 2021.
+     quantization for vision transformer,” Advances in Neural Information          [34] Z. Liu, Y. Lin, Y. Cao, H. Hu, Y. Wei, Z. Zhang, S. Lin, and
+     Processing Systems, vol. 34, pp. 28092–28103, 2021.                                B. Guo, “Swin transformer: Hierarchical vision transformer using shifted
+[14] S. Zhou, Y. Wu, Z. Ni, X. Zhou, H. Wen, and Y. Zou, “Dorefa-net:                   windows,” 2021.
+     Training low bitwidth convolutional neural networks with low bitwidth         [35] A. Wang, A. Singh, J. Michael, F. Hill, O. Levy, and S. R. Bowman,
+     gradients,” arXiv preprint arXiv:1606.06160, 2016.                                 “Glue: A multi-task benchmark and analysis platform for natural lan-
+[15] S. Shen, Z. Dong, J. Ye, L. Ma, Z. Yao, A. Gholami, M. W. Mahoney,                 guage understanding,” arXiv preprint arXiv:1804.07461, 2018.
+     and K. Keutzer, “Q-bert: Hessian based ultra low precision quantization       [36] P. Rajpurkar, J. Zhang, K. Lopyrev, and P. Liang, “Squad: 100,000+
+     of bert,” in Proceedings of the AAAI Conference on Artificial Intelli-             questions for machine comprehension of text,” arXiv preprint
+     gence, vol. 34, pp. 8815–8821, 2020.                                               arXiv:1606.05250, 2016.
+[16] Z. Qu, L. Liu, F. Tu, Z. Chen, Y. Ding, and Y. Xie, “Dota: detect and omit    [37] J. Devlin, M.-W. Chang, K. Lee, and K. Toutanova, “Bert: Pre-training
+     weak attentions for scalable transformer acceleration,” in Proceedings             of deep bidirectional transformers for language understanding,” 2019.
+     of the 27th ACM International Conference on Architectural Support for         [38] H. Wu, P. Judd, X. Zhang, M. Isaev, and P. Micikevicius, “Integer quanti-
+     Programming Languages and Operating Systems, pp. 14–26, 2022.                      zation for deep learning inference: Principles and empirical evaluation,”
+[17] H. Wang, Z. Zhang, and S. Han, “Spatten: Efficient sparse attention                arXiv preprint arXiv:2004.09602, 2020.
+     architecture with cascade token and head pruning,” in 2021 IEEE
+     International Symposium on High-Performance Computer Architecture
+     (HPCA), pp. 97–110, IEEE, 2021.
+[18] L. Lu, Y. Jin, H. Bi, Z. Luo, P. Li, T. Wang, and Y. Liang, “Sanger: A
+     co-design framework for enabling sparse attention using reconfigurable
+     architecture,” in MICRO-54: 54th Annual IEEE/ACM International
+     Symposium on Microarchitecture, pp. 977–991, 2021.
+[19] T. J. Ham, S. J. Jung, S. Kim, Y. H. Oh, Y. Park, Y. Song, J.-H.
+     Park, S. Lee, K. Park, J. W. Lee, et al., “Aˆ 3: Accelerating attention
+     mechanisms in neural networks with approximation,” in 2020 IEEE
+     International Symposium on High Performance Computer Architecture
+     (HPCA), pp. 328–341, IEEE, 2020.
+[20] J. R. Stevens, R. Venkatesan, S. Dai, B. Khailany, and A. Raghunathan,
+     “Softermax: Hardware/software co-design of an efficient softmax for
+     transformers,” in 2021 58th ACM/IEEE Design Automation Conference
+     (DAC), pp. 469–474, 2021.
+[21] S. Kim, A. Gholami, Z. Yao, M. W. Mahoney, and K. Keutzer, “I-bert:
+     Integer-only bert quantization,” in International conference on machine
+     learning, pp. 5506–5518, PMLR, 2021.
+[22] Y. Lin, T. Zhang, P. Sun, Z. Li, and S. Zhou, “Fq-vit: Post-training
+     quantization for fully quantized vision transformer,” in Proceedings of
+     the Thirty-First International Joint Conference on Artificial Intelligence,
+     IJCAI-22, pp. 1173–1179, 2022.
+[23] S. Kim, C. Hooper, T. Wattanawong, M. Kang, R. Yan, H. Genc,
+     G. Dinh, Q. Huang, K. Keutzer, M. W. Mahoney, et al., “Full
+     stack optimization of transformer inference: a survey,” arXiv preprint
+     arXiv:2302.14017, 2023.
+[24] M. Wang, S. Lu, D. Zhu, J. Lin, and Z. Wang, “A high-speed and
+     low-complexity architecture for softmax function in deep learning,” in
+     2018 IEEE asia pacific conference on circuits and systems (APCCAS),
+     pp. 223–226, IEEE, 2018.
+[25] D. Wu, J. Li, S. Behroozi, Y. Kim, and J. San Miguel, “Uno: Virtualizing
+     and unifying nonlinear operations for emerging neural networks,” in
+     2021 IEEE/ACM International Symposium on Low Power Electronics
+     and Design (ISLPED), pp. 1–6, IEEE, 2021.
+[26] J. Yu, J. Park, S. Park, M. Kim, S. Lee, D. H. Lee, and J. Choi, “Nn-lut:
+     neural approximation of non-linear operations for efficient transformer
+     inference,” in Proceedings of the 59th ACM/IEEE Design Automation
+     Conference, pp. 577–582, 2022.
+[27] J. Cai, M. Takemoto, and H. Nakajo, “A deep look into logarithmic
+     quantization of model parameters in neural networks,” in Proceedings
+     of the 10th International Conference on Advances in Information Tech-
+     nology, pp. 1–8, 2018.
+[28] J. N. Mitchell, “Computer multiplication and division using binary
+     logarithms,” IRE Transactions on Electronic Computers, no. 4, pp. 512–
+     517, 1962.
+[29] M. Milakov and N. Gimelshein, “Online normalizer calculation for
+     softmax,” arXiv preprint arXiv:1805.02867, 2018.
+

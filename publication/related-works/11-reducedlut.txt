@@ -1,0 +1,493 @@
+                                         ReducedLUT: Table Decomposition with “Don’t Care” Conditions
+                                                                        Oliver Cassidy                                                      Marta Andronic
+                                                                olly.cassidy23@imperial.ac.uk                                      marta.andronic18@imperial.ac.uk
+                                                                   Imperial College London                                             Imperial College London
+                                                                          London, UK                                                         London, UK
+
+                                                                       Samuel Coward                                                 George A. Constantinides
+                                                                 s.coward21@imperial.ac.uk                                          g.constantinides@imperial.ac.uk
+                                                             Intel and Imperial College London                                          Imperial College London
+                                                                         London, UK                                                           London, UK
+arXiv:2412.18579v2 [cs.AR] 31 Dec 2024
+
+
+
+
+                                         ABSTRACT                                                                      1   INTRODUCTION
+                                         Lookup tables (LUTs) are frequently used to efficiently store arrays          Hardware engineers frequently implement functions using Logical
+                                         of precomputed values for complex mathematical computations.                  Lookup Tables (L-LUTs), that may exceed the size of an FPGA’s
+                                         When used in the context of neural networks, these functions ex-              Physical Lookup Tables (P-LUTs), in which case they are imple-
+                                         hibit a lack of recognizable patterns which presents an unusual               mented as a circuit of multiple P-LUTs. For large, user-specified
+                                         challenge for conventional logic synthesis techniques. Several ap-            L-LUTs, specialized compression techniques have been developed to
+                                         proaches are known to break down a single large lookup table into             provide efficient implementations, beyond those reachable using tra-
+                                         multiple smaller ones that can be recombined. Traditional methods,            ditional mapping approaches [3, 13]. Methods like TwoTable [8] and
+                                         such as plain tabulation, piecewise linear approximation, and mul-            Lossless Differential Table Compression (LDTC) [4] have proven
+                                         tipartite table methods, often yield inefficient hardware solutions           effective in reducing hardware utilization by identifying redundan-
+                                         when applied to LUT-based NNs.                                                cies and exploiting self-similarities within the data. These methods
+                                            This paper introduces ReducedLUT, a novel method to reduce the             focus on breaking down large L-LUTs into smaller components,
+                                         footprint of the LUTs by injecting don’t cares into the compression           thereby minimizing the required resources, particularly in appli-
+                                         process. This additional freedom introduces more self-similarities            cations such as elementary function approximation. Whilst such
+                                         which can be exploited using known decomposition techniques.                  compression schemes are effective for L-LUTs with regular struc-
+                                         We then demonstrate a particular application to machine learn-                ture, recent applications mapping deep neural networks (DNNs) to
+                                         ing; by replacing unobserved patterns within the training data of             L-LUTs have introduced a new class of L-LUTs that do not exhibit
+                                         neural network models with don’t cares, we enable greater com-                exploitable properties such as monotonicity or symmetry. Such
+                                         pression with minimal model accuracy degradation. In practice, we             L-LUTs have remained resistant to effective compression posing a
+                                         achieve up to 1.63× reduction in Physical LUT utilization, with a             new challenge for efficient implementation [11]. Fortunately, since
+                                         test accuracy drop of no more than 0.01 accuracy points.                      these irregular L-LUTs implement a DNN, they have an inherent
+                                                                                                                       error tolerance, due to over-parameterization of the network. In
+                                         CCS CONCEPTS                                                                  this paper, we exploit this tolerance to significantly improve L-LUT
+                                         • Hardware → Hardware-software codesign; Hardware accel-                      compression for LUT-based DNNs.
+                                         erators; High-level and register-transfer level synthesis.                       An under-explored yet promising approach to enhancing L-LUT
+                                                                                                                       compression involves the strategic incorporation of don’t care con-
+                                                                                                                       ditions—input combinations for which the output is either irrelevant
+                                         KEYWORDS                                                                      or can be approximated without materially affecting the system’s
+                                         Hardware Acceleration; Lookup Table; Compression; Neural Net-                 overall functionality or accuracy. Don’t care conditions are particu-
+                                         work                                                                          larly prevalent in applications involving approximate computing or
+                                                                                                                       machine learning, where exact outputs for all input combinations
+                                         ACM Reference Format:
+                                         Oliver Cassidy, Marta Andronic, Samuel Coward, and George A. Con-
+                                                                                                                       are not required. This strategy not only has the potential to substan-
+                                         stantinides. 2025. ReducedLUT: Table Decomposition with “Don’t Care”          tially reduce hardware costs while maintaining or even enhancing
+                                         Conditions. In Proceedings of the 2025 ACM/SIGDA International Sympo-         system performance, but it also enables the compression of L-LUTs
+                                         sium on Field Programmable Gate Arrays (FPGA ’25), February 27–March          that previously could not be efficiently compressed due to their
+                                         1, 2025, Monterey, CA, USA. ACM, New York, NY, USA, 7 pages. https:           complex and irregular data patterns.
+                                         //doi.org/10.1145/3706628.3708823                                                In this paper, we present ReducedLUT, a novel method that
+                                                                                                                       integrates don’t care conditions into a L-LUT decomposition frame-
+                                                                                                                       work. ReducedLUT increases the self-similarities within L-LUTs
+                                                         This work is licensed under a Creative Commons Attribution-
+                                                         ShareAlike International 4.0 License.                         during the decomposition process by modifying L-LUT entries as-
+                                                                                                                       sociated with these don’t care conditions. The approach leverages
+                                         FPGA ’25, February 27–March 1, 2025, Monterey, CA, USA                        the flexibility afforded by the don’t cares, injecting freedom into
+                                         © 2025 Copyright held by the owner/author(s).
+                                         ACM ISBN 979-8-4007-1396-5/25/02.
+                                                                                                                       L-LUT entries where the precise output is non-critical, for example
+                                         https://doi.org/10.1145/3706628.3708823                                       in internal DNN signals. This allows these resistant tables to be
+FPGA ’25, February 27–March 1, 2025, Monterey, CA, USA                     Oliver Cassidy, Marta Andronic, Samuel Coward, and George A. Constantinides
+
+
+restructured in a way that reveals new opportunities for pattern        2.2    LUT Compression
+recognition and data redundancy, thus facilitating effective com-       The effectiveness of L-LUTs is inherently constrained by their expo-
+pression—defined as the ratio between the P-LUT utilization using       nential growth in size with increasing input resolution. For a given
+traditional synthesis tools over the P-LUT utilization using our        function with an input resolution of 𝑤 in and output resolution of
+compression technique. This method extends the applicability of         𝑤 out , the corresponding L-LUT size scales as 2𝑤in × 𝑤 out bits. This
+L-LUT compression techniques to previously challenging scenarios,       exponential scaling quickly renders L-LUTs impractical for high-
+enabling the compression of complex tables that were resistant to       resolution applications when direct tabulation of all possible inputs
+earlier methods.                                                        is required. To address this challenge, compression techniques have
+   To evaluate the effectiveness of ReducedLUT, we apply it to          been proposed to reduce the memory footprint of L-LUTs.
+LUT-based implementations of DNNs across two different datasets,            Traditional L-LUT compression methods, such as bipartite [12]
+targeting a variety of model sizes [2]. The results demonstrate that    and multipartite table decomposition [5, 7], break a large table
+with near-zero accuracy drop, ReducedLUT achieves up to 39%             down into several smaller tables. These methods decompose a func-
+reduction in P-LUT utilization. Furthermore, the method expands         tion into a Table of Initial Values and a Table of Offsets to reduce
+the scope of L-LUT compression to a broader range of models and         hardware costs. Another approach, piecewise polynomial approxi-
+applications.                                                           mation [6], divides the function into smaller regions, approximating
+   In summary, the key contributions of this paper are:                 each with a polynomial whose coefficients are stored in smaller ta-
+     • We introduce ReducedLUT, an open-source1 L-LUT compres-          bles. These methods, though effective for functions with smooth or
+       sion method that leverages don’t care conditions to enhance      predictable behavior, struggle with highly irregular functions—such
+       self-similarities within L-LUTs.                                 as those found in neural networks—where inherent complexities
+     • We show that ReducedLUT achieves up to 39% reduction in          pose significant challenges for compression.
+       P-LUT utilization, while preserving the test accuracy with
+       minimal loss, across diverse model sizes and datasets.           2.2.1 BDD optimization with don’t care conditions. To address
+     • We expand the scope of L-LUT compression to include chal-        these challenges, recent research has explored incorporating don’t
+       lenging applications like neural networks, where optimizing      care conditions into LUT-based NN tables [11]. A don’t care con-
+       tables has proven difficult.                                     dition gets attributed to an output that arises from input patterns
+                                                                        that are either not observed or are very rare in the training data,
+  The paper is organized as follows. Section 2 provides background      permitting freedom in the output for those specific input combina-
+on existing compression schemes and LUT-based DNNs. Section 3           tions. In previous work [11], don’t care conditions were identified
+provides a small-scale example that illustrates the objective of our    and leveraged for minimization of the logic using Binary Decision
+method. In Section 4, we describe the ReducedLUT methodology,           Diagrams (BDDs), which optimize the logic representation by merg-
+which we then evaluate on a set of benchmarks in Section 5.             ing nodes where the output is irrelevant for these inputs. However,
+                                                                        neural network functions often produce complex L-LUTs, which
+2 BACKGROUND                                                            are difficult to simplify, even with the help of BDD minimization
+2.1 LUT-based Neural Networks                                           with the inclusion of don’t care conditions. By contrast, we adopt a
+                                                                        more direct approach by using truth table decomposition, where
+In the context of neural networks (NNs), efficient P-LUT utilization
+                                                                        we operate directly on the L-LUT implementation to uncover and
+is critical. Recent advancements in FPGA-based machine learning,
+                                                                        exploit additional patterns. Unlike BDD minimization, which works
+such as those demonstrated by LUT-based NNs have shown that
+                                                                        at a more abstract level, our method focuses on tailoring the L-LUTs
+L-LUTs are instrumental in implementing computationally inten-
+                                                                        for efficient table decomposition.
+sive functions within NNs. Such NNs have enabled low-latency
+data classification at CERN and have seen significant advances in
+                                                                        2.2.2 CompressedLUT. In this paper, we build upon Compressed-
+recent years [1, 2, 14]. Techniques like LogicNets [14], PolyLUT [1],
+                                                                        LUT, which employs a systematic approach to reducing the storage
+and NeuraLUT[2] have been developed to optimize latency and
+                                                                        requirements of L-LUTs whilst preserving data fidelity [10]. The
+P-LUT usage for NN inference on FPGAs. LogicNets absorbs the
+                                                                        process begins with the decomposition of an original table, 𝑇 , into
+whole computation of a neuron inside an L-LUT. PolyLUT builds
+                                                                        two smaller tables, 𝑇bias and 𝑇st . Specifically, 𝑇 is divided into sub-
+on LogicNets by enhancing the representational capacity of NNs by
+                                                                        tables such that the minimum value of each sub-table is stored in
+using multivariate polynomial functions inside the neurons, while
+                                                                        𝑇bias and the residual values, after subtracting the minimum, are
+NeuraLUT further increases NN capacity by absorbing entire sub-
+                                                                        stored in 𝑇st . This decomposition is particularly effective in reduc-
+networks inside L-LUTs. Despite these innovations, the exponential
+                                                                        ing the bitwidth required for storing 𝑇st as it captures only the local
+growth in L-LUT size with increasing input dimensions remains a
+                                                                        variations within the data.
+significant limitation, particularly when larger networks and higher
+                                                                           CompressedLUT enhances this methodology by exploiting self-
+resolutions are required. Furthermore, the L-LUTs generated by
+                                                                        similarities within 𝑇st , where self-similarity refers to the presence
+LUT-based NNs tend to be irregular, meaning they lack predictable
+                                                                        of repetitive or highly similar patterns across different sub-tables,
+patterns and limit logic simplification. This poses a new challenge
+                                                                        allowing for data redundancy to be minimized. By constructing
+for mapping and L-LUT compression schemes.
+                                                                        a similarity matrix, sub-tables that are either identical or can be
+                                                                        derived from one another through arithmetic right shifts are identi-
+1 https://github.com/ollycassidy13/ReducedLUT                           fied. Instead of storing multiple similar sub-tables, CompressedLUT
+ReducedLUT: Table Decomposition with “Don’t Care” Conditions                                       FPGA ’25, February 27–March 1, 2025, Monterey, CA, USA
+
+
+constructs 𝑇ust , which only stores unique sub-tables, while the              by leveraging unobserved patterns within the NN training data.
+remaining are reconstructed using the index and shift informa-                Further details about the methodology can be found in Section 4.
+tion contained in 𝑇idx and 𝑇rsh , respectively. This self-similarity
+detection significantly reduces the overall memory footprint. After           3     MOTIVATIONAL EXAMPLE
+decomposing the input, 𝑥 = {𝑥ℎ𝑏 , 𝑥𝑙𝑏 }, the original table entry 𝑇 [𝑥]       To motivate the incorporation of don’t cares into L-LUT compres-
+can be reconstructed using the following:                                     sion, we show an example in Figure 1. Following the Compressed-
+   𝑇 [𝑥] = (𝑇ust [{𝑇idx [𝑥ℎ𝑏 ], 𝑥𝑙𝑏 }] ≫ 𝑇rsh [𝑥ℎ𝑏 ]) + 𝑇bias [𝑥ℎ𝑏 ].   (1)   LUT methodology [10], the initial table, 𝑇 , has been decomposed
+                                                                              into four smaller sub-tables, 𝑆𝑇0 , 𝑆𝑇1 , 𝑆𝑇2 and 𝑆𝑇3 and a bias table
+   This process is repeated, iterating through multiple sub-table             𝑇bias (not shown). Without modification, we can only reconstruct
+lengths in an attempt to find a better compression. To further en-            𝑆𝑇1 and 𝑆𝑇3 from 𝑆𝑇2 by applying right-shifts of one and three,
+hance the efficiency of the compression, particularly for tables with         respectively. We now say that 𝑆𝑇1 and 𝑆𝑇3 depend on 𝑆𝑇2 . However,
+higher dynamic range and large local variations, CompressedLUT                in 𝑆𝑇0 , one entry is marked as a don’t care. By replacing the sec-
+introduces a higher-bit compression technique. In this higher-bit             ond entry of 𝑆𝑇0 , with a one, it is now possible to reconstruct 𝑆𝑇0
+compression technique, the table 𝑇 is split into a higher-bits table,         from 𝑆𝑇2 by applying a right-shift by two. 𝑆𝑇0 now also depends on
+𝑇ℎ𝑏 and a lower bits table, 𝑇𝑙𝑏 , which are then concatenated to              𝑆𝑇2 . Having shown that modifying don’t care values can improve
+form the output, 𝑇 [𝑥] = {𝑇ℎ𝑏 [𝑥],𝑇𝑙𝑏 [𝑥]}. The lower bits table 𝑇𝑙𝑏          compression, we now describe ReducedLUT in detail.
+is not compressed, while the higher bits undergo decomposition
+and self-similarity detection as shown in (1).                                4     REDUCEDLUT METHODOLOGY
+   CompressedLUT starts with no higher-bit compression then                   The ReducedLUT toolflow is shown in Figure 2. In this paper, we
+iterates through different splitting configurations to find the op-           take as input a trained network of L-LUTs. As in prior work [2],
+timal solution. These techniques are effective when table values              the content of each L-LUT is derived from an interpolation of the
+change continuously but face issues when presented with small                 training data performed by the functional form used in training.
+local variations. By splitting 𝑇 into 𝑇ℎ𝑏 and 𝑇𝑙𝑏 before compres-             For each L-LUT within this network, ReducedLUT identifies the
+sion, the technique reduces local variations when searching for               values unobserved in the training data and marks those L-LUT
+self-similarities, improving compression efficiency.                          entries as don’t cares. The key idea behind ReducedLUT is to replace
+   Whilst usually effective, neural network functions tend to appear          some of these interpolation values determined during NN training
+random-looking, further complicating L-LUT decomposition tech-                with values obtained via hardware-efficient interpolation during
+niques such as CompressedLUT, which rely on pattern recognition               the L-LUT compression process. As in Section 3, the replacement
+for optimization. Therefore, we develop a CompressedLUT-based                 is performed in order to maximize the number of self-similarities
+method that leverages don’t cares to exhibit more self-similarities           between sub-tables, facilitating a reduction in the number of unique
+within a table. Specifically, we aim to reduce the number of unique           sub-tables that need to be implemented. We now provide a detailed
+sub-tables, 𝑇ust , by matching more values to previously stored sub-          description of each step.
+tables. ReducedLUT is a domain-specific enhancement of Compress-
+edLUT, designed to further optimize the decomposition process                 4.1    Identification of Don’t Care Conditions
+                                                                              In LUT-based NNs, we evaluate all the possible L-LUT input combi-
+                                                                              nations to generate completely specified L-LUTs. To identify don’t
+                           ST3                                 ST3
+                                                                              care entries, ReducedLUT performs an inference using the training
+                            0                                   0
+                                                                              dataset, and marks unobserved L-LUT inputs as don’t cares. For
+                            0                                   0             example, in Figure 2, we never observe the input 00000000 as an in-
+                   >>3
+                            1
+                                                     >>3
+                                                                1             put to the given L-LUT, therefore we class its output as a don’t care.
+          ST2               1                ST2                1             Prior work on LUT-based NNs, has shown that assigning arbitrary
+            0                                 0                               values to these unobserved L-LUT entries does not significantly de-
+                                                               ST0            grade the test accuracy of the overall NN [11]. The entries classified
+            6                                 6
+                                                      >>2
+           10                                 10
+                                                                0             as don’t cares may later be replaced with alternative concrete values
+           12
+                           ST1
+                                              12
+                                                                1             in the ReducedLUT flow as we aim for a lower cost of implementing
+                   >>1      0                                   2             that neuron’s function. Moreover, since our method only marks the
+                            3                                   3             unobserved entries in the training dataset, the training accuracy
+                                                     >>1
+                            5                                                 will be unchanged by the L-LUT compression and we aim to ensure
+          ST0
+                            6
+                                                               ST1            the function still generalizes well by preserving the general circuit
+            0                                                   0             structure.
+           0*                                                   3                The ReducedLUT strategy can be formally described as follows.
+            2                                                   5             Let 𝑓 : 𝑋 → 𝑌 denote the function computed by the pre-trained NN,
+            3                                                   6
+                                                                              mapping from the input domain 𝑋 to the output domain 𝑌 . Given a
+                                                                              training data set, 𝑋 train ⊆ 𝑋 , ReducedLUT constructs 𝑓˜ : 𝑋 → 𝑌 to
+                                                                              minimize a hardware area cost function. 𝑓˜ is selected from a set of
+                Figure 1: Don’t care usage example.                           candidate functions F that leverage the structural properties of 𝑓 .
+FPGA ’25, February 27–March 1, 2025, Monterey, CA, USA                                         Oliver Cassidy, Marta Andronic, Samuel Coward, and George A. Constantinides
+
+
+
+                             L-LUT                                           L-LUT            L-LUT
+
+
+                                                                                                                                                          Circuit of
+                                                                                                                                                           P-LUTs
+
+
+
+      Training-based interpolation                    Mark don't cares - values               L-LUT compression with
+          to complete L-LUT             1             unobserved in training data     2    hardware-efficient interpolation   3       Synthesis + Place & Route        4
+
+                                                Figure 2: ReducedLUT problem formulation and toolflow.
+
+
+                                                                                              The sorting is performed because ReducedLUT starts with the
+                                                                                           sub-table with the fewest dependencies, call it 𝑆𝑇min , and attempts
+                        min      area_cost( 𝑓˜)                                      (2)   to modify its don’t care entries, such that it can be generated from
+                        𝑓˜ ∈ F
+                                                                                           another unique sub-table, beginning the search with the unique
+                subject to       𝑓˜(𝑥𝑖 ) = 𝑓 (𝑥𝑖 ),      ∀𝑥𝑖 ∈ 𝑋 train               (3)   sub-table with the greatest number of dependencies. If ReducedLUT
+                                                                                           successfully replaces the don’t cares such that 𝑆𝑇min can be gen-
+4.2      L-LUT Compression                                                                 erated from another unique sub-table, it must also check whether
+As in CompressedLUT, each L-LUT, 𝑇 , is first decomposed into a                            all of its dependencies can be re-generated from the remaining
+set of sub-tables 𝑇𝑠𝑡 = {𝑆𝑇1, . . . , 𝑆𝑇𝑛 } each containing 𝑀 entries.                     unique sub-tables. This re-generation process can further exploit
+The algorithm examines the sub-table’s ability to generate other                           the don’t cares in sub-tables that depend on 𝑆𝑇min . Any potential
+sub-tables, 𝑆𝑇 𝑗 , through bitwise right shifts in order to compute a                      changes are implemented provisionally, with the original values and
+binary similarity matrix 𝑆𝑀. Each entry 𝑆𝑀𝑖,𝑗 indicates whether                            corresponding indices temporarily stored to enable rollback if the
+𝑆𝑇 𝑗 can be reconstructed from 𝑆𝑇𝑖 via a right-shift, which we store                       modification does not result in a reduction in 𝐼𝑢𝑠𝑡 . This backtrack-
+in a right-shift matrix, 𝑆𝑀𝑖,𝑗
+                            𝑟𝑠ℎ . More precisely,                                          ing search helps identify more efficient decomposition structures
+                                                                                           without significantly increasing the runtime. ReducedLUT iterates
+                       𝑆𝑀𝑖,𝑗 = 1 and 𝑆𝑀𝑖,𝑗
+                                       𝑟𝑠ℎ
+                                           = 𝑡 ⇐⇒                                          over the entire 𝐼𝑢𝑠𝑡 list attempting to modify each unique sub-table
+                                                                                     (4)   in-turn.
+                                 ∀𝑘, 𝑆𝑇𝑖 [𝑘] ≫ 𝑡 = 𝑆𝑇 𝑗 [𝑘]                                   A Boolean mask is employed to track the modifiability of each
+   The sub-tables are ranked using the sum of each column of the                           entry within the sub-tables, ensuring that certain entries remain
+similarity matrix to form the similarity vector, 𝑆𝑉 , where the values                     fixed once they have been used in successful transformations. This
+in the similarity vector represent the number of dependencies each                         mechanism is crucial for maintaining the integrity of the compres-
+sub-table has [10].                                                                        sion process by preventing further alterations to sub-tables that
+   ReducedLUT first treats every entry as a care, identifying all the                      have already contributed to a successful match, thereby preserv-
+unique sub-tables and storing their indices in a vector 𝐼𝑢𝑠𝑡 . This is                     ing previous optimizations and ensuring consistent progression
+performed by initially selecting the first unique sub-table, 𝑆𝑇𝑖 , based                   throughout the compression.
+on the index of the maximum value in 𝑆𝑉 . The index corresponding                             Finally, the entire optimization algorithm is repeated for various
+to this sub-table, 𝑖, is stored as the first unique index in 𝐼𝑢𝑠𝑡 . If the                 sub-table sizes (values of 𝑀) and for different higher-bit compres-
+sub-table can generate others, the similarity matrix is then updated                       sion configurations as per Section 2.2.2. After the L-LUT compres-
+by setting the 𝑖th row and column to zero. The corresponding row                           sion algorithm with don’t care integration is complete, ReducedLUT
+and column of the similarity matrix are also zeroed for each sub-                          constructs the final decomposed table which is then output in Ver-
+table 𝑆𝑇 𝑗 that can be generated from 𝑆𝑇𝑖 . The similarity vector is                       ilog.
+finally re-calculated based on this updated matrix. This iterative
+process continues until all entries in the similarity matrix are zero,
+indicating that all unique sub-tables have been identified.                                4.3      Exiguity
+   ReducedLUT aims to reduce the number of unique sub-tables by                            During the process of L-LUT compression, we introduce a parame-
+attempting to match sub-tables to each other by changing values                            ter called exiguity, which sets a threshold on how many sub-tables
+that are marked as don’t cares. Each time a unique sub-table entry                         can depend on a given unique sub-table for it to be eligible for
+is modified, the set of sub-tables that can be derived from it is                          don’t care optimization. If a unique sub-table is altered, all the sub-
+also modified, potentially breaking existing dependencies. Each                            tables that depend on it must also be modified to be generated from
+time a dependency is broken the corresponding sub-table(s) must                            other unique sub-tables; otherwise, there would be no reduction
+be re-allocated to an alternative unique sub-table or added to the                         in the total number of unique sub-tables. When a unique sub-table
+unique sub-table list. Since it is typically simpler to modify unique                      has too many dependencies, it becomes increasingly difficult to
+sub-tables with fewer dependencies, 𝐼𝑢𝑠𝑡 is sorted based on the                            alter all of them. If this cannot be achieved, the changes are rolled
+capacity of each sub-table to generate others which we get from                            back, inefficiently increasing runtime without achieving any further
+the similarity vector.                                                                     compression.
+ReducedLUT: Table Decomposition with “Don’t Care” Conditions                                              FPGA ’25, February 27–March 1, 2025, Monterey, CA, USA
+
+
+    Table 1: NeuraLUT model architectures used for evaluation. 𝛽 0 and 𝐹 0 are the input layer’s activation bitwidth and fan-in.
+
+                          Dataset              Model Name         L-LUTs per Layer         𝛽    F    𝛽0      F0    Test Accuracy
+                          MNIST                MNIST             256, 100, 100, 100, 10    2    6     2      6         95.760%
+                                               JSC-2L                    32, 5             4    3     4      3         72.525%
+                          Jet substructure
+                                               JSC-5L             128, 128, 128, 64, 5     4    3     7      2         74.906%
+
+
+Table 2: ReducedLUT evaluation at different exiguity levels.                    5.1       Benchmarks
+                                                                                We utilized models from the NeuraLUT project [2] as the basis for
+                                                 𝐹 max  Test                    our study. These models are designed as quantized sparse neural
+Dataset         Method          Exiguity P-LUTs (MHz) Accuracy                  networks, where each neuron is implemented as an L-LUT, form-
+                Baseline             -         4387      755.3   72.525%        ing a network of truth tables. Here, 𝛽 indicates the bit-width of
+                                                                                each activation, and 𝐹 represents the fan-in, or the number of in-
+           CompressedLUT             -         3299      333.4   72.525%
+                                                                                put activations per neuron, which remains consistent throughout
+            Random Values            -           -         -     72.494%        the hidden layers of the network. For each truth table, the input
+ JSC_2L
+                                    20         3071      364.8   72.525%        bit-width is calculated as 𝛽 × 𝐹 , while the output bit-width is 𝛽.
+                                                                                Table 1 provides the specifications of the neural networks utilized
+             ReducedLUT             150        2895      390.0   72.525%
+                                                                                in our experiments. The NeuraLUT networks were trained using
+                                    250        2786      408.5   72.525%        two publicly accessible datasets: 1) jet substructure classification
+                Baseline             -        95251      329.8   74.906%        (JSC) with a train/test split of 800k/200k; and 2) handwritten digit
+                                                                                classification (MNIST) with a train/test split of 60k/10k.
+           CompressedLUT             -        61278      272.1   74.906%           To evaluate the advantage of injecting don’t cares, we apply both
+            Random Values            -           -         -     74.746%        the original CompressedLUT [10], using the open-source code2 , and
+ JSC_5L
+                                    20        59211      269.5   74.907%        ReducedLUT to these NeuraLUT networks of L-LUTs. To demon-
+                                                                                strate how ReducedLUT preserves accuracy, we also include a naive
+             ReducedLUT             150       58899      294.8   74.904%
+                                                                                approach, where the don’t care values are replaced with randomly
+                                    250       58409      302.8   74.904%        generated values3 .
+                Baseline             -        53548      302.2   95.760%
+                                                                                5.2       Optimisation Results
+           CompressedLUT             -        51831      291.4   95.760%
+                                                                                In Table 2, we present results on three benchmarks—JSC_2L, JSC_5L,
+            Random Values            -           -         -     95.417%        and MNIST. The Baseline results are collected using the NeuraLUT
+ MNIST
+                                    20        49001      291.9   95.760%        toolflow, which directly passes the L-LUTs to the Vivado synthe-
+             ReducedLUT             150       49336      292.7   95.760%        sis tool. We report results for CompressedLUT and ReducedLUT
+                                                                                with varying exiguity values. For all benchmarks and exiguity val-
+                                    250       47484      295.4   95.750%        ues tested, ReducedLUT significantly decreased P-LUT utilization
+                                                                                compared to the baseline, without degrading the overall neural
+                                                                                network’s test accuracy. Overall, the results consistently demon-
+                                                                                strate that ReducedLUT surpasses CompressedLUT, giving an 8.7%
+                                                                                geometric mean reduction in P-LUT utilization, underscoring the
+   In practice, exiguity ensures that the algorithm prioritizes sub-
+                                                                                effectiveness of our approach in leveraging don’t care conditions
+tables with fewer dependencies, preventing excessive computa-
+                                                                                within the L-LUT compression framework.
+tional overhead and long runtimes. By limiting the number of de-
+                                                                                   For the JSC_2L and JSC_5L models, ReducedLUT decreased P-
+pendencies a sub-table can have to be eligible for modification,
+                                                                                LUT utilization by up to 36% and 39% when compared to the base-
+exiguity helps achieve not only better compression results but also
+                                                                                lines, with almost no degradation in test accuracy. For the MNIST
+almost no loss in test accuracy. This comes as a result of preventing
+                                                                                model, P-LUT utilization was only reduced by up to 11%. This
+the program from touching patterns that are critical for preserving
+                                                                                smaller reduction stems from the fact that MNIST’s L-LUT out-
+the original L-LUT structure.
+                                                                                put bitwidth is limited to two, which restricts the ability of both
+                                                                                CompressedLUT and ReducedLUT to separate local variations into
+5     EXPERIMENTAL RESULTS                                                      distinct sub-tables. As a result, the sub-tables exhibit more local
+To evaluate the accuracy of the ReducedLUT generated NNs, we                    variations, reducing self-similarities and generally making com-
+perform an inference on the Verilog circuit using the test data                 pression less effective. This is a limitation of the CompressedLUT
+to get our final test accuracy. The final 6-input P-LUT utiliza-                methodology, which suffers in scenarios with few distinct sub-table
+tion is obtained through Vivado 2020.1 synthesis, selecting the                 patterns and high local variation. While ReducedLUT improves
+xcvu9p-flgb2104-2-i FPGA part, to allow direct comparison to                    2 https://github.com/kiabuzz/CompressedLUT/tree/main
+
+NeuraLUT [2].                                                                   3 https://github.com/ollycassidy13/RandomInsertion
+FPGA ’25, February 27–March 1, 2025, Monterey, CA, USA                                  Oliver Cassidy, Marta Andronic, Samuel Coward, and George A. Constantinides
+
+
+compression by leveraging don’t care conditions, the inherent lack                                          72.6
+                                                                                                                       Baseline LUTs = 4387               Test Accuracy
+of self-similarities in these sub-tables limits further compression
+gains for MNIST. ReducedLUT mitigates some of the increased
+                                                                                                           72.55                                                              4,000
+latency introduced by CompressedLUT, as its simplified logic alle-
+                                                                                                                                         Baseline Test Accuracy = 72.525%
+viates timing pressure during the synthesis.
+
+
+
+
+                                                                                        Test Accuracy
+   The results in Figure 3 show that larger exiguity values generally
+
+
+
+
+                                                                                                                                                                                       LUTs
+                                                                                                            72.5
+result in greater reductions in P-LUT utilization, by decreasing                                                                                                              3,500
+the number of unique sub-tables required to reconstruct the L-
+LUTs. We also observe a saturation in compression as the exiguity
+                                                                                                           72.45
+increases. For the JSC_5L model, the initial drop from the baseline
+                                                                                                                                                                              3,000
+is quite significant, indicating that the set of unique sub-tables is
+                                                                                                                         LUTs
+already relatively compact, and each sub-table contains a large
+                                                                                                            72.4
+number of dependencies. This makes it difficult to further improve                                                 0         50     100       150       200     250       300
+the compression ratio, as reallocating the dependencies associated                                                                          Exiguity
+with any unique sub-table becomes increasingly challenging.
+                                                                                       (a) Test Accuracy and P-LUTs vs Exiguity for the JSC-2L model.
+   When replacing don’t cares with concrete values, our algorithm
+does so on the basis of what is likely to improve compression, and                                            75                                                                    ·104
+                                                                                                                       Baseline LUTs = 95251              Test Accuracy
+pays no attention to the potential impact on the generalization                                                                                                                 9
+performance of the network. It is therefore possible that compres-                                                                                                 LUTs
+sion for area reduction and generalization using our method are
+                                                                                                           74.95                                                                8
+in tension. The randomization results in Table 2 show this not to
+
+                                                                                           Test Accuracy
+be the case: decisions taken by our algorithm to compress the cir-
+
+
+
+
+                                                                                                                                                                                    LUTs
+cuits correspond, in general, to decisions that do not impact the                                                                         Baseline Test Accuracy = 74.906%      7
+accuracy of the result, even though random decisions would impact
+                                                                                                            74.9
+this accuracy. One interpretation of this result is that our technique
+naturally makes use of the generalization inherent in compression,                                                                                                              6
+an idea known as Occam’s Razor [9].
+   Both ReducedLUT and CompressedLUT were run on an Intel                                                  74.85
+Xeon E5 processor. Across all the benchmarks, ReducedLUT’s aver-                                                   0         50      100       150      200     250         300
+age runtime per L-LUT input is 1.37 times larger than Compressed-                                                                            Exiguity
+LUT at 250 exiguity. Increasing the exiguity parameter from 20 to
+                                                                                       (b) Test Accuracy and P-LUTs vs Exiguity for the JSC-5L model.
+250, ReducedLUT took 19% longer to execute.
+                                                                                                           95.85                                                              5.4 ·104
+                                                                                                                       Baseline LUTs = 53548                      LUTs
+6    CONCLUSION AND FUTURE WORK
+                                                                                                            95.8
+In this paper, we introduced ReducedLUT, a method to compress                                                                                                                 5.2
+                                                                                                                                         Baseline Test Accuracy = 95.760%
+LUT-based NNs through the strategic replacement of don’t care
+                                                                                        Test Accuracy
+
+
+
+
+                                                                                                           95.75
+table entries. For a given LUT-based NN, ReducedLUT identifies
+
+
+
+                                                                                                                                                                                     LUTs
+L-LUT values that can be replaced without affecting the network’s                                                                                                             5
+training accuracy. By then exploiting don’t care entries in the L-                                          95.7
+LUT compression, ReducedLUT shrinks P-LUT usage of LUT-based
+NNs by up to 39%, with minimal impact on the testing accuracy.                                                                                                                4.8
+                                                                                                           95.65
+   Future work will extend the don’t care set beyond values that
+do not occur in the training dataset to also include values that                                                         Test Accuracy
+occur infrequently. Incorporating these rare values into the don’t                                          95.6                                                             4.6
+                                                                                                                   0        50      100       150       200     250       300
+care set could further optimize L-LUT compression without signifi-                                                                          Exiguity
+cantly sacrificing accuracy, as these values have minimal impact on
+the overall network performance. Additionally, compression could                       (c) Test Accuracy and P-LUTs vs Exiguity for the MNIST model.
+be computed for groups of L-LUTs, rather than treating each L-
+LUT independently. This would enhance L-LUT sharing across the                        Figure 3: Test accuracy and P-LUT utilization for different
+network, potentially leading to even greater reductions in L-LUT                      exiguity levels against the NeuraLUT baseline.
+utilization and improving hardware efficiency.
+
+                                                                                      [2] Marta Andronic and George A. Constantinides. 2024. NeuraLUT: Hiding Neural
+REFERENCES                                                                                Network Density in Boolean Synthesizable Functions. In 2024 34th International
+ [1] Marta Andronic and George A. Constantinides. 2023. PolyLUT: Learning Piece-          Conference on Field-Programmable Logic and Applications (FPL). IEEE, 140–148.
+     wise Polynomials for Ultra-Low Latency FPGA LUT-based Inference. In 2023             doi: 10.1109/FPL64840.2024.00028.
+     International Conference on Field Programmable Technology (ICFPT). IEEE, Yoko-   [3] Robert Brayton and Alan Mishchenko. 2010. ABC: an academic industrial-
+     hama, Japan, 60–68. doi: 10.1109/ICFPT59805.2023.00012.                              strength verification tool. In Proceedings of the 22nd International Conference
+ReducedLUT: Table Decomposition with “Don’t Care” Conditions                                                         FPGA ’25, February 27–March 1, 2025, Monterey, CA, USA
+
+
+     on Computer Aided Verification (Edinburgh, UK) (CAV’10). Springer-Verlag, Berlin,           Beyond. In Proceedings of the 2024 ACM/SIGDA International Symposium on
+     Heidelberg, 24–40. https://doi.org/10.1007/978-3-642-14295-6_5                              Field Programmable Gate Arrays (Monterey, CA, USA) (FPGA ’24). Association
+ [4] Maxime Christ, Luc Forget, and Florent de Dinechin. 2022. Lossless Differential             for Computing Machinery, New York, NY, USA, 2–11. https://doi.org/10.1145/
+     Table Compression for Hardware Function Evaluation. IEEE Transactions on                    3626202.3637575
+     Circuits and Systems II: Express Briefs 69, 3 (2022), 1642–1646. https://doi.org/10.   [11] Y. Miyasaka, A. Mishchenko, J. Wawrzynek, and N. J. Fraser. 2024. Synthesis
+     1109/TCSII.2021.3131405                                                                     of LUT Networks for Random-Looking Dense Functions with Don’t Cares —
+ [5] F. de Dinechin and A. Tisserand. 2005. Multipartite table methods. IEEE Trans.              Towards Efficient FPGA Implementation of DNN. In 2024 IEEE 32nd Annual
+     Comput. 54, 3 (2005), 319–330. https://doi.org/10.1109/TC.2005.54                           International Symposium on Field-Programmable Custom Computing Machines
+ [6] J. Detrey and F. de Dinechin. 2005. Table-based polynomials for fast hardware               (FCCM). IEEE Computer Society, Los Alamitos, CA, USA, 126–132. https://doi.
+     function evaluation. In 2005 IEEE International Conference on Application-Specific          org/10.1109/FCCM60383.2024.00023
+     Systems, Architecture Processors (ASAP’05). IEEE, 328–333. https://doi.org/10.         [12] M.J. Schulte and J.E. Stine. 1999. Approximating elementary functions with
+     1109/ASAP.2005.61                                                                           symmetric bipartite tables. IEEE Trans. Comput. 48, 8 (1999), 842–847. https:
+ [7] Shen-Fu Hsiao, Chia-Sheng Wen, Yi-Hau Chen, and Kuei-Chun Huang. 2017.                      //doi.org/10.1109/12.795125
+     Hierarchical Multipartite Function Evaluation. IEEE Trans. Comput. 66, 1 (2017),       [13] Mathias Soeken, Heinz Riener, Winston Haaswijk, Eleonora Testa, Bruno Schmitt,
+     89–99. https://doi.org/10.1109/TC.2016.2574314                                              Giulia Meuli, Fereshte Mozafari, Siang-Yun Lee, Alessandro Tempia Calvino,
+ [8] Shen-Fu Hsiao, Po-Han Wu, Chia-Sheng Wen, and Pramod Kumar Meher. 2015.                     Dewmini Sudara Marakkalage, and Giovanni De Micheli. 2022. The EPFL Logic
+     Table Size Reduction Methods for Faithfully Rounded Lookup-Table-Based Mul-                 Synthesis Libraries. https://arxiv.org/abs/1805.05121
+     tiplierless Function Evaluation. IEEE Transactions on Circuits and Systems II:         [14] Yaman Umuroglu, Yash Akhauri, Nicholas J. Fraser, and Michaela Blott. 2020.
+     Express Briefs 62, 5 (2015), 466–470. https://doi.org/10.1109/TCSII.2014.2386232            LogicNets: Co-Designed Neural Networks and Circuits for Extreme-Throughput
+ [9] Michael J. Kearns and Umesh Vazirani. 1994. An Introduction to Computational                Applications. In 2020 30th International Conference on Field-Programmable Logic
+     Learning Theory. The MIT Press. https://doi.org/10.7551/mitpress/3897.001.0001              and Applications (FPL). IEEE Computer Society, Gothenburg, Sweden, 291–297.
+[10] Alireza Khataei and Kia Bazargan. 2024. CompressedLUT: An Open Source                       doi: 10.1109/FPL50879.2020.00055.
+     Tool for Lossless Compression of Lookup Tables for Function Evaluation and
+

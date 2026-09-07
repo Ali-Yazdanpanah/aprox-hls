@@ -1,0 +1,968 @@
+                                                           Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+
+                                                                     Contents lists available at ScienceDirect
+
+
+                                          Journal of Parallel and Distributed Computing
+                                                                 journal homepage: www.elsevier.com/locate/jpdc
+
+
+
+
+SECDA-TFLite: A toolkit for eﬃcient development of FPGA-based DNN
+accelerators for edge inference
+Jude Haris a,∗ , Perry Gibson a,∗ , José Cano a,∗ , Nicolas Bohm Agostini b,∗ , David Kaeli b,∗
+a
+    University of Glasgow, UK
+b
+    Northeastern University, USA
+
+
+
+a r t i c l e             i n f o                            a b s t r a c t
+
+Article history:                                             In this paper we propose SECDA-TFLite, a new open source toolkit for developing DNN hardware
+Received 21 April 2022                                       accelerators integrated within the TFLite framework. The toolkit leverages the principles of SECDA,
+Received in revised form 20 October 2022                     a hardware/software co-design methodology, to reduce the design time of optimized DNN inference
+Accepted 8 November 2022
+                                                             accelerators on edge devices with FPGAs. With SECDA-TFLite, we reduce the initial setup costs associated
+Available online 15 November 2022
+                                                             with integrating a new accelerator design within a target DNN framework, allowing developers to focus
+Keywords:                                                    on the design. SECDA-TFLite also includes modules for cost-effective SystemC simulation, proﬁling, and
+DNN accelerator design                                       AXI-based data communication. As a case study, we use SECDA-TFLite to develop and evaluate three
+Design methodology                                           accelerator designs across seven common CNN models and two BERT-based models against an ARM
+Hardware-software co-design                                  A9 CPU-only baseline, achieving an average performance speedup across models of up to 3.4× for
+SystemC                                                      the CNN models and of up to 2.5× for the BERT-based models. Our code is available at https://
+Simulation                                                   github.com/gicLAB/SECDA-TFLite.
+HLS
+                                                                © 2022 The Authors. Published by Elsevier Inc. This is an open access article under the CC BY license
+                                                                                                                        (http://creativecommons.org/licenses/by/4.0/).
+
+
+
+
+1. Introduction                                                                              network (CNN) architecture of ResNets [16], as compared to the
+                                                                                             transformer-based architecture [46] of models such as BERT [11].
+    Deep Neural Networks (DNNs) have demonstrated high accu-                                     Since resources are more limited on edge FPGAs, and DNN
+racy in learning tasks, such as image classiﬁcation [21], speech                             models are large in terms of their memory footprint and com-
+recognition [51] and many more. However, current solutions that                              putational demands, a given DNN is unlikely to ﬁt fully on an
+attempt to deploy DNNs on low-power and resource-constrained                                 accelerator [14]. Thus for DNN inference, the accelerator must op-
+edge devices (e.g., smartphones, tablets, and wearables) are ineﬃ-                           erate in close communication with the CPU, which requires careful
+cient [14], presenting challenges that can span several levels of the                        co-design with the host CPU code to ensure that data is man-
+hardware/software stack to run eﬃciently [44]. To address these                              aged eﬃciently. Therefore, an effective design methodology for a
+ineﬃciencies, hardware-based optimizations have been proposed                                DNN accelerator design should, for a given set of hardware re-
+to reduce DNN inference costs. This active research area includes                            source constraints, produce performant accelerators that effectively
+ISA-level extensions to CPUs and GPUs [27,30], as well as TPUs [20]                          leverage available resources and can respond quickly to changing
+and other custom hardware solutions for FPGAs and ASICs [6,22].                              workload requirements (e.g., introduction of new types of layers).
+    There are a variety of tools available for developing FPGA-                                  To tackle the challenges of designing DNN hardware acceler-
+based DNN accelerators for edge devices [3,25], some of which                                ators, developers can utilize the SECDA methodology [15] (Sys-
+feature model-speciﬁc tuning [28,45,50]. Flexibility is valuable,                            temC Enabled Co-design of DNN Accelerators). A key part of SECDA
+since the layers and sizes of DNNs can vary, especially given the                            is that most hardware design is performed in simulation and can
+rapid introduction of new and novel DNN architectures. Exam-                                 be easily synthesized on real hardware (i.e., an FPGA) for more
+ples of the range of DNNs include the large convolutional layers                             robust testing. The approach uses a uniﬁed codebase and encour-
+of InceptionV3 [41], as compared to the small depth-wise separa-                             ages tight integration of the target Application Framework (i.e., the
+ble convolutions of MobileNets [17]; or the convolutional neural                             DNN framework such as TensorFlow’s [1] TFLite or PyTorch [31]
+                                                                                             Mobile) with the accelerator’s software driver and hardware de-
+                                                                                             sign. The hardware-software co-design of the accelerator driver
+    * Corresponding authors.                                                                 alongside the accelerator reduces the time for deployment to the
+      E-mail address: j.haris.1@research.gla.ac.uk (J. Haris).                               target hardware once the accelerator design is ready for real hard-
+
+https://doi.org/10.1016/j.jpdc.2022.11.005
+0743-7315/© 2022 The Authors. Published by Elsevier Inc. This is an open access article under the CC BY license (http://creativecommons.org/licenses/by/4.0/).
+J. Haris, P. Gibson, J. Cano et al.                                                                 Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+ware evaluation. The uniﬁed codebase is achieved by leveraging
+SystemC [19], which enables low-cost simulation and High-Level
+Synthesis (HLS) to an FPGA.
+    The ﬁrst step in any instantiation of a SECDA-based workﬂow is
+the initial integration with the target Application Framework. This
+instantiation includes sub-steps such as setting up the simulation
+environment and providing a path to oﬄoad host-side computa-
+tions to the accelerator designer. From there, developers can begin
+deﬁning their ﬁrst accelerator designs and follow the iterative de-
+sign loops of SECDA to produce optimized designs.
+    However, our observation is that the number of strong can-
+                                                                               Fig. 1. Overview of the SECDA methodology. Components in the dashed lines corre-
+didate application frameworks for DNN accelerators is limited.
+                                                                               spond to the design in simulation, and components in the dotted lines correspond
+TVM [4], TFLite, TensorRT [8], PyTorch [31] Mobile, and ONNXRun-               to the design running on real hardware. Application Framework and Accelerator Driver
+time [10] constitute some of the most relevant DNN inference                   software are common to both.
+frameworks used today. Thus, various developers creating their in-
+tegration for these frameworks may represent redundant work, as                2. SECDA methodology
+they will all perform the same initialization steps. Due to TFLite’s
+inherent connection with the popular Tensorﬂow ML Framework,                       SECDA (SystemC Enabled Co-design of DNN Accelerators) is a
+and its relatively mature support for features such as quantization,           hardware-software co-design methodology to eﬃciently produce
+sparsity, and custom operations, we decided to develop our SECDA               optimized DNN inference accelerators for edge devices using FP-
+toolkit for development and deployment using TFLite. Therefore,                GAs. SECDA uses SystemC [19] as an accelerator simulation frame-
+in this work, we propose SECDA-TFLite, a new open source toolkit               work, which also allows candidate designs to be iterated upon
+that extends the TFLite DNN framework, such that it can be more                eﬃciently. Using SystemC HLS, we can produce a synthesizable de-
+easily used to develop new DNN hardware accelerators using the                 sign from the same accelerator deﬁnition. The co-design of a soft-
+SECDA design methodology.                                                      ware accelerator driver and a hardware accelerator is achieved by
+    The SECDA-TFLite toolkit leverages the TFLite delegate system              integrating SystemC’s simulation features within the target edge-
+to provide a robust and extensible set of utilities for integrat-              based DNN framework, allowing designers to quickly test potential
+ing DNN accelerators for any DNN operation supported by TFLite.                optimizations such as varying data transfer and tiling strategies.
+Ultimately, this increases hardware accelerator developers’ produc-            Embedding the simulation environment and the hardware accel-
+tivity, as they can begin developing and reﬁning their design more             erator into the same software environment reduces the costs of
+quickly. To aid in this, the toolkit consists of four key compo-               exploring hardware/software co-design trade-offs via simulation
+nents: SystemC Integration, Simulation Proﬁling, Data Communi-                 relative to synthesizing the design on an FPGA with every change.
+cation, and Multi-threading libraries. These provide the essential             Fig. 1 shows a high-level overview of the SECDA methodology, with
+utilities that enable developers to start developing their designs. In         the key components being brieﬂy explained below.
+future, we hope to develop further SECDA toolkits for other popu-
+                                                                               2.1. Software components
+lar DNN frameworks such as TVM, TensorRT, and ONNXRuntime.
+    We demonstrate the utility of SECDA-TFLite with a case study
+                                                                                  The Application Framework is the DNN software framework that
+that provides accelerators for both CNN and transformer-based
+                                                                               runs the target DNN models, from which we oﬄoad work to the
+DNN architectures. We port and improve the two CNN accelerator
+                                                                               accelerator. The Accelerator Driver is the software component in the
+designs from the original SECDA paper [15], integrating and ex-
+                                                                               co-design methodology, the bridge between the Application Frame-
+ploiting the more robust tooling provided by SECDA-TFLite. In ad-
+                                                                               work and the hardware accelerator.
+dition, we bring a new accelerator design targeting the BERT [11]
+family of models, which uses a transformer neural architecture.
+                                                                               2.2. SystemC simulation
+The target device is the PYNQ-Z1 board [32], a platform with a
+dual-core CPU and an edge FPGA. The contributions of this paper
+                                                                                   SystemC Simulation is the cornerstone of the SECDA method-
+include the following:
+                                                                               ology. Using simulation combined with HLS, we can gain insight
+                                                                               into candidate designs. In SECDA, we use testbench and end-to-
+• We propose SECDA-TFLite, a new open source toolkit to enable                 end SystemC Simulation. SystemC Testbench simulation is based
+  the eﬃcient development of custom DNN hardware accelerators                  on unit testing the accelerator design and its components on sets
+  for TFLite, focused on the edge, leveraging the SECDA design                 of input data, which enables developers to iteratively design accel-
+  methodology.                                                                 erator components without running a full workload. End-to-end
+• We describe the key features of the SECDA-TFLite toolkit (sim-               SystemC Simulation runs entire DNN models using our candidate
+  ulation, proﬁling, and data communication utilities) and how it              accelerator designs, with the integration of the Application Frame-
+  integrates with the upstream TFLite framework. previously de-                work via the Accelerator Driver. This tests the correctness of the full
+  veloped using SEDCA with our new toolkit for a newer version                 system and leverages the accelerator’s per-component performance
+  of TFLite, as well as developing a new accelerator design target-            estimates to show metrics for full DNN workloads.
+  ing transformer models.
+• We evaluate the performance of the accelerators developed for                2.3. Design loop
+  our case study using several state-of-the-art DNN models. Our
+  CNN accelerators are comparable to or outperform their original                 The SECDA methodology relies on two different iterative design
+  counterparts, demonstrating that SECDA-TFLite does not intro-                loops to explore the accelerator design space for DNNs. The most
+  duce signiﬁcant overheads compared to a more ad-hoc integra-                 frequently used design loop is iterations in cheap SystemC Sim-
+  tion. For our new BERT accelerator, we outperform the CPU-only               ulation (SW SystemC Simulation) [19], with the second loop be-
+  inference by an average of 2.1× and 2× in terms of inference                 ing hardware benchmarking on FPGAs (HW Execution). Hardware
+  time and energy eﬃciency, respectively.                                      benchmarking requires logic synthesis which is expensive in terms
+
+                                                                         141
+J. Haris, P. Gibson, J. Cano et al.                                                                          Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+
+
+                                                                                         Fig. 3. A simpliﬁed example of a DNN running on TFLite, with some nodes running
+                                                                                         on the CPU, and a group of three running on a delegate.
+
+
+
+                                                                                         BYOC,1 or ONNX Runtime’s ExecutionProvider. Section 3.1.1 gives a
+                                                                                         brief overview of the TFLite delegate system, while Sections 3.1.2
+                                                                                         and 3.1.3 discuss the delegates that SECDA-TFLite provides to de-
+                                                                                         velopers for developing their hardware designs.
+Fig. 2. Overview of the SECDA-TFLite toolkit and how it is used within the SECDA
+design methodology for TFLite.
+                                                                                         3.1.1. TFLite delegate system
+                                                                                             The TFLite delegate system [43] is available in later versions of
+of time, thus SECDA aims to minimize the number of times this oc-                        TFLite with the purpose of providing simpliﬁed support for differ-
+curs. SECDA achieves this by having the majority of the accelerator                      ent hardware and software backends for DNN operations. While
+design performed in low-cost SystemC Simulation, which provides                          TFLite provides some delegates for Android and iOS devices, creat-
+performance estimates of the accelerator design for a given DNN                          ing custom delegates is required for deploying new custom hard-
+model. After a major design iteration, promising designs are fully                       ware accelerators. For DNN inference, TFLite delegates can be used
+synthesized and evaluated on the target FPGA.                                            to oﬄoad individual (or groups of) TFLite operations within a DNN
+                                                                                         model to other backends, including hardware accelerators. Fig. 3
+3. SECDA-TFLite                                                                          shows an example of three operations in a DNN being executed on
+                                                                                         a delegate, with the rest of the operations being run using the de-
+   SECDA is a generic methodology that can be applied to a variety                       fault CPU runtime. In the example, the three nodes are grouped
+of application frameworks (i.e., DNN inference frameworks), with                         together, enabling the potential for further optimizations through
+the ﬁrst step being to provide integration with the target frame-                        the delegate.
+work. However, our observation is that there is a limited number                             In addition, creating custom delegates in TFLite can be cumber-
+of popular DNN inference frameworks, and thus this initial setup                         some and require expertise to connect TFLite with low-level hard-
+step can be reused between accelerator designs deﬁned on the                             ware drivers. Hence, the SECDA-TFLite toolkit provides the bulk
+same framework, further reducing the barriers to developing new                          of the initial delegate system required for developers to imple-
+accelerators.                                                                            ment new DNN hardware accelerator designs following the SECDA
+   SECDA-TFLite is a TFLite speciﬁc toolkit that provides the initial                    methodology.
+development environment when following the SECDA methodol-
+ogy within TFLite, and a set of utilities to aid development. This                       3.1.2. SECDA-TFLite simulation delegate
+enables the developer to begin prototyping and integrating their                             The purpose of the SECDA-TFLite simulation delegate is to allow
+new design with signiﬁcantly reduced initial setup costs. While                          end-to-end simulation as deﬁned within the SECDA methodology
+the original SECDA case study was embedded within TFLite [15],                           within TFLite. The simulation delegate connects TFLite to simulated
+the integration was ad-hoc since it was focused on providing sup-                        DNN accelerator hardware designs. Under SECDA, the SystemC sim-
+port for a single accelerator rather than a generic integration for                      ulation is required to provide a fast evaluation time for changes
+future developers. SECDA-TFLite aims to be a robust open source                          to the accelerator design, enabling veriﬁcation of correctness and
+toolkit for anyone who wants to develop new DNN accelerators                             resource eﬃciency. To this end, the simulation delegate provides
+within TFLite.                                                                           proﬁling tools to the developer in a sub-system called the Simu-
+   The rest of the section expands on the key aspects of SECDA-                          lation Proﬁler, which is described in Section 3.2.2. These proﬁling
+TFLite and how it streamlines FPGA-based DNN accelerator devel-                          tools can be extended to meet the developers’ needs while provid-
+opment for TFLite using the SECDA methodology. Section 3.1 gives                         ing the essential features required.
+context on where the integration with TFLite occurs, Section 3.2                             The simulation delegate is also used to co-design the acceler-
+describes the 4 main components of the toolkit, and Section 3.3                          ator driver, which is used to communicate with the accelerator.
+discusses the toy accelerator design that we provide as a starting                       The accelerator driver is responsible for managing aspects such as
+point for developers, which leverages all features of the SECDA-                         tiling strategies, data preparation, output data unpacking, control
+TFLite toolkit.                                                                          ﬂow, and generating accelerator instructions. Overall the eﬃciency
+                                                                                         of the accelerator driver can be very impactful on the overall run-
+3.1. SECDA-TFLite delegates                                                              time performance [47,49], hence why the co-designing of the ac-
+                                                                                         celerator and the accelerator driver is prioritized within the SECDA
+   The SECDA-TFLite toolkit provides integration with the TFLite                         methodology.
+DNN inference framework and provides a starting point for devel-
+opers to produce new DNN hardware accelerators. This integra-                            3.1.3. SECDA-TFLite FPGA delegate
+tion exploits TFLite’s so-called “delegate” system, where operations                         The purpose of the FPGA delegate is to provide the interface to
+from DNNs can be eﬃciently oﬄoaded to the target accelerator                             versions of the accelerator running on real hardware, namely an
+while still providing the original CPU inference for non-accelerator
+layers. Fig. 2 shows an overview of the key aspects SECDA-TFLite’s
+integration in TFLite. For future SECDA toolkits targeting other                          1
+                                                                                             “Bring Your Own Codegen” https://tvm.apache.org/2020/07/15/how-to-bring-
+frameworks, we will exploit similar subsystems such as TVM’s                             your-own-codegen-to-tvm.
+
+
+                                                                                   142
+J. Haris, P. Gibson, J. Cano et al.                                                           Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+
+// SystemC Accelecrator.h                                                    capture from the accelerator and software driver, along with com-
+// Define profiling for hardware accelerator                                 mon metrics developers will be interested in, such as the number
+ClockCycles *total = new ClockCycles("total", true);
+                                                                             of clock cycles.
+ClockCycles *read = new ClockCycles("read", true);
+ClockCycles *compute = new ClockCycles("compute", true);                        Listing 1 shows an example of how a developer can use the
+ClockCycles *send = new ClockCycles("send", true);                           simulation proﬁler to capture various clock cycle metrics for their
+std::vector<Metric *> profiling_vars = {total, read,                         hardware accelerator design. This saves the developer time by not
+compute, send};
+// --------------------------------------------------------                  having to deﬁne, capture, and process common proﬁling metrics
+// C++ SimulationDelegate.cc                                                 manually. However, the simulation proﬁler is extensible to bespoke
+// Save profile for target hardware module after simulation                  metrics not deﬁned by SECDA-TFLite, such as accelerator instruc-
+profile.saveProfile(accelerator.profiling_vars);
+...                                                                          tion count. In addition, the simulation proﬁler provides an export
+...                                                                          function to a CSV ﬁle for analysis.
+// Save all profiled data to csv
+profile.saveCSVRecords(profile_output_file_name);
+                                                                             3.2.3. Data communication
+Listing 1: Example of using the Simulation Proﬁler to deﬁne, proﬁle              Edge FPGA-based DNN accelerators require a high degree of
+and export speciﬁc clock cycle metrics across simulation.                    data transfer between on-chip and off-chip memory, as the on-
+                                                                             chip memory will have insuﬃcient capacity to store all the weight
+FPGA. The simulation delegate connects TFLite to the DNN accel-              and input data required through inference. Hence, during infer-
+erator hardware designs on an FPGA. Under SECDA, the purpose                 ence, new sets of data need to be sent to the accelerator to be
+of running on real hardware is to identify bottlenecks that are              processed, and the resultant data needs to be transferred back to
+not revealed through simulation, for instance, the impact of off-            the main memory. The Advanced eXtensible Interface (AXI) is the
+chip memory accesses. To this end, SECDA-TFLite provides the Data            standard data interface for data movement between the FPGA and
+Communication library, discussed in Section 3.2.3. This provides ap-         ARM CPU cores. Within SECDA-TFLite, we provide a simple AXI
+proaches for the designer to convert simulation constructs deﬁned            API to allow the designer to quickly implement data transfers be-
+for data communication into real hardware AXI data transfer im-              tween CPU and accelerator through the three main types of AXI
+plementation. Similarly, accelerator driver code can be threaded to          data transfers: AXI4, AXI4Lite, and AXI-Stream. Much as with the
+improve the CPU-side performance, thus SECDA-TFLite provides a               other components of the SECDA-TFLite toolkit, this avoids the need
+Multi-Threading API (see Section 3.2.3).                                     for the hardware developer to deﬁne their own data communica-
+                                                                             tion methods while still providing the ability to adapt the system
+3.2. Toolkit                                                                 if required.
+
+   Along with the two TFLite delegates, which provide starting               3.2.4. Multi-threading API
+points for the integration and development of DNN hardware ac-                   The multi-threading API consists of simple classes which help
+celerator designs with TFLite, the SECDA-TFLite toolkit also pro-            the delegate developer to deﬁne CPU-side tasks that need to be
+vides four core components: SystemC integration, Simulation Pro-             performed in a multi-threaded fashion. Most commonly, this will
+ﬁler, Data Communication, and Multi-threading API; which helps               be in the accelerator driver, which needs to eﬃciently transfer data
+the designer to develop their hardware designs. We describe the              between the hardware accelerator and TFLite. The API allocates
+four components below.                                                       tasks to worker threads to execute. While threading is not required
+                                                                             to improve the performance of the accelerator, it can improve the
+3.2.1. SystemC integration                                                   performance of any computationally expensive calls, such as data
+    SystemC end-to-end simulation is key to the SECDA methodol-              packing and unpacking to reduce the bottleneck of data prepara-
+ogy, however TFLite does not natively support the SystemC simu-              tion and storing. In addition, the API does not exclude the use of
+lation environment. Thus, with SECDA-TFLite, we deﬁne a software             other common threading libraries, however, it is provided so de-
+library within the TensorFlow Bazel [9] workspace, which can be              velopers can beneﬁt from multi-threading in the context of TFLite
+included as a dependency when compiling any TensorFlow binaries              without having to produce a custom solution.
+and delegates. This provides the user with the necessary compo-
+nents for running SystemC simulation, enabling the SystemC API               3.3. Template delegate and SystemC DMA-engine
+to initialize and bind hardware modules deﬁned in SystemC to the
+simulation environment via the delegate calls.                                   Along with the SECDA-TFLite toolkit, we provide a set of simu-
+    As well as reducing the work developers must do to integrate             lation and FPGA delegates for a toy accelerator. This simple design
+SystemC, we also provide the SystemC integration API that allows             can serve as a quick starting point for developers, as well as show-
+developers to deﬁne data transfer between the simulated accelera-            case the usage and main features of SECDA-TFLite. The simulation
+tor and the TFLite allocated data tensors. Thus, a key beneﬁt of the         and FPGA delegate also highlight the differences between the sim-
+SystemC integration library is that we can ensure SystemC simula-            ulation driver and the actual AXI-based FPGA driver. We also pro-
+tion constructs are easily accessible throughout the delegate code,          vide a hardware deﬁnition of a simple DMA engine that can be
+with standard boilerplate code predeﬁned for TFLite.                         used to simulate any data communication using the AXI-Stream
+                                                                             interface.
+3.2.2. Simulation proﬁler
+    End-to-end SystemC simulation can be used to quickly evalu-              4. Case study
+ate the potential performance impact of changes to the hardware
+and software components of the accelerator design, as well as ver-               To demonstrate the value of the SECDA-TFLite toolkit and how
+ifying the correctness of the implementation. In order to proﬁle             it provides a foundation for eﬃciently developing DNN accelerators
+the end-to-end simulation, the developer needs to add additional             within TFLite using the SECDA methodology, we develop three dif-
+code to keep track of hardware and software metrics (such as sim-            ferent FPGA-based DNN accelerator designs targeting Convolutional
+ulated clock cycles spent), throughout the end-to-end DNN infer-             and BERT-based DNN models.
+ence. SECDA-TFLite provides a system called the simulation proﬁler,              We develop the designs for resource-constrained edge devices
+which provides a method to deﬁne the different types of metrics to           such as our target device, the PYNQ-Z1 board. For Convolutional
+
+                                                                       143
+J. Haris, P. Gibson, J. Cano et al.                                                                    Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+                                                                                     target accelerator, specifying features such as the operation type(s)
+                                                                                     they want to accelerate.
+                                                                                        As in a typical SECDA workﬂow, for the ﬁrst iteration of devel-
+                                                                                     opment, the developer may deﬁne a native C++ implementation
+                                                                                     of the target operation. The native C++ implementation can be
+                                                                                     a useful starting point from which the designer can develop the
+                                                                                     hardware design. Over time, the developer can replace this stub
+                                                                                     with SystemC hardware deﬁnitions, producing a viable ﬁrst accel-
+     Fig. 4. Runtime model, common for all accelerators and DNN model types.         erator design.
+
+
+Neural Network (CNN) models, we port, improve, and integrate                         4.1.2. SystemC simulation co-design/co-veriﬁcation
+the Vector MAC (VM) and Systolic Array (SA) based-designs, which                         After adding simple SystemC constructs to our accelerator mod-
+were previously deﬁned within the original SECDA case study [15],                    ule, we develop hardware components such as hardware buffers
+using the SECDA-TFLite toolkit. Since the original case study, TFLite                or processing units in SystemC to replace the initial implemen-
+has changed signiﬁcantly (from v2.2, to v2.7+), thus the newly de-                   tation. Through developing the simulation testbench, a part of
+ﬁned accelerators now target signed 8-bit inference rather than                      the SECDA methodology, we implement hardware components for
+unsigned 8-bit inference used in earlier versions of TFLite, which                   computing the target operation (e.g., weight buffers, multipliers).
+has been deprecated. Thus, our accelerators use signed 8-bit quan-                   Using the testbench and the end-to-end simulation environment,
+tized DNN models, a popular machine learning approach that can                       we go through several iterations where we ﬁne-tune the design
+reduce the inference time with a low accuracy penalty [52].                          of our accelerator components. This ﬁne-tuning is used to ensure
+    We accelerate convolutional layers, which in TFLite are im-                      each hardware component is eﬃcient in terms of the hardware
+plemented using the GEMM convolution algorithm. Thus, we de-                         resources utilized and clock cycles spent. Additionally, this also
+velop the aforementioned custom accelerators and their respective                    includes making sure that the overall behavior of the accelerator
+drivers to reduce the inference time of the model. For models                        architecture is eﬃcient and that no component is creating a bot-
+in the BERT family, we note that they contain high-level DNN                         tleneck.
+layer structures commonly referred to as transformer layers. How-                        To help perform this ﬁne-tuning, we can use the proﬁling tool
+ever, these transformer layers can be decomposed into several                        within SECDA-TFLite, as discussed in Section 3.2.2. Our pre-deﬁned
+Matrix Multiplication operations, which are represented as Fully                     metrics, such as buffer utilization or clock cycle counts, can be
+Connected (FC) layers within TFLite models. From our experiments,                    used, or custom metrics can be deﬁned. Using these metrics, the
+these FC layers are the most expensive in terms of computational                     developer is able to adapt the hardware design and software driver
+requirements taking up to 66% of the overall inference time. Thus                    iteratively. For example, reducing the number of clock cycles or
+for BERT-based models, we develop a new GEMM-based accelera-                         changing the behavior of the Accelerator Driver to improve data re-
+tor design targeted to accelerate the FC layers within TFLite.                       shaping.
+    Fig. 4 shows the execution ﬂow when performing DNN infer-
+ence using our custom accelerators. The oﬄoading of the compu-                       4.1.3. Design loop
+tation to our accelerators is integrated through TFLite delegates,                       SECDA-TFLite provides developers with the utilities required to
+which we develop using the SECDA-TFLite toolkit. We describe the                     quickly instantiate an accelerator development environment. Once
+improved development environment made possible through the                           this is done, the main design loops of SECDA begin, where devel-
+SECDA-TFLite toolkit and how it is used throughout the case study                    opers switch back and forth between evaluation on both simulated
+and provide details of the designs in the following sections.                        and FPGA-synthesized versions of their hardware designs, noting
+    In Section 4.1, we give a brief overview of how the SECDA                        bottlenecks and making design iterations. A key beneﬁt of using
+design methodology is followed when using SECDA-TFLite. In Sec-                      the SECDA-TFLite toolkit is that switching between simulation and
+tion 4.2 we discuss our three accelerator designs, with Section 4.3                  FPGA evaluation is simpliﬁed by leveraging the delegate system.
+giving details of their components. In Section 4.4, we brieﬂy dis-
+cuss some of the relevant features of the accelerators’ supporting                   4.2. Accelerator designs
+software.
+                                                                                         Following the workﬂow described in Section 4.1, we developed
+4.1. SECDA-TFLite workﬂow                                                            and integrated three hardware accelerator designs within SECDA-
+                                                                                     TFLite. All three accelerator designs follow an output-stationary
+    To develop new accelerators using the SECDA methodology, we                      dataﬂow approach [23], which was chosen to remove the need to
+need to instantiate the development environment within the ap-                       store many intermediate results on valuable on-chip memory, or
+plication framework so that we can load and run models, as well                      incur costs associated with storing them off-chip. From the orig-
+as run simulations and synthesis of our candidate hardware de-                       inal SECDA case study, both the Vector Mac (VM) and Systolic
+signs. As discussed in Section 3, SECDA-TFLite provides the in-                      Array (SA) designs have been updated to support per-axis quanti-
+stantiation of the SECDA methodology within TFLite, thus avoiding                    zation, as well as the signed-integer quantization scheme required
+many manual steps. Once this occurs, the developer can follow                        by newer versions of TFLite. The new FC-GEMM accelerator used
+the SECDA methodology to develop and deﬁne their chosen ac-                          for the transformer model was developed entirely from scratch us-
+celerators, leveraging the utilities available in SECDA-TFLite. In the               ing the SECDA-TFLite toolkit. Table 1 contains the resource utiliza-
+following sections, we brieﬂy give an overview of how we did this                    tion for each accelerator design, which was estimated after HLS;
+for our case study.                                                                  all three designs were conﬁgured to run at 200 MHz. Note that al-
+                                                                                     though the number of DSPs varies across designs, all three designs
+4.1.1. Initialization                                                                contain the same number of MAC processing elements (PEs); due
+    After setting up their environment using the utilities provided                  to DSP limitations, some of the PEs are instantiated using LUTs in-
+by SECDA-TFLite (as described in Section 3.2.1), the developer uses                  stead of DSPs. The following sections give a brief overview of each
+the SECDA-TFLite simulation delegate to make a delegate for their                    accelerator design.
+
+                                                                               144
+J. Haris, P. Gibson, J. Cano et al.                                                                   Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+           Table 1
+           PYNQ Z1 FPGA resources utilized per accelerator design.
+
+              Accelerator \ Resource   BRAM     DSP     FF           LUT
+                    Vector Mac         221      188     61127        50298
+                   Systolic Array      160      196     59585        33139
+                     FC-GEMM           224      164     35580        26585
+
+
+
+4.2.1. Vector mac design (VM)
+    Fig. 5 shows an overview of the VM accelerator design that con-
+sists of four SIMD-style compute units, which we refer to as GEMM
+Units. We are limited to four GEMM Units by the resource con-
+straints of the target device PYNQ-Z1. Each GEMM Unit broadcasts
+sets of weights and inputs to its internal MAC Units to produce a
+4 × 4 output tile. Each output value is calculated using a set of
+four MAC Units, with the intermediate results reduced to the ﬁnal
+output value through an adder tree. For off-chip communication,
+the design uses the AXI-Stream interface, leveraging utilities from                       Fig. 5. Vector Mac accelerator design, featuring four GEMM Units.
+
+SECDA-TFLite’s Data Communication module. The AXI-Stream in-
+terface enables a simpler accelerator design that does not require                 design methodology, especially in DNNs where a given design may
+specialized instructions.                                                          lose relevance quickly due to novel DNN workloads emerging. Next
+                                                                                   is a brief description of the major components.
+4.2.2. Systolic array design (SA)
+    Fig. 6 shows an overview of the SA accelerator design. The de-                 4.3.1. The scheduler
+sign contains a single Compute Unit built as a 16 × 16 MAC-based                       The Scheduler orchestrates computations that occur within the
+systolic array, where each MAC Unit accumulates towards a sin-                     processing units of each design. For the VM design, the Scheduler
+gle output value. MAC Units work by reading and storing the input                  assigns work to each GEMM Unit, broadcasting weight data tiles to
+and weight values of the neighboring MAC Units into their own                      all GEMM Units and ensuring maximum weight data tile reuse to
+registers. Hence, the systolic array moves input and weight values                 minimize redundant loads. For the SA design, the Scheduler feeds
+vertically and horizontally, respectively, once at the start of each               input and weight data to the corresponding data queues, which
+step. The new data for the starting row and column of the MAC                      feed the outer MAC Units within the array. For both the VM and
+Units are read from a set of 32 data queues which are ﬁlled by                     the SA designs, the Scheduler transfers quantization parameters for
+the scheduler. Similar to the VM design, the SA design utilizes the                each data tile to the Post Processing Units. For the FC-GEMM de-
+AXI-Stream interface for data communication.                                       sign, the Scheduler simply decodes the compute instructions and
+                                                                                   directs the MAC Array to perform the GEMM computation.
+4.2.3. Fully connected GEMM accelerator (FC-GEMM)
+    Fig. 7 shows an overview of the FC-GEMM accelerator design,                    4.3.2. The input handler
+which we use to accelerate FC layers within transformer models                         The Input Handler is only found in the VM and SA designs, as
+such as BERT. The data movement between main memory and on-                        the FC-GEMM design has its own way of handling input data. The
+chip memory is performed with the AXIM interface, thus allowing                    component receives all data sent by the driver from main mem-
+the accelerator to directly access the main memory to load and                     ory via the AXI-DMA engine, as shown by the “AXI” component in
+store data. The AXIM interface decreases the need for complicated                  Fig. 4. Metadata added by the driver is used to direct the incom-
+data packing and ordering from the accelerator driver, which is                    ing data to the appropriate accelerator buffers. The arrangement of
+otherwise required by the two previous designs that used the AXI-                  the buffers varies between both VM and SA designs. The VM de-
+Stream interface. This comes at the cost of potentially higher data                sign makes use of local buffers within each GEMM Unit to store
+transfer latency.                                                                  all input values and the active tile of weight data, with the global
+    The design contains ﬁve key hardware modules: Fetch, Load,                     buffers used for storing all weights tiles. The SA design only uses
+Scheduler, Compute, and Store Units. For further details on these                  global buffers for both input and weight data. Additionally, the In-
+modules, refer to Sections 4.3 and 4.3.5. The computation is per-                  put Handler for both VM and SA designs unpacks and stores the
+formed by a single Compute Unit, that contains a 4 × 4 × 16 MAC                    quantization parameters required for post-processing.
+array. For FC-GEMM, we opt for a single large Compute Unit as
+the BERT models we target consistently contain large MatMul di-                    4.3.3. Post processing unit (PPU)
+mensions, which ensure the Compute Unit is fully utilized during                       The PPU is only used in the VM and SA designs, although the
+GEMM, as opposed to multiple smaller compute units which are                       FC-GEMM’s Store component performs some of the same functions.
+more eﬃcient for smaller sized GEMM more prevalent in CNN                          The PPU receives int32 output tiles from their adjacent process-
+models. This additionally simpliﬁes the work of the Scheduler Unit                 ing unit and applies the post-processing pipeline to obtain the
+as it only needs to decode the compute instructions for a single                   quantized int8 result tiles. Due to the change in the quantiza-
+Compute Unit.                                                                      tion scheme from earlier TFLite versions, the PPU was updated
+                                                                                   to read additional quantization parameters (e.g., the axis scaling
+4.3. Accelerator components                                                        factor) and applies them per output tile. By performing the post-
+                                                                                   processing steps within the accelerator rather than the CPU, we
+   Our accelerator designs are constructed with a variety of basic                 reduce the size of our output data by a factor of 4, which trans-
+components, developed and tested both individually in the Sys-                     lates to signiﬁcant inference time savings.
+temC testbench and together in end-to-end simulation. All three                        Additionally, the PPU performs all other functionality required
+designs contain similar components, although their behavior and                    by the quantization algorithm that needs to be applied to the out-
+connections vary. Adapting, reusing, and recomposing these com-                    puts, including bias addition, scaling, and applying the activation
+ponents for new designs is a valuable feature of any hardware                      function. For the VM design, there are multiple smaller PPUs that
+
+                                                                             145
+J. Haris, P. Gibson, J. Cano et al.                                                                          Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+
+
+                                                                                               Fig. 7. FC-GEMM accelerator design, featuring a single Compute Unit.
+
+
+                                                                                        4.4.1. Convolutional layers
+                                                                                            The VM and SA accelerators both target the same operation
+                                                                                        type, namely convolutional layers. Hence, the two designs share
+        Fig. 6. Systolic Array accelerator design, featuring a 16x16 MAC Array.         very similar driver software. First, the accelerator driver applies the
+                                                                                        im2col operation to the input tensor, which is a required step for
+                                                                                        our deﬁnition of GEMM convolution. Next, the accelerator driver
+process the output from each GEMM Unit, this ensures the GEMM
+                                                                                        maps the data into the format required by our accelerator designs,
+Units can move to the next set of computations without waiting
+                                                                                        coordinates transfer to the accelerator, and receives the processed
+for PPU Units to become available. The PPU outputs are combined
+                                                                                        output data. Note that the key difference between the drivers for
+later by the Output Crossbar. In comparison, the SA design contains
+                                                                                        the VM design and the SA design is the handling of output data,
+a single PPU that processes all the 16 × 16 output tiles and sends
+                                                                                        as the output layouts differ.
+them back to the main memory.
+                                                                                            We pipelined the execution of the operations within the GEMM
+                                                                                        driver across multiple batches of GEMM operations within each
+4.3.4. Output crossbar
+                                                                                        layer to ensure that the CPU is not idle while the accelerator is
+    The Output Crossbar is unique to the VM design and is used to
+                                                                                        processing inputs. In later design iterations, we found that the
+collect the output tiles from all PPUs. It rearranges the tiles such
+                                                                                        bottleneck was no longer the accelerator’s GEMM operations, but
+that the results are sent back to the main memory in the desired
+                                                                                        instead, it was the quantization and other post-processing steps,
+order (i.e., row-major ordering with a striding factor of 4).
+                                                                                        which were originally performed on the CPU. Hence we moved
+                                                                                        these post-processing steps to the accelerator with the creation of
+4.3.5. FC-GEMM speciﬁc hardware
+                                                                                        the PPU (see Section 4.3.3), with the driver managing the acceler-
+    The FC-GEMM design differs signiﬁcantly from the VM and SA
+                                                                                        ator’s new functionality.
+designs, and it is a completely new accelerator design in this work.
+It features ﬁve key components: Fetch, Load, Scheduler, Compute,
+                                                                                        4.4.2. Fully connected layers
+and Store Units.
+                                                                                            The driver for the FC-GEMM accelerator has a number of key
+                                                                                        differences since it targets a different operation type than the VM
+• The Fetch Unit receives control signals to start the accelerator
+                                                                                        and SA designs. However, ultimately it performs the same function,
+  along with the number of instructions to load from main mem-
+                                                                                        namely processing data passed between TFLite and the accelerator
+  ory.
+                                                                                        and vice-versa. In addition, since the accelerator reads and writes
+• The Load Unit receives instructions from the Fetch Unit to load
+                                                                                        host memory directly, the driver needs to identify and pass the
+  data into either input, weight, or bias buffers. The instruction
+                                                                                        relevant memory addresses to the accelerator.
+  contains the main memory address along with the size and
+                                                                                            Overall, the key responsibilities of the FC-GEMM accelerator’s
+  stride of the data that needs to be loaded.
+                                                                                        driver are: i) Computing quantization parameters and managing
+• The Scheduler component is discussed in Section 4.3.1.
+                                                                                        the bias and activation function metadata, which will be passed
+• The Compute Unit is a 4 × 4 × 16 MAC array, which simpliﬁes
+                                                                                        to the accelerator; ii) Padding and copying TFLite inputs tensors to
+  the data orchestration within the accelerator.
+                                                                                        memory mapped input buffers; iii) Generating the instructions re-
+• The Store Unit receives output data from the Compute Unit, and                        quired for the accelerator to compute the given FC layer; iv) Copy-
+  similarly to the PPU, performs post-processing steps, including
+                                                                                        ing back computed results from the memory mapped output buffer
+  quantization, bias addition, and application of the ReLU activa-
+                                                                                        to the TFLite outputs tensors; v) Managing all the accelerator con-
+  tion function. The Store Unit reads instructions from the Fetch
+                                                                                        trol signals, such as initializing the accelerator and waiting for the
+  Unit to get the destination address within the host-side mem-
+                                                                                        accelerator to ﬁnish the computation.
+  ory to write back the processed data and ﬁnally coordinates this
+  data transfer to the main memory using AXI4M.
+                                                                                        5. Evaluation
+
+                                                                                        5.1. Experimental setup
+4.4. Accelerator software
+                                                                                            We evaluate the three accelerator designs described in our case
+   For each accelerator design, there is a need for the software                        study (see section 4.2) on the PYNQ-Z1 board, which includes an
+driver to communicate with the accelerator and ensure the correct                       edge FPGA and a 650 MHz dual-core ARM Cortex-A9 CPU. We uti-
+instructions and data are passed to the accelerator. Additionally,                      lize the TFLite Model Benchmarking tool2 to run all experiments.
+careful co-design of the accelerator driver and accelerator hard-
+ware is required to optimize the performance effectively. In this
+section, we give a brief overview of the software driver used in                         2
+                                                                                           https://github.com/tensorﬂow/tensorﬂow/tree/master/tensorﬂow/lite/tools/
+our three designs.                                                                      benchmark.
+
+
+                                                                                  146
+J. Haris, P. Gibson, J. Cano et al.                                                                                Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+Table 2                                                                                   Table 3
+Details on the DNN models used throughout our evaluation. For CNN models, CONV            Inference time (milliseconds, speedup) and energy consumption (joules, savings)
+layers are shown and for BERT models, FC layers are shown.                                for the seven CNN models under study when using one or two CPU threads and
+                                                                                          the accelerator designs.
+        Model            Layers       MACs (M)   Parameters (M)   Model Size (MB)
+                                                                                           DNN             Hardware      TCONV     TNon-CONV       Total time         Energy
+    MobileNetV1            14           569            4.2              11.4
+    MobileNetV2            35           300           3.8              12.8                               CPU-1t          566         165         732     1.0x     2.05      1x
+
+
+
+
+                                                                                            MobileNetV1
+     InceptionV1           57          1502            6.6              20.5                              CPU-1t + VM     107         164         271     2.7x     0.79     2.6x
+     InceptionV3           94          5725           23.9              75.2                              CPU-1t + SA     107         164         271     2.7x     0.83     2.5x
+       ResNet18            20          1800           11.5              30.5                              CPU-2t          288         103         391     1.0x     1.26     1.0x
+       ResNet50            54          3,800          25.6              61.5                              CPU-2t + VM     107         102         209     1.9x     0.65     1.9x
+    EﬃcientNet-L           61          2,550          13.0             42.6                               CPU-2t + SA     107         101         208     1.9x     0.65     1.9x
+      MobileBert          362          2,850          25.3             345.4
+                                                                                                          CPU-1t          430         204         634     1.0x     1.84      1.0x
+        Albert            554          2,609          11.0             178.3
+
+
+
+
+                                                                                            MobileNetV2
+                                                                                                          CPU-1t + VM     124         203         327     1.9x     0.94       2x
+                                                                                                          CPU-1t + SA     126         199         325     1.9x     0.94       2x
+                                                                                                          CPU-2t          219         128         347     1.0x     1.08      1.0x
+First, we benchmark seven widely used CNN models quantized                                                CPU-2t + VM     124         128         252     1.4x     0.76      1.4x
+to signed 8-bit integers: MobileNetV1 [17], MobileNetV2 [36], In-                                         CPU-2t + SA     126         127         253     1.4x     0.76      1.4x
+ceptionV1 [40], InceptionV3 [41], ResNet18, ResNet50 [16], and                                            CPU-1t          1300         70        1370     1.0x     3.64     1.0x
+
+
+
+
+                                                                                            InceptionV1
+EﬃcientNet-Lite [42], all trained for the ImageNet dataset [35]. For                                      CPU-1t + VM     291          67        358      3.8x     1.08     3.4x
+each CNN model, we evaluate CPU-only inference times in TFLite                                            CPU-1t + SA     254          66        320      4.3x     1.01     3.6x
+                                                                                                          CPU-2t          687          72         759     1.0x     2.05     1.0x
+using one and two CPU threads, taking the median of 100 runs
+                                                                                                          CPU-2t + VM     291          67        358      2.1x     1.08     1.9x
+to compare against our VM and SA designs implemented through                                              CPU-2t + SA     255          66        321      2.4x     1.01     2.0x
+the TFLite delegate system. We then benchmark two popular BERT
+                                                                                                          CPU-1t          5182        312        5494     1.0x     15.44    1.0x
+models quantized to signed 8 bits integers: MobileBert [38] and Al-
+
+
+
+                                                                                            InceptionV3
+                                                                                                          CPU-1t + VM     1213        283        1496     3.7x     4.72     3.3x
+bert [24], both deﬁned for the SQAUD dataset [34] with sequence                                           CPU-1t + SA     1001        279        1280     4.3x     4.32     3.6x
+lengths of 384 and 128 for the respective models. For the CNN                                             CPU-2t          2673        310        2983     1x.0      9.04    1.0x
+models, in addition to comparisons against our CPU-only baseline,                                         CPU-2t + VM     1215        281        1496     2.0x     4.75     1.9x
+                                                                                                          CPU-2t + SA     1003        277        1280     2.3x     4.25     2.1x
+we compare our performance against a state-of-the-art VTA accel-
+                                                                                                          CPU-1t          1680         53        1733      1x      3.67     1.0x
+erator on the same device, as discussed later in Section 4.4. For
+                                                                                                          CPU-1t + VM      558         48         606     2.9x     1.80     2.0x
+each BERT model, we again evaluate CPU-only inference times in                                            CPU-1t + SA      356         46         402     4.3x     1.30     2.8x
+                                                                                             ResNet18
+
+
+
+
+TFLite using one and two CPU threads, taking the median of 100                                            CPU-1t + VTA      -           -        1369     1.3x     3.28     1.1x
+runs to compare against our FC-GEMM accelerator. Table 2 con-                                             CPU-2t           876         53         929     1.0x     2.45     1.0x
+tains some key details of all the DNN models used throughout our                                          CPU-2t + VM      558         49         607     1.5x     1.76     1.4x
+                                                                                                          CPU-2t + SA      356         46         402     2.3x     1.30     1.9x
+experiments.
+                                                                                                          CPU-2t + VTA      -           -        737      1.3x     1.51     1.6x
+    Note that non-accelerated TFLite layers for both sets of bench-
+                                                                                                          CPU-1t          3200        475        3675     1.0x     10.08    1.0x
+marks use their native C++ implementations and are compiled
+                                                                                                          CPU-1t + VM     798         328        1126     3.3x     3.35     3.0x
+with the recommended TFLite optimizations for the target plat-                                            CPU-1t + SA     588         324         912     4.1x     2.84     3.5x
+                                                                                            ResNet50
+
+
+
+
+form. This included enabling NEON-based vector instructions, mul-                                         CPU-1t + VTA      -          -         1759     2.1x     4.39     2.3x
+tithreading, and utilizing the gemmlowp [12] backend library. Con-                                        CPU-2t          1648        410        2058     1.0x     5.76     1.0x
+                                                                                                          CPU-2t + VM     799         328        1127     1.8x     3.31     1.7x
+versely, our accelerated layers use custom-designed CPU-side ac-
+                                                                                                          CPU-2t + SA     586         324         910     2.3x     2.84     2.0x
+celerator drivers (see Section 4.4) that include handwritten soft-                                        CPU-2t + VTA      -          -         1036     2.0x     2.81     2.1x
+ware optimizations (e.g., vector instructions) developed using the
+                                                                                                          CPU-1t          2665       1230        3895     1.0x     10.98    1.0x
+SECDA-TFLite toolkit. We gather energy metrics using a COOWOO
+                                                                                            EﬃcentNet-L
+
+
+
+
+                                                                                                          CPU-1t + VM      566       1241        1807     2.2x     5.33     2.1x
+digital USB power meter [7].                                                                              CPU-1t + SA     555        1225        1780     2.2x     5.44     2.0x
+                                                                                                          CPU-2t          1335        667        2002     1.0x      6.12    1.0x
+5.2. CNN results                                                                                          CPU-2t + VM     567         650        1217     1.6x     3.78     1.6x
+                                                                                                          CPU-2t + SA     555         651        1206     1.7x     3.92     1.6x
+
+    Table 3 shows the breakdown of inference time and energy con-
+sumption for the CNN models under study for a single image using
+the CPU with one (CPU-1t) and two (CPU-2t) threads and the two                            each convolutional layer performs fewer MACs per input), Incep-
+accelerator designs (VM and SA) with a stddev of 0.5%. The time is                        tionV1’s standard convolutions have greater potential for GEMM
+split between convolutional layers (TCONV ), which our accelerators                       acceleration since the relative cost of its data preparation stage is
+target, and all other layers (TNon-CONV ), which run on the CPU.                          smaller. Additionally, for InceptionV1, InceptionV3, ResNet18, and
+                                                                                          ResNet50, we observed negligible speedups for multi-threaded ex-
+5.2.1. Performance across models                                                          ecution relative to the other models due to the larger number
+    For the VM accelerator, we observe an average speedup across                          of GEMM operations, coupled with our pipelined execution. This
+models of 2.9× and 1.8× and an average energy saving of 2.6×                              means that the CPU-side latency, due to data format conversions,
+and 1.7× for one and two threads, respectively, in each case when                         is “hidden” by the accelerator’s computation, and thus results in
+compared to CPU-only inference. Similarly, for the SA accelerator,                        minimal beneﬁts from two threads.
+we observe an average speedup across models of 3.4× and 2.0×
+and an average energy saving of 2.9× and 1.9× for one and two                             5.2.2. Performance breakdown
+threads, respectively, in each case when compared to CPU-only in-                             We observe less speedup and energy savings with dual-thread
+ference.                                                                                  execution as expected, since the compute capacity of the CPU dou-
+    We also observe that InceptionV1 achieves the best speedup                            bles while both accelerator designs remain the same. However, our
+relative to the CPU-only version, with 3.8× and 2.1× speedup for                          accelerated runtime using two threads improves inference time
+one and two threads, respectively for VM, and 4.3× and 2.4×                               since the CPU-side Accelerator Driver can leverage threads. While
+respectively for SA. Compared to MobileNetV1 and MobileNetV2,                             analyzing our designs, we observed that we hit a threshold for
+which feature depthwise separable convolutions (meaning that                              performance gains achieved by our hardware designs, with the
+
+                                                                                    147
+J. Haris, P. Gibson, J. Cano et al.                                                                             Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+Table 4                                                                                    compute capacity of the CPU doubles while the accelerator designs
+Inference time (seconds, speedup) and energy consumption (joules, savings) for the         remain the same.
+two BERT models under study when using one or two CPU threads and the FC-
+                                                                                              Comparing the performance of the two models, we ﬁnd that the
+GEMM accelerator.
+                                                                                           accelerator provides a 3.1× speedup for Albert while only provid-
+   DNN               Hardware         TFC    TNon-FC    Total time      Energy             ing a 1.9× speedup for MobileBert for single thread execution. We
+                                                                                           perform further analysis of the single thread inference of the two
+     MobileBert
+
+
+
+
+                  CPU-1t              8.62    3.42     12.04   1.0x   3.02   1.0x
+                  CPU-1t + FC-G       2.74    3.41      6.15   2.0x   1.58   1.9x          models to identify the reason for the difference in performance
+                  CPU-2t              4.44    3.47      7.91   1.0x   2.09   1.0x
+                  CPU-2t + FC-G       2.64    3.39     6.04    1.3x   1.62   1.3x
+                                                                                           improvement between the two models while using the accelerator.
+                                                                                              We observe that the time spent during inference on FC layers
+                  CPU-1t              9.88    2.59     12.46   1.0x   3.13   1.0x
+                                                                                           goes from 79% to 36% when comparing CPU-only inference against
+     Albert
+
+
+
+
+                  CPU-1t + FC-G       1.42    2.57      4.00   3.1x   1.08   2.9x
+                  CPU-2t              4.47    3.07      7.54   1.0x   2.02   1.0x          accelerated inference for Albert. Similarly, FC layers inference time
+                  CPU-2t + FC-G       1.40    2.57     3.96    1.9x   1.08   1.9x          percentage goes from 72% to 46% for MobileBert. These percentage
+                                                                                           shifts highlight that when accelerated, the remaining layers of the
+                                                                                           models become the majority of the inference time, especially for
+bottleneck for inference performance shifting to two other areas.                          Albert.
+Namely, (i) CPU-side CONV data preparation and result unpacking;                              We investigate further and break down how the FC layers are
+(ii) and non-accelerated layers.                                                           delegated during inference utilizing the accelerator. Note that the
+    For (i), breaking down the single-threaded CONV time for VM,                           FC delegate used for the FC-GEMM accelerator is capable of group-
+we observe that only 37% of the time is spent performing off-chip                          ing consecutive FC layers within a given model before inference.
+data transfers and the accelerator computations. The CPU-side data                         We observe that by using the accelerator delegate, we reduce the
+preparation and resulting unpacking represents the majority of the                         number of FC layers by 5× and 2.5× for Albert and MobileBert,
+CONV time, 63%, which highlights the importance of hardware/-                              respectively. Hence this grouping optimization is the key reason
+software co-design to ensure that additional hardware changes                              behind the difference in the performance boost achieved by utiliz-
+cannot further reduce this time.                                                           ing the accelerator for Albert and MobileBert.
+    For (ii), in single thread CPU-only inference, Non-CONV layers
+only represent 16% of the inference time on average. However, by                           5.4. Comparison with state-of-the-art DNN accelerators
+accelerating the CONV layers, the relative importance of Non-CONV
+layers increases, representing 38% and 40% of single thread infer-                             We now validate that our designs are competitive with another
+ence time for VM and SA accelerators, respectively.                                        state-of-the-art DNN accelerator in terms of inference time, our
+                                                                                           main design goal. We compare our designs against VTA, which is
+5.2.3. SA vs. VM                                                                           supported through the state-of-the-art DNN compiler framework
+    Comparing our two designs, SA achieves slightly better perfor-                         TVM [4]. We chose it over other accelerator frameworks due to its
+mance, 16% on average in latency and up to 9% in energy savings.                           recent release, support from an active open source community, and
+This performance difference between SA and VM can be attributed                            its use of 8-bit quantization similar to our designs.
+to the different strategies used to perform GEMM and due to the                                Table 3 shows the performance of VTA for both ResNet18 and
+different conﬁgurations of the MAC PEs. The SA design contains a                           ResNet50, taking the median of 100 runs on the PNYQ-Z1 board.
+single large array of PEs, whereas the VM design consists of four                          These two models were the only two publicly available models
+smaller GEMM units, introducing higher overhead for scheduling                             which were compatible with both TVM-VTA and TFLite. To be able
+GEMM operations. We can also conclude that while VM’s smaller                              to compare results, we performed our VTA experiments on the
+GEMM units allow for smaller tiles sizes, the SA design’s single                           PYNQ Z1. We mapped the open source VTA accelerator to PYN-
+large systolic array leads to higher data reuse, lowering the num-                         Q’s FPGA and performed DNN inference. We carefully followed the
+ber of BRAM reads. While there is a slight variation in performance                        instructions provided by the TVM-VTA team,3 which includes a
+due to the differences between these designs, the overall end-                             pre-compiled FPGA mapping for VTA for the PYNQ Z1.
+to-end performance is similar due to the shift in the inference                                The results show that the designs developed using SECDA with
+performance bottlenecks to the CPU-side.                                                   the aid of the SECDA-TFLite toolkit are competitive with VTA. In
+    Finally, note that both accelerator designs could still be further                     single thread comparison with the VTA accelerator, the VM and SA
+reﬁned. However, the purpose of the case study is to highlight that                        accelerators are 1.61x and 2.1x faster on average across the models,
+by using SECDA-TFLite, we were able to quickly port, redesign, and                         respectively, and similarly, the VM and SA accelerators report 39%
+further iterate upon the previously deﬁned VM and SA accelerators                          and 12% less energy consumption on average, respectively. In dual
+while improving inference time performance and energy consump-                             thread comparison, our VM design is on par for ResNet18 and only
+tion against the CPU-only case.                                                            16% worse for ResNet50 in terms of latency, while VTA reports 43%
+                                                                                           and 23% less energy consumption for ResNet18 and ResNet50, re-
+5.3. BERT results                                                                          spectively. Our SA design outperforms VTA by 35% and 6% in terms
+                                                                                           of latency for ResNet18 and ResNet50, respectively, but VTA reports
+                                                                                           14% and 5% less energy consumption for ResNet18 and ResNet50,
+   Table 4 shows the breakdown of inference time and energy con-
+                                                                                           respectively.
+sumption for the two BERT models under study using the CPU
+                                                                                               Note that VTA runs more of its layers on the accelerator, for
+with one (CPU-1t) and two (CPU-2t) threads and the FC-GEMM
+                                                                                           example, the intermediate pooling layers, which results in fewer
+(FC-G) accelerator with a stddev 0.1%. Time is split between Fully
+                                                                                           off-chip data transfers and therefore achieves a greater energy ef-
+Connected layers (TFC ), which our accelerator targets, and all other
+                                                                                           ﬁciency than our design. In terms of our target performance met-
+layers (TNon-FC ), which run on the CPU.
+                                                                                           ric, inference time, we have demonstrated our accelerator designs
+   For our FC-GEMM accelerator, we observe an average speedup
+                                                                                           developed utilizing SECDA-TFLite can be competitive with a state-
+across models of 2.5× and 1.6× and an average energy saving of
+                                                                                           of-the-art accelerator.
+2.4× and 1.6× for one and two threads, respectively, in each case
+when compared to CPU-only inference.
+   Similar to the CNN experiments, we observe less speedup and                              3
+                                                                                              https://tvm.apache.org/docs/topic/vta/tutorials/frontend/deploy_classiﬁcation.
+energy savings with dual-thread execution as expected, since the                           html#sphx-glr-topic-vta-tutorials-frontend-deploy-classiﬁcation-py.
+
+
+                                                                                     148
+J. Haris, P. Gibson, J. Cano et al.                                                                 Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+    For BERT acceleration, we note that to the best of our knowl-             co-design SECDA methodology. SECDA-TFLite provides the initial
+edge, there are no publicly available FPGA-based DNN accelerator              environment setup within the TFLite DNN framework as well as
+inference designs targeting transformer models available that we              a set of tools and utilities to aid in the development of accelera-
+can compare against. Hence, we only compare against CPU-only                  tor designs, providing the infrastructure to initialize and follow the
+inference.                                                                    SECDA design loop within TFLite. As a result, developers are able
+                                                                              to co-design new accelerator designs for TFLite, bypassing many of
+6. Related work                                                               the initial setup costs.
+                                                                                  The SECDA-TFLite toolkit enables tight integration of accelera-
+    While there is a range of design tools for designing DNN                  tor designs with TFLite while also enabling the developer to follow
+accelerators, there are fewer tools available to enable the de-               the SECDA design loop easily within TFLite, thus improving oppor-
+veloper to easily integrate their design workﬂow and design                   tunities for co-design of the accelerator delegate and driver. We
+with a pre-existing DNN framework. STONNE [29] provides cycle-                provide utilities for SystemC interfacing, simulation proﬁling, data
+accurate simulation for deep learning accelerator designs such as             communication, and multi-threading for the driver.
+MAERI [22] and SIGMA [33]. However, it does not have a direct                     By simulating the accelerator behavior using SystemC, we re-
+path to map candidate designs to hardware and run hardware                    duce development costs by minimizing the number of synthesis
+evaluation on target FPGA devices with the chosen DNN frame-                  iterations, allowing ﬁne-grained benchmarking and co-veriﬁcation
+work. TFLITE-SOC [2] features aspects of the SECDA methodology                of accelerator components. Furthermore, we can directly map our
+by tightly integrating TFLite with a SystemC system-level simu-               simulated designs onto an FPGA without re-implementation. As a
+lation, but it lacks the additional support that the SECDA-TFLite             case study, we proposed three GEMM-based accelerator designs
+toolkit provides, which enables the easy integration of both simu-            for optimizing the inference of seven CNN models and two BERT
+lation and hardware inference with TFLite. SMAUG [49] provides a              models on a PYNQ-Z1 board. The accelerated models outperform
+simulation-based design methodology that uses gem5-Aladdin [37]               the CPU baseline in all cases. As future work, we plan to develop
+to perform full system simulation of the host system, the off-                SECDA-based toolkits for other popular DNN inference frameworks,
+chip memory accesses, and the accelerator design itself. While this           and explore the re-usability of hardware designs across different
+approach provides high ﬁdelity in terms of design performance in-             DNN frameworks.
+sights, the simulation speed is very slow due to the simulation of
+the entire system (e.g., several hours for ResNet50). Rather than in-         Declaration of competing interest
+tegrating with an existing DNN framework, as SECDA-TFLite does,
+models must be redeﬁned using SMAUG’s Python API. In addition,                    The authors declare the following ﬁnancial interests/personal
+SMAUG does not offer an approach where a design can be directly               relationships which may be considered as potential competing in-
+synthesized to a target FPGA and integrated with a DNN frame-                 terests:
+work of choice.                                                                   Jude Haris reports ﬁnancial support was provided by Engineer-
+    While the SECDA methodology and SECDA-TFLite toolkit focus                ing and Physical Sciences Research Council (grant EP/R513222/1).
+on the development and integration of new DNN hardware accel-
+erator architectures, there are other tools that enable automated             Data availability
+hardware space exploration of templated DNN accelerator archi-
+tecture. This automated hardware space exploration acts as an                     The code is available through GitHub: https://github.
+optional design stage to further improve performance for a given              com/gicLAB/SECDA-TFLite.
+DNN model. Examples include VTA [28], which deﬁnes a GEMM
+unit and high-level task ISA, built on top of the TVM [4] compiler            References
+stack, to produce speciﬁc designs for a given DNN architecture. VTA
+can optionally leverage the AutoTVM tuning tool [5] for additional             [1] M. Abadi, P. Barham, J. Chen, Z. Chen, A. Davis, J. Dean, M. Devin, S. Ghemawat,
+design space exploration. DNNBuilder [50] produces DNN speciﬁc                     et al., TensorFlow: a system for large-scale machine learning, in: USENIX OSDI,
+architectures and permits exploration of alternative quantization                  2016, pp. 265–283.
+                                                                               [2] N.B. Agostini, S. Dong, E. Karimi, M. Torrents, J. Cano, J.L. Abellán, D. Kaeli,
+schemes, as adopted by other schemes [13,45,48]. These automated
+                                                                                   Design space exploration of accelerators and end-to-end DNN evaluation with
+design exploration tools require the deﬁnition of the template                     TFLITE-SOC, in: SBAC-PAD, 2020, pp. 10–19.
+hardware architectures which are modular and tunable, and with                 [3] M. Alwani, H. Chen, M. Ferdman, P. Milder, Fused-layer CNN accelerators, in:
+the SECDA methodology we are able to produce the template hard-                    MICRO, 2016, pp. 1–12.
+ware architecture deﬁnitions. Additionally, with SECDA-TFLite, we              [4] T. Chen, T. Moreau, Z. Jiang, L. Zheng, E. Yan, H. Shen, M. Cowan, L. Wang,
+                                                                                   Y. Hu, L. Ceze, C. Guestrin, A. Krishnamurthy, TVM: an automated end-to-end
+can easily integrate our template hardware designs within TFLite                   optimizing compiler for deep learning, in: OSDI, 2018, pp. 579–594.
+to measure the end-to-end performance of the design before inte-               [5] T. Chen, L. Zheng, E. Yan, Z. Jiang, T. Moreau, L. Ceze, C. Guestrin, A.
+grating the design with the automated design exploration tools.                    Krishnamurthy, Learning to optimize tensor programs, in: NeurIPS, 2018,
+    Finally, a general objective for DNN acceleration is to improve                pp. 3393–3404.
+                                                                               [6] Y.-H. Chen, T.-J. Yang, J. Emer, V. Sze, Eyeriss v2: a ﬂexible accelerator for
+the eﬃciency of MAC operations. Approaches include improving
+                                                                                   emerging deep neural networks on mobile devices, in: IEEE JETCAS, 2019,
+data reuse and different dataﬂow strategies [39] and leveraging                    pp. 292–308.
+sparsity in weights/activations to reduce MACs, supported by ef-               [7] COOWOO USB Digital Power Meter, http://www.coowootech.com/tools.html,
+ﬁcient hardware designs [18,26]. The SECDA methodology, along                      2022.
+with the SECDA-TFLite toolkit, enables shorter development and in-             [8] N. Corporation, NVIDIA TensorRT: programmable inference accelerator, https://
+                                                                                   developer.nvidia.com/tensorrt, Apr. 2016.
+tegration time with TFLite and more eﬃcient exploration of hard-
+                                                                               [9] B. developers, Bazel, https://bazel.build/, 2021.
+ware solutions for these opportunities.                                       [10] O.R. developers, Onnx runtime, https://onnxruntime.ai/, 2021.
+                                                                              [11] J. Devlin, M. Chang, K. Lee, K. Toutanova, BERT: pre-training of deep bidi-
+7. Conclusion                                                                      rectional transformers for language understanding, in: NAACL-HLT, 2019,
+                                                                                   pp. 4171–4186.
+                                                                              [12] Gemmlowp, https://github.com/google/gemmlowp, 2022.
+   In this paper, we presented SECDA-TFLite, a new open source                [13] Y. Guan, H. Liang, N. Xu, W. Wang, S. Shi, X. Chen, G. Sun, W. Zhang, J. Cong FP-
+toolkit that increases the ease of developing new hardware accel-                  DNN, An automated framework for mapping deep neural networks onto FPGAs
+erators for edge DNN inference, following the hardware/software                    with RTL-HLS hybrid templates, in: FCCM, 2017, pp. 152–159.
+
+
+                                                                        149
+J. Haris, P. Gibson, J. Cano et al.                                                                                      Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+[14] R. Hadidi, J. Cao, Y. Xie, B. Asgari, T. Krishna, H. Kim, Characterizing the deploy-         [46] A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A.N. Gomez, L. Kaiser, I.
+     ment of deep neural networks on commercial edge devices, in: IISWC, 2019,                         Polosukhin, Attention is all you need, in: NeurIPS, Curran Associates Inc., 2017,
+     pp. 35–48.                                                                                        pp. 6000–6010.
+[15] J. Haris, P. Gibson, J. Cano, N.B. Agostini, D. Kaeli, SECDA: eﬃcient hardware/-             [47] Y.E. Wang, C.-J. Wu, X. Wang, K. Hazelwood, D. Brooks, Exploiting parallelism
+     software co-design of FPGA-based DNN accelerators for edge inference, in:                         opportunities with deep learning frameworks, in: ACM TACO, 2021, pp. 1–23.
+     SBAC-PAD, 2021, pp. 33–43.                                                                   [48] X. Wei, C.H. Yu, P. Zhang, Y. Chen, Y. Wang, H. Hu, Y. Liang, J. Cong, Automated
+[16] K. He, X. Zhang, S. Ren, J. Sun, Deep residual learning for image recognition, in:                systolic array architecture synthesis for high throughput CNN inference on FP-
+     CVPR, 2016, pp. 770–778.                                                                          GAs, in: DAC, 2017, pp. 1–6.
+[17] A.G. Howard, M. Zhu, B. Chen, D. Kalenichenko, W. Wang, T. Weyand, M. An-                    [49] S.L. Xi, Y. Yao, K. Bhardwaj, P. Whatmough, G.-Y. Wei, D. Brooks, Smaug: end-to-
+     dreetto, H. Adam, MobileNets: eﬃcient convolutional neural networks for mo-                       end full-stack simulation infrastructure for deep learning workloads, in: ACM
+     bile vision applications, arXiv, 2017, pp. 1–9.                                                   TACO, 2020, pp. 1–26.
+[18] S. Huang, C. Pearson, R. Nagi, J. Xiong, D. Chen, W. Hwu, Accelerating sparse                [50] X. Zhang, J. Wang, C. Zhu, Y. Lin, J. Xiong, W.-m. Hwu, D. Chen, DNNBuilder: an
+     deep neural networks on FPGAs, in: HPEC, 2019, pp. 1–7.                                           automated tool for building high-performance DNN hardware accelerators for
+[19] IEEE, IEEE Standard for Standard SystemC Language Reference Manual, IEEE Std                      FPGAs, in: ICCAD, 2018, pp. 1–8.
+     1666-2011, 2012.                                                                             [51] Y. Zhang, M. Pezeshki, P. Brakel, S. Zhang, C. Laurent, Y. Bengio, A.C. Courville,
+[20] N.P. Jouppi, C. Young, N. Patil, D. Patterson, et al., In-datacenter performance                  Towards end-to-end speech recognition with deep convolutional neural net-
+     analysis of a tensor processing unit, in: ISCA, 2017, pp. 1–12.                                   works, in: INTERSPEECH, 2016, pp. 410–414.
+[21] A. Krizhevsky, I. Sutskever, G. Hinton, ImageNet classiﬁcation with deep convo-
+                                                                                                  [52] A. Zhou, A. Yao, Y. Guo, L. Xu, Y. Chen, Incremental network quantization: to-
+     lutional neural networks, in: NeurIPS, 2012, pp. 1097–1105.
+                                                                                                       wards lossless CNNs with low-precision weights, in: ICLR, 2017, pp. 1–14.
+[22] H. Kwon, A. Samajdar, T. Krishna, MAERI: enabling ﬂexible dataﬂow map-
+     ping over DNN accelerators via reconﬁgurable interconnects, in: ASPLOS, 2018,
+     pp. 461–475.
+[23] H. Kwon, P. Chatarasi, M. Pellauer, A. Parashar, V. Sarkar, T. Krishna, Under-                                          Jude Haris is a Ph.D. candidate in the School of
+     standing reuse, performance, and hardware cost of DNN dataﬂow: a data-                                               Computing Science at University of Glasgow, Scotland.
+     centric approach, in: MICRO, 2019, pp. 754–768.                                                                      He completed is Master’s Degree in Computer Sci-
+[24] Z. Lan, M. Chen, S. Goodman, K. Gimpel, P. Sharma, R. Soricut Albert, A lite                                         ence at the University of Glasgow in 2020. His re-
+     bert for self-supervised learning of language representations, in: ICLR, 2020,
+                                                                                                                          search interests include Computer Architecture and
+     pp. 1–17.
+[25] Z. Liu, Y. Dou, J. Jiang, J. Xu, S. Li, Y. Zhou, Y. Xu, Throughput-optimized
+                                                                                                                          Hardware Acceleration of Deep Neural Networks. His
+     FPGA accelerator for deep convolutional neural networks, in: ACM TRETS, 2017,                                        current works have been focused around developing
+     pp. 1–23.                                                                                                            FPGA-based hardware accelerators for DNN inference
+[26] Y. Lu, L. Gong, C. Xu, F. Sun, Y. Zhang, C. Wang, X. Zhou, A high-performance                                        on Edge devices.
+     FPGA accelerator for sparse neural networks: work-in-progress, in: CASES,
+     2017, pp. 1–2.
+[27] S. Markidis, S.W.D. Chien, E. Laure, I.B. Peng, J.S. Vetter, NVIDIA tensor core                                          Perry Gibson is a machine learning systems re-
+     programmability, performance & precision, in: IPDPSW, 2018, pp. 522–531.                                             searcher, with a focus on domain-speciﬁc compilers
+[28] T. Moreau, T. Chen, L. Vega, J. Roesch, E. Yan, L. Zheng, J. Fromm, Z. Jiang, L.                                     for deep neural networks (DNNs). Since 2019 he has
+     Ceze, C. Guestrin, A. Krishnamurthy, A hardware-software blueprint for ﬂexible                                       been undertaking a PhD at the University of Glasgow.
+     deep learning specialization, arXiv, 2019, pp. 1–7.                                                                  In 2019, he completed his Masters of Informatics at
+[29] F. Muñoz-Martínez, J.L. Abellán, M.E. Acacio, T. Krishna, STONNE: enabling
+                                                                                                                          the University of Edinburgh. His primary research in-
+     cycle-level microarchitectural simulation for DNN inference accelerators, in:
+                                                                                                                          terests include auto-scheduling, model compression,
+     IISWC, 2021, pp. 122–125.
+[30] G. Ottavi, A. Garofalo, G. Tagliavini, F. Conti, L. Benini, D. Rossi, A mixed-                                       TVM and MLIR, homomorphic encryption, and gener-
+     precision RISC-V processor for extreme-edge DNN inference, in: ISVLSI, 2020,                                         ative models.
+     pp. 512–517.
+[31] A. Paszke, S. Gross, S. Chintala, G. Chanan, E. Yang, Z. DeVito, Z. Lin, A. Des-
+     maison, L. Antiga, A. Lerer, Automatic differentiation in PyTorch, in: NeurIPS                                        José Cano is an Associate Professor in the School
+     Autodiff Workshop, 2017, pp. 1–4.                                                                                 of Computing Science at the University of Glasgow
+[32] PYNQ Z1 Manual, https://reference.digilentinc.com/reference/programmable-                                         (Scotland, UK), where he leads the Intelligent Com-
+     logic/pynq-z1/reference-manual, 2020.                                                                             puting Laboratory within the GLASS research Section.
+[33] E. Qin, A. Samajdar, H. Kwon, V. Nadella, S. Srinivasan, D. Das, B. Kaul, T.                                      His research interests are in the broad areas of Com-
+     Krishna, SIGMA: a sparse and irregular GEMM accelerator with ﬂexible inter-                                       puter Architecture, Computer Systems, Compilers, Ma-
+     connects for DNN training, in: HPCA, 2020, pp. 58–70.
+                                                                                                                       chine Learning and Security. José received the MS
+[34] P. Rajpurkar, J. Zhang, K. Lopyrev, P. Liang, Squad: 100,000+ questions for ma-
+                                                                                                                       and PhD degrees in Computer Science from Univer-
+     chine comprehension of text, in: EMNLP, 2016, pp. 2383–2392.
+[35] O. Russakovsky, J. Deng, H. Su, J. Krause, S. Satheesh, S. Ma, Z. Huang, A. Karpa-                                sitat Politècnica de València (UPV), Spain, in 2004 and
+     thy, A. Khosla, M. Bernstein, A.C. Berg, L. Fei-Fei, ImageNet large scale visual             2012, respectively. He was a postdoctoral researcher at Universitat Politèc-
+     recognition challenge, in: IJCV, 2015, pp. 211–252.                                          nica de Catalunya (Spain) between 2012 and 2013, and at the University
+[36] M. Sandler, A. Howard, M. Zhu, A. Zhmoginov, L. Chen, MobileNetV2: inverted                  of Edinburgh between 2014 and 2018. He has authored over 40 refereed
+     residuals and linear bottlenecks, in: CVPR, 2018, pp. 4510–4520.                             publications, and has served as a co-organizer, as a chair (publicity and
+[37] Y.S. Shao, S.L. Xi, V. Srinivasan, G. Wei, D. Brooks, Co-designing accelerators and          session), and as a TPC in numerous conferences and workshops. He was a
+     SoC interfaces using gem5-Aladdin, in: MICRO, 2016, pp. 1–12.
+                                                                                                  member of the IEEE TPDS Review Board between 2020 and 2021, and is
+[38] Z. Sun, H. Yu, X. Song, R. Liu, Y. Yang, D. Zhou, Mobilebert: a compact task-
+                                                                                                  currently member of the ACM TACO distinguished reviewer board. He is a
+     agnostic bert for resource-limited devices, in: ACL, 2020, pp. 1–13.
+[39] V. Sze, Y. Chen, T. Yang, J.S. Emer, Eﬃcient processing of deep neural networks:             senior member of IEEE and ACM, and member of HiPEAC.
+     a tutorial and survey, in: Proceedings of the IEEE, 2017, pp. 2295–72329.
+[40] C. Szegedy, W. Liu, Y. Jia, P. Sermanet, S. Reed, D. Anguelov, D. Erhan, V.
+                                                                                                                            Nicolas Bohm Agostini is a Ph.D. candidate in
+     Vanhoucke, A. Rabinovich, Going deeper with convolutions, in: CVPR, 2015,
+     pp. 1–9.
+                                                                                                                        the Department of Electrical and Computer Engineer-
+[41] C. Szegedy, V. Vanhoucke, S. Ioffe, J. Shlens, Z. Wojna, Rethinking the inception                                  ing at Northeastern University. In 2015, he completed
+     architecture for computer vision, in: CVPR, 2016, pp. 2818–2826.                                                   his Bachelors’s degree in Electrical Engineering at the
+[42] M. Tan, Q. Le, EﬃcientNet: rethinking model scaling for convolutional neural                                       Universidade Federal do Rio Grande do Sul (UFRGS,
+     networks, in: ICML, 2019, pp. 6105–6114.                                                                           Brazil). His primary research interests include Com-
+[43] Tensorﬂow       lite    delegates,    https://www.tensorﬂow.org/lite/performance/                                  puter Architecture and High-Performance Computing.
+     delegates, 2022.
+                                                                                                                        He enjoys teaching and mentoring, which he exem-
+[44] J. Turner, J. Cano, V. Radu, E.J. Crowley, M. O’Boyle, A. Storkey, Characterising
+                                                                                                                        pliﬁed by instructing courses such as Compilers, GPU
+     across-stack optimisations for deep convolutional neural networks, in: IISWC,
+     2018, pp. 101–110.                                                                           Programming, and Embedded Robotics during his graduate career. Re-
+[45] Y. Umuroglu, N.J. Fraser, G. Gambardella, M. Blott, P. Leong, M. Jahre, K. Vissers,          cently, he has been working on projects focused on accelerating machine
+     FINN: a framework for fast, scalable binarized neural network inference, in:                 learning and linear algebra applications by proposing compiler extensions
+     FPGA, 2017, pp. 65–74.                                                                       for different targets and new computer architecture features.
+
+                                                                                            150
+J. Haris, P. Gibson, J. Cano et al.                                                                    Journal of Parallel and Distributed Computing 173 (2023) 140–151
+
+
+                       David Kaeli received a BS and PhD in Electrical En-         including high performance computer architecture, hardware security and
+                   gineering from Rutgers University, and an MS in Com-            reliability and data management/analytics. He is a member of the NIEHS-
+                   puter Engineering from Syracuse University. He is a             supported P42 PROTECT Center, the NSF CHEST IUCRC, and Northeastern’s
+                   Full Processor on the ECE faculty at Northeastern Uni-          Institute for Experiential Artiﬁcial Intelligence. He is the Editor-in-Chief of
+                   versity, Boston, MA where he directs the Northeastern           ACM Transactions on Architecture and Code Optimization and an Asso-
+                   University Computer Architecture Research Laboratory            ciate Editor of Elsevier Journal on Future Generation Computer Systems.
+                   (NUCAR). Prior to joining Northeastern in 1993, Kaeli           Dr. Kaeli is a fellow of both the ACM and IEEE. He can be contacted at
+                   spent 12 years at IBM, the last 7 at T.J. Watson Re-            kaeli@ece.neu.edu.
+                   search Center, Yorktown Heights, NY.
+   Dr. Kaeli has published over 400 critically reviewed publications, in-
+cluding 7 books, and 12 patents. His research spans a range of areas
+
+
+
+
+                                                                             151
+

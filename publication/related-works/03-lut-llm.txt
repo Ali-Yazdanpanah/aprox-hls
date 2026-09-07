@@ -1,0 +1,730 @@
+                                              LUT-LLM: Efficient Language Model Inference
+                                               with Memory-based Computations on FPGAs
+                                                                      Zifan He∗ , Shengyu Ye† , Rui Ma† , Yang Wang† and Jason Cong∗
+                                                                                           ∗ University of California, Los Angeles
+                                                                                                    † Microsoft Research
+
+                                                    Email: zifanhe1202@g.ucla.edu, {v-yeshengyu, mrui, Yang.Wang92}@microsoft.com, cong@cs.ucla.edu
+
+
+                                            Abstract—The rapid development of large language models                           Motivation 1: Growing performance
+                                                                                                                              of GPU w/ only algorithm updates
+                                                                                                                                                                                              Motivation 2: FPGA vs. GPU - Low
+                                                                                                                                                                                                 Compute but High Memory
+                                         (LLM) has greatly enhanced everyday applications. While many
+                                         FPGA-based accelerators, with flexibility for fine-grained data
+arXiv:2511.06174v2 [cs.AR] 22 Mar 2026
+
+
+
+
+                                         control, exhibit superior speed and energy efficiency compared to
+                                         GPUs, recent GPU-specific optimizations have diminished this ad-
+                                         vantage. When limited to arithmetic-based computation, FPGAs
+                                         often underperform GPUs due to their comparatively fewer com-
+                                         putational resources. To address this challenge, we exploit a key            Promising Goal: Improve LLM inference efficiency on FPGA with memory
+                                         advantage of FPGAs over GPUs: abundant distributed on-chip                   based operations to exploit the abundant and distributed on-chip memory
+                                         memory embedded among computational units. We believe that                   resources.
+                                                                                                                      High Mem. Requirement                 High Comp. Cost
+                                         shifting LLM inference from arithmetic-based to memory-based                  (e.g., activation vector             (e.g., weight VQ.)                                                   Activation-weight
+
+
+
+
+                                                                                                                                                                                           throughput
+                                                                                                                         quantization (VQ).)                                                                                          Co-VQ
+                                         computations through table lookups can improve the efficiency
+
+
+
+
+                                                                                                                                              memory
+                                                                                                                    compute
+                                         on FPGAs to compete with GPUs. However, existing methods                    cores
+
+                                         are inefficient or unable to scale and deploy language models                                                     Cannot fit on FPGA (e.g., LUT                 operational intensity
+                                         due to algorithm and architecture design limitations. This paper                                                   based Neural Accelerator w/
+                                                                                                                                                             weights hardwired on chip)
+                                                                                                                                                                                                        Contri. 1: Performance Model & New
+                                                                                                                                                                                                            Efficient Algorithm (Sec. 3)
+                                         introduces LUT-LLM1 , the first FPGA accelerator that deploy                     Challenge 1: Inefficient/Impossible
+                                         1B+ language model with memory-based computation, leveraging                      when scale to language models                                                x                                  c
+                                                                                                                              x                                        c                                bandwidth-aware parallel centroid search
+                                         vector quantization. We construct a performance model, evaluate                       bottleneck of centroid search
+                                                                                                                                     cycles                                                                                         LUTLinear
+                                         multiple quantization schemes, and identify activation-weight                                                 1    Linear          Norm
+                                                                                                                                                                                                                   cycles
+                                                                                                                                                                                                                            1
+                                         vector co-quantization as the most effective approach. To support
+
+
+
+
+                                                                                                                                                                                                                                       softmax
+                                                                                                                                                           Attention       SwiGLU
+                                         this scheme, LUT-LLM features (1) bandwidth-aware parallel                   inefficient table lookup complex orchestrations                                    efficient table
+                                                                                                                                                                                                                                spatial-temporal
+                                         centroid search to reduce decoding latency, (2) efficient 2D table                & accumulate         between operations                                           lookup              hybrid design
+                                                                                                                         Challenge 2: Additional Complexity of                                           Contri. 2: Specialized Arch. for LLM
+                                         lookups, and (3) a spatial-temporal hybrid design to reduce data                 LLMs w/ memory-based operations                                               w/ memory-based operations (Sec. 4)
+                                         caching for a higher throughput table lookup. We develop a
+                                         training recipe that converts existing models to support table
+                                                                                                               Fig. 1. Motivations and challenges of memory-based computation for LLM
+                                         lookups with high accuracy and prototype LUT-LLM for Qwen             inference on FPGA, with the corresponding solutions as the technical contri-
+                                         3 1.7B model on the AMD V80 FPGA, reducing arithmetic                 butions in LUT-LLM.
+                                         operations by 4× and achieving a 1.10 ∼ 3.29× faster generation
+                                         speed and a 3.05 ∼ 6.60× higher energy efficiency than GPUs.
+
+                                                                I. I NTRODUCTION                               highlight the growing competitiveness of GPUs in efficient
+                                                                                                               inference and suggest that sustaining FPGA’s advantages will
+                                            The advancement of LLMs has enabled a wide range of                require algorithmic and architectural innovations.
+                                         applications such as conversational chatbots [1], [2], coding            When competing with GPUs, the major challenge is that
+                                         agents [3], [4], and deep research [5] that assist our daily lives.   FPGAs often have fewer computational resources than GPU
+                                         Recently, FPGA have been widely recognized as promising               [16]–[19]. This leads to slow input processing and under-
+                                         platforms for efficient single-batch LLM inference compared           utilized memory bandwidth when FPGAs spend more time
+                                         with GPUs [6]–[8]. This covers edge scenarios such as per-            on computation than on memory access. However, FPGAs
+                                         sonal AI assistants [9], [10], smart home devices [11], and           typically provide larger amounts of distributed on-chip mem-
+                                         interactive robotics [12]. Nevertheless, the advancements in          ory units: the AMD V80 (7nm) [18] integrates 14.9× more
+                                         GPU kernel and algorithm optimization have narrowed this              on-chip memory units with a 2.5× larger capacity than the
+                                         performance gap. In particular, serving a Llama 2 7B model on         NVIDIA A100 (7nm) [19]. Therefore, shifting the computa-
+                                         a single NVIDIA A100 GPU obtains a 2.38× throughput im-               tional paradigm to memory-based computations is promis-
+                                         provement and a 3.27× energy efficiency gain when FlashAt-            ing. Prior memory-based accelerators [20]–[23] show the
+                                         tention [13], FlashDecoding [14], and quantization with GPTQ          efficiency on neural networks within 10M parameters, but face
+                                         [15] are enabled. Under these settings, GPU inference is              two challenges when deploying language models (Figure 1):
+                                         2× ∼ 6.37× faster with similar or better energy efficiency
+                                         than state-of-the-art FPGA accelerators [7], [8]. These results       • Scaling inefficiency and infeasibility (C1): direct deploy-
+                                                                                                               ment of existing methods that convert models for table lookups
+                                           1 Github: https://github.com/LUT-FPGA/LUT-LLM                       [20], [24], [25] can lead to inefficiency due to higher memory
+and computation cost compared to conventional arithmetic                                   II. BACKGROUND
+approaches, or be infeasible with limited on-chip resources.       A. Language Model Acceleration
+• Additional Complexity of LLMs (C2): prior memory-
+                                                                      Most LLM accelerators adopt the transformer architecture
+based neural accelerators overlook the additional complex-
+                                                                   [29], which contains a series of attention blocks implemented
+ity of LLM accelerations, where centroid search is hard to
+                                                                   in grouped-query attention (GQA) [30] and feedforward net-
+pipeline in decoding, lookup table access is limited by on-
+                                                                   works (FFN) with residual connections [6]. Previous works
+chip memory ports, and interactions between linear layers and
+                                                                   [7], [8], [27], [31] develop customized transformer accelerators
+other components further hinder data movement efficiency.
+                                                                   with arithmetic-based operations. FlightLLM and DFX [8],
+                                                                   [31] sequentially execute operations with various sparsification
+  In this paper, we propose LUT-LLM, the first FPGA ac-
+                                                                   and quantization techniques. Allo [7] and StreamTensor [32]
+celerator targeting 1B+ parameter LLMs using memory-based
+                                                                   are dataflow accelerator design frameworks that can be used
+computation. LUT-LLM replaces conventional linear layers
+                                                                   for LLMs, and InTAR [27] proposes a spatial-temporal hybrid
+with table lookups over pre-computed dot-product results. To
+                                                                   design for efficient on-chip management of LLMs.
+enable efficient table construction, we adopt vector quanti-
+zation [26], which maps multiple values to low-bit indices.        B. Weight Vector Quantization
+This design reduces the number of operations and short-
+ens per-operation latency, enabling competitive performance
+compared to GPUs that often underutilize available memory
+bandwidth [8]. To address C1, we develop a performance
+model for LLM inference with memory-based computation
+and vector quantization to understand the scaling (Section III).
+We innovatively show that vector quantizing both weights and
+activations achieves the best performance while maintaining
+comparable accuracy. From this foundation, we design the
+LUT-LLM accelerator with three features that resolve C2
+(Section IV):
+
+•  Bandwidth-aware parallel centroid search: LUT-LLM
+finds the closest centroid of every input vector to access the
+corresponding entry in the lookup tables. Unlike a naive single
+pipeline [20] or a complete binary reduction tree architecture,
+                                                                          Fig. 2. Linear projection with weight vector quantization.
+LUT-LLM employs a hybrid architecture with multiple parallel
+pipelines and a smaller reduction tree. The parallelization size      Conventional quantization compresses scalars into low-bit
+and pipeline depth are co-designed with the memory band-           representations via scaling and shifting [15], [33]–[35]. In
+width to maximize throughput while hiding search latency.          contrast, vector quantization (VQ) [26], [36] encodes groups
+• Efficient 2D table lookup based prefix-sum: To support           of v elements as indices to representative centroids. As seen
+vector quantization of both activations and weights, we con-       in Figure 2, in the preprocessing stage, the quantizer ➀
+struct 2D lookup tables, where one dimension corresponds to        partitions the matrix into length-v vectors, clusters them into
+activation centroid indices and the other to weight centroid       cw centroids forming a codebook, and ➁ replaces each vector
+indices. During inference, the tables are loaded to on-chip        with the index of its closest centroid. The resulting weight
+memory in parallel with the centroid search, and the corre-        centroid index table stores indices at a much lower bitwidth.
+sponding table entries are dynamically retrieved and expanded      For example, with v = 2, vector (1, 3) is encoded as index 0,
+online, along with SIMD accumulation.                              mapped to centroid (2, 3).
+• Spatial-temporal hybrid design: LUT-LLM adopts a hy-                For language models, VQ is applied to weight matrices to
+brid execution strategy, following a design principle similar to   reduce memory cost [24], [25], [37], [38]. An M ×D matrix is
+InTAR [27] and SSR [28]. Specifically, the attention layer is      divided into groups of G vectors, each with its own codebook
+implemented in a dataflow manner, whereas linear layers are        and index table (e.g., G = 4 in Figure 2). In inference,
+executed sequentially. This design spares 14% on-chip buffers      the device ➂ loads codebooks and indices, reconstructs the
+from attention to the linear layer for more parallel accesses.     weights by centroid lookup, and ➃ multiplies the recovered
+                                                                   matrix with activations. Compared to scalar quantization, VQ
+We develop a training recipe for vector-quantized model for        provides non-uniform compression [25], yielding higher rep-
+our scheme to convert and deploy Qwen 3 1.7B on LUT-LLM            resentational power for superior accuracy at the same bitwidth.
+prototyped with AMD V80 FPGA. Compared with GPUs at
+the same technology node, our design achieves a 1.10−3.29×         C. Memory-based Computation
+speedup and 3.05−6.60× higher energy efficiency than AMD             Memory-based computation replaces arithmetic by loading
+MI210 and NVIDIA A100.                                             pre-computed outputs from memory, making it well-suited for
+on-chip memory-rich platforms such as FPGAs. It reduces re-              A. Performance of Vector Quantized Linear Layer
+source usage and latency since a multiply-accumulate (MAC)                  We start with modeling the performance of the linear
+operation (two reads, one multiply and one addition) can be              layer, which is affected by the vector quantization, and then
+replaced by a single memory read. This also lowers energy:               extend this to the complete language model. Table I illus-
+a memory-based MAC consumes only 3.8 pJ in 7 nm, 2.4×                    trates the symbols utilized in the performance model. The
+less than its arithmetic counterpart [39]. Moreover, memory-             equivalent quantization scheme is log(cw )/v-bit for weight
+based LLMs avoid online dequantization because values are                and log(ca )/v-bit for activation. Here, we mainly show the
+pre-computed in full precision. The pre-computed lookup table            key results for different quantization strategies, and leave the
+can be further quantized with low loss [20], used in our design.         detailed derivation in Appendix VII.
+
+                                                                                                    TABLE I
+                                                                             S YMBOLS USED IN PERFORMANCE MODELING OF LINEAR LAYER
+                                                                          Symbol    Meaning                            Symbol     Meaning
+                                                                                  Used Hardware Resource                        Quantization Configurations
+                                                                          Np        On-chip memory ports               G          Vectors per quantization group
+                                                                          bp        Bit-width per access               v          Vector Length
+                                                                          Nc        Compute units                      cw         Centroids per weight codebook
+                                                                          Opf p32   FP32 MACs/cycle/compute unit       ca         Centroids per activation codebook
+                                                                          Opint8    INT8 MACs/cycle/compute unit       D, M       Input/Output weight dimensions
+                                                                          C         Off-chip bandwidth (bytes/cycle)   L          Activation (Sequence) length
+
+
+                                                                           For weight vector quantization, the latency of loading
+                                                                         codebook and weight centroid indices is
+                                                                                   Tmem = (4M Dcw /Gv + M D log(cw )/8v)/C                                       (1)
+                                                                         and the latency of on-chip computation is
+Fig. 3. Linear projection with activation VQ. Precomputed dot products
+between weight matrix and centroids are stored in the lookup tables.                  M D( log(c
+                                                                                              v
+                                                                                                 w)   32
+                                                                                                    + Gv )          M DL
+                                                                           Tlat =                          +                 N b
+                                                                                                                                                                 (2)
+                                                                                             Np bp           min(Nc Opf p32 , p p )                  32
+   Previous works, including TLMAC [21] and NeuraLUT
+[22], consider using memory-based computations for simple                When overlapping off-chip memory access with on-chip
+neurons with FPGA soft logic. However, the limited resource              computations by double buffering, the overall latency is
+makes it infeasible to scale to language models that compete             max(Tmem , Tlat ). For example, with M = 512, D = 32,
+with GPUs. For LLMs, weight quantization in these methods                G = 256, cw = 16, v = 2, L = 1, C = 64, and when we
+requires large storage for offline lookup tables due to the wide         assign 16 memory ports of 32-bit wide memory and 256 FP32
+range of activations. Recent works [20], [40]–[42] therefore             compute units, Tmem = 66 and Tlat = 1090, resulting in 1090
+apply VQ to activations in linear layers. As illustrated in Fig-         cycles for overall latency.
+ure 3, the quantizer collects activation samples during training.          For activation vector quantization, the latency of loading
+To preserve accuracy, methods such as LUT-NN [40] ➀ learn                codebook and lookup tables is
+codebooks with ca centroids through differentiable training                                Tmem = (M Dca /v + 4Dca /v)/C                                         (3)
+and ➁ pre-compute dot products between weight vectors and
+centroids, storing them as lookup tables. For example, a weight          When having S parallel centroid searches, the latency of table
+vector (1, 3) multiplied by centroids (6, 2) and (4, 5) yields           lookup per S parallel centroid search and accumulation is:
+entries 12 and 19. During inference, the quantizer ➂ identifies           Ttl = SM L/ min(SM, Np bp /8)
+the nearest centroid for each input vector, ➃ retrieves the                                       SM L                          (4)
+corresponding table entry, and accumulates the results. For                   +
+                                                                                min(SM, (Nc − Sca v/Opf p32 )Opint8 , Np bp /8)
+instances, input (6, 3) maps to centroid (6, 2) at index 0,
+retrieving 12. LUT-DLA [20] is a hardware-algorithm co-                  The total latency of on-chip computation is
+design that improves model learning and accelerator design.                        Tlat = min(D max(log(ca ) + L − 1, Ttl )/S)                                   (5)
+Though effective in CNNs, it still requires non-trivial large                                    S
+storage for LLMs, which limits decode and short-context                  With the same setting as the previous example and ca = 64,
+prefill performance. In addition, its single-pipeline centroid           Tmem = 8256 and Tlat = 512, leading to 8256 cycles for
+search creates bottlenecks in the decode stage.                          overall latency. Notice that some table-lookup-based FPGA
+                                                                         accelerators [21], while quantizing weights, can be modeled
+     III. A LGORITHM AND P ERFORMANCE M ODELING                          in this formula by replacing ca /v with 2b and divide D by
+                                                                         quantization group size, where b is the activation bitwidth.
+  In this section, we illustrate the performance model of our               From the analysis in this example, we observe that either
+new quantization scheme to guide our hardware design in                  weight-only or activation-only VQ applied in prior works
+Section IV. Detailed derivation is omitted to save space.                [25], [40] incur high computation latency or require loading
+                                                                                Fig. 5. Normalized throughputs of the prefill and decode stage for Qwen
+                                                                                3 1.7B on AMD V80 FPGA with various quantization schemes. Activation-
+                                                                                weight VQ can achieve superior performance than other schemes in both
+Fig. 4. Linear projection with both activation and weight vector quantization   prefill and decode. FP8/FP16 are not natively supported by DSPs on V80 and
+with 2D lookup tables.                                                          require online conversion to FP32 or custom compute logics [8], [31], [49].
+
+
+large tables. To resolve these issues, we extend these schemes                  higher throughput than arithmetic-based compute throughput
+to activation-weight co-quantization, which quantizes in                        with a longer sequence in the prefill stage, leading to at
+coarser-grain but still maintain comparable accuracy as shown                   most 1.7× performance boost compared to arithmetic-based
+in Table III. As illustrated in Figure 4, the process involves                  compute. This is because memory-based compute utilizes
+➀ generating codebooks for weights and activations, ➁ pre-                      memory access to compute dot products, increasing the total
+computing dot products between them to form 2D lookup                           available compute resources. The throughput converges to the
+tables, ➂ finding the closest centroid for each activation vector,              compute bound as the sequence length increases, since the
+and ➃ accessing the entry based on the activation and weight                    computation is dominated by attention layers. Second, naive
+centroid indices for accumulation. In the figure, vector (6, 3)                 memory-based computing needs to load lookup tables and
+is closer to (6, 2) at index 0. As the first weight centroid index              codebooks that are 16× larger than the weights of FP16.
+is 0, we access the lookup table entry (0, 0) with value 18.                    This results in significantly lower operational intensity and
+   With this scheme, the latency of off-chip memory access is                   throughput in decode and short-context prefill. Such behavior
+  Tmem = (M D cGv
+               a cw
+                    + M D log(cw )/8v + 4Dca /v)/C (6)                          is unfavorable for tasks involving short inputs or long outputs
+                                                                                (e.g., short question-answering [47] and creative writing [48]).
+and the on-chip computation latency is                                             We then investigate other quantization schemes for a more
+  Ttl = SM L/G min(SM/G, Np bp /8)                                              efficient alternative on FPGA such as W4A8, FP8, Weight
+                                                                                VQ, and Activation + Weight VQ. Figure 5 compares the
+                          SM L                          (7)
+      +                                                                         normalized throughput of these vector quantization methods
+        min(SM, (Nc − Sca v/Opf p32 )Opint8 , Np bp /8)                         with conventional scalar quantization on FPGA accelerators
+           Tlat = min( D                                                        [7], [27], [31], using G = 512 and cw = 16 for weight VQ.
+                      SS max(log(ca ) + L − 1, Ttl ))                    (8)
+                                                                                Weight VQ is employed with either arithmetic operations used
+The same setting as previous example results Tmem = 569,                        in most GPU implementation as illustrated in Figure 2, or
+Tlat = 288, and the overall latency is 569 cycles.                              with memory-based operations by table lookups [21]. Weight
+                                                                                VQ with arithmetic operations boosts decoding throughput by
+B. Analysis and Comparison                                                      reducing off-chip memory access, but its prefill performance
+   We extend the performance model of vector-quantized linear                   remains constrained by costly floating-point operations, and
+layers to a complete transformer architecture following [6],                    decoding is further limited by on-chip memory bandwidth.
+with additional modeling for newly introduced computation                       Weight VQ with table lookups, while mitigating these is-
+blocks in modern LLMs (e.g., GQA, SwiGLU, etc.). Following                      sues, requires large table storage, similar to activation VQ.
+prior work [41], [43]–[45], attentions and non-linear opera-                    In contrast, activation-weight co-quantization realizes the
+tions require floating point for accuracy. Figure 5 depicts the                 highest throughput across both stages than other scalar and
+roofline analysis of deploying the Qwen 3 1.7B model on the                     vector quantization schemes. This improvement arises from
+AMD V80 FPGA with a naive memory-based computation                              three factors: (1) multiple weight vectors map to the same
+(Act. VQ) like [20], [41] and arithmetic-based computation                      centroid vector, reducing the total number of entries required
+(FP16). The quantization configuration is: ca = 64, v = 2,                      in the lookup tables and easing the off-chip memory bandwidth
+INT8 lookup tables, and FP32 codebooks. Compared with                           demand; (2) co-quantization has higher data reuse of lookup
+conventional roofline analyzes of transformer acceleration [6],                 tables than weight-only or activation-only quantization due to
+[46] with arithmetic-based computations, we observe two                         repeating access to the same centroid, lowering memory port
+properties of the naive memory-based computation for the vec-                   requirements to sustain high parallelism; and (3) INT8 table
+tor quantized model. First, memory-based compute can have                       lookup and accumulation reduce on-chip memory pressure
+                                                                                accumulator along with the output buffer. Before distributing
+                                                                                outputs to other modules, the dequantizer converts each value
+                                                                                in the output buffer to FP32 with the specified per-tensor
+                                                                                scaling and shifting factors.
+
+                                                                                B. Bandwidth-aware Parallel Centroid Search
+                                                                                   As shown in Figure 4, during inference, the first step is
+                                                                                finding the closest centroids for the incoming input vectors.
+                                                                                For hardware efficiency, the distance metric that is often used
+                                                                                is the Chebyshev distance [50], which calculates the distance
+                                                                                between two vectors ⃗a and ⃗b by L∞ = maxi (|ai − bi |),
+                                                                                where ai and bi are elements in ⃗a and ⃗b. To facilitate
+                                                                                distance computation and comparison, previous work [20],
+                                                                                [41] instantiated distance PEs (dPEs) for each centroid in
+                                                                                the codebook. Since codebooks are varied across hidden
+                                                                                dimensions and layers, every dPE needs to load new centroids.
+Fig. 6. The overall architecture of LUT-LLM, including a LUTLinear              dPEs are connected in a single-chain of pipeline, where the last
+engine with global buffer, a dataflow attention engine, and special functions   dPE in the chain produces the index of the closest centroid.
+(SwiGLU, LayerNorm) with pipelined operations.
+                                                                                Although having low overhead when a long sequence of input
+                                                                                vectors is pipelined, this design incurs high setup latency if
+and eliminate FP dequantization operations requried by W4A8                     the sequence is short, e.g., in the decode stage. This latency
+scheme, ensuring high computational throughput on FPGAs.                        is often higher than the off-chip memory access latency of
+                                                                                lookup tables for LLMs. One potential alternative is to launch
+                 IV. LUT-LLM A RCHITECTURE                                      all dPEs to compute distance with all centroids in parallel,
+                                                                                and apply a binary reduction tree to find the closest centroid.
+A. Architecture Overview
+                                                                                However, this significantly increases fanout and introduces
+   Based on the performance analysis, we design the LUT-                        ca −1 comparators, which escalate routing difficulty, negatively
+LLM accelerator with activation-weight co-quantization ap-                      impact timing, and consume more power on driving resources.
+plied. Since not all operations can be executed through table                      In LUT-LLM, we propose the bandwidth-aware parallel
+lookup and the language model involves mixed precisions and                     centroid search unit (BPCSU), where we design the structure
+computation orders, we carefully orchestrate the execution                      of data communication among dPEs to match the bandwidth
+of operations and allocate on-chip resources to ensure its                      of data loading in the 2D-PSum. We found that a complete
+feasibility on the target FPGA. LUT-LLM integrates a LUT-                       reduction tree is often an overkill: we can support longer
+Linear engine with a global on-chip buffer, a dataflow attention                pipeline depth while the latency can still completely overlap
+engine, and two special function units (SFUs) for non-linear                    with the off-chip memory access time. As seen in Figure 7(a),
+operations (SwiGLU and LayerNorm). The LUTLinear engine                         BPCSU arranges dPEs into multiple pipeline chains. The input
+performs all linear projections and routes the outputs. The                     vector is broadcast to all chains for parallel distance computa-
+dataflow attention engine employs two FP32 GEMM/GEMV                            tions. Each pipeline chain produces the minimum distance and
+engines to compute QK T and softmax(QK T )V in a pipelined                      index locally, which will be collected and compared through
+manner, with rotational embedding and softmax applied in                        a small reduction tree. Consequently, BPCSUs can have a
+between. It supports both GEMM and GEMV to sustain high                         lower pipeline setup latency than data loading, with fewer
+throughput in both the prefill and decode stages within a single                resources instantiated for comparators than complete binary
+design. The SFUs handle nonlinear operations to process the                     reduction trees. To maximize performance by overlapping
+output embeddings from the LUTLinear engine.                                    centroid search and data loading, we have the following
+   The LUTLinear engine (Figure 7(b)) consists of two pri-                      formulation: given M as the output size, G as the weight
+mary components: bandwidth-aware parallel centroid search                       VQ group size, cw , ca are the weight and activation codebook
+units (BPCSU) and a 2D lookup table prefix-sum engine                           sizes, and C is the memory bandwidth per BPCSU (bits/cycle),
+(2D-PSum). BPCSU performs a nearest-neighbor search to                          the length of each dPE pipeline chain l is
+identify the closest centroid for the given input vectors, while
+                                                                                            8ca cw M           M      ca         ca
+the 2D-PSum conducts a table lookup and accumulation to                          arg max(            + log(cw ) ) ≥ 32 + l + log( )) (9)
+realize matrix multiplication. Each BPCSU is paired with a                             l      GC               C      C           l
+2D-PSum, which receives the indices of the closest centroids.                   where lookup tables are in INT8 and centroids are in FP32.
+The 2D-PSum are connected in a serial chain to cascade                          log(ca /l) is the depth of the reduction tree. We evaluate
+and accumulate partial sums. Multiple BPCSUs and 2D-PSum                        the maximum l that satisfies this condition for every linear
+enable parallel processing with multiple codebooks along the                    projection and select the minimum over them. For example,
+hidden dimension. The accumulated results are stored in the                     for configurations of Qwen 3 1.7B, l = 16 for ca = 64 and
+Fig. 7. The LUTLinear Engine (b) performs all linear projections with bandwidth-aware parallel centroid search units (BPCSU) and 2D lookup table prefix-sum
+(2D-PSum) engines. The accumulator and dequantizer is used to aggregate and convert results to FP32. (a) BPCSU uses distance PEs (dPE) and a reduction
+tree to find the nearest centroids, with parallelism determined by the allocated memory bandwidth. (c) 2D-PSum retrieves centroid indices, gathers rows from
+the lookup tables, expands them with multiplexers, and performs SIMD addition before cascading to the next engine.
+
+
+
+                                                                               centroid index. In the example, the engine will copy the value
+                                                                               at position 1 of the LUT row register to position 0 in the
+                                                                               output register for the first index in the weight centroid index
+                                                                               register. Both the extraction of LUT row registers and data
+                                                                               copying for expanded output registers finish in a single cycle
+                                                                               with memory partitioning and pipelined 2D table lookup.
+                                                                                  Figure 7(c) illustrates the hardware architecture of the 2D-
+                                                                               PSum. The 2D LUT buffer, which stores collections of lookup
+                                                                               tables for each codebook, is instantiated utilizing a mixture of
+                                                                               BRAM, URAM, and LUTRAM to balance memory resources
+                                                                               on the target FPGA. Once the LUT row registers are extracted,
+Fig. 8. (a) Partial sum with 1D lookup tables requires more memory capacity    their contents are forwarded to value copy multiplexers, which
+to store the tables and longer latency to access data for accumulation. (b)
+Partial sum in 2D-PSum needs smaller memory and fewer memory ports to          select entries according to the weight centroid index registers.
+have high parallelism in accumulation.                                         To alleviate excessive fanout from the LUT row registers to
+                                                                               the multiplexers, the registers are duplicated so that each copy
+                                                                               drives only a subset of multiplexers. The expanded outputs are
+cw = 16, indicating the instantiation of a 16 × 4 array of dPEs                then accumulated with the results cascaded from the preceding
+with a 2-level reduction tree for each BPCSU.                                  2D-PSum through a SIMD adder.
+C. Efficient 2D Table lookup Based Prefix-Sum                                  D. Spatial-Temporal Hybrid Design
+   After retrieving the closest centroid index, LUT-LLM will
+perform table lookups and accumulations to compute matrix
+multiplications. Naive memory-based computation accesses
+1D lookup tables for every element in the output dimension.
+With a limited number of memory ports (Figure 8(a)), the
+partial sum takes multiple cycles. To execute table lookup
+efficiently, we construct 2D lookup tables for the dot-product
+outputs and perform lookups with a dedicated engine. Element
+(i, j) in each table is the dot product between centroid i                     Fig. 9. (a) Dataflow execution: centroid search cannot be pipelined across
+in activation codebook and centroid j in weight codebook.                      tokens, and repeated codebook reloading induces pipeline stalls. (b) Sequential
+Illustrated in Figure 8(b), given the incoming input centroid                  execution: excessive memory resources are allocated to the attention block,
+                                                                               which degrades linear projection throughput. (c) Hybrid execution: enables full
+index received from BPCSUs, the 2D-PSum first accesses the                     token-level pipelining while minimizing memory footprint, allowing parallel
+row of 2D lookup tables with the corresponding index, and                      table lookup and preserving high projection throughput.
+extracts to a LUT row register. Meanwhile, the centroid indices
+of the weight vectors are prefetched and stored in a register                     To integrate the LUTLinear engine into a complete lan-
+of length-G, where G is the quantization group size. Then,                     guage model accelerator with high efficiency, it is essential to
+the dot product result of each weight vector is retrieved and                  carefully orchestrate inter-operation communication. Conven-
+expanded by looking up the LUT row register using the weight                   tional language model accelerators typically adopt either pure
+dataflow [7], [32] or sequential [8], [31] execution strategies.                           V. E XPERIMENT
+While both exhibit strong performance for arithmetic-intensive     A. Experiment Setup
+operations, they are suboptimal when the LUTLinear engine
+is introduced. For example, in a linear projection followed by     Models, Datasets, and Algorithm. Our overall scheme (fol-
+attention computations, pure dataflow execution (Figure 9(a))      lowing the notation in Table I) is: G = 512, v = 2, cw = 16,
+instantiates separate hardware modules for each operation and      ca = 64, and INT8 quantized lookup tables. Based on Qwen 3
+streams partial outputs through FIFOs. However, in the case of     1.7B model [51], we first calibrate for activation quantization.
+LUTLinear, generating partial outputs for streaming requires       We applied per-tensor zero-point quantization [52] on the
+iterating over input vectors along the hidden dimension. This      lookup tables, which quantizes the FP32 lookup tables X into
+introduces two inefficiencies: (1) the same codebook must be       quantized matrix XIN T 8 by
+reloaded multiple times, and (2) the centroid search cannot be         s = (max(X) − min(X))/256, z = − min(X)/s
+pipelined, as the codebooks vary across the hidden dimension.                                                                    (10)
+                                                                                    XIN T 8 = min(256, max(0, sX + z))
+These issues result in a significant stall latency in the linear
+layer. On the other hand, applying a purely sequential execu-      We optimize the two-stage training scheme of LUT-DLA
+tion strategy (Figure 9(b)) requires the accelerator to allocate   [20]. In the first stage, a fine-grained, layer-wise initialization
+large buffers with high memory partitioning to compute and         of K-means is applied to obtain the activation centroids.
+store attention scores. Consequently, the available memory ca-     This improves the overall training stability. Additionally, we
+pacity and port bandwidth for table lookups in LUTLinear are       design algorithmic optimizations for the forward and backward
+reduced, constraining the decoding and short-context prefilling    passes. In the forward pass, we construct a new lookup table
+speed since they are memory-bound.                                 gathering reduce kernel, which cuts memory usage with run-
+   Inspired by previous accelerators [27], [28], we design LUT-    time lookup table reconstructions and accelerates the training
+LLM to employ a spatial-temporal hybrid execution strategy         process by fusing table lookups and accumulations. In the
+(Figure 9(c)). The LUTLinear engine executes sequentially          backward pass, we fuse the kernels that compute the gradient
+across different operations, while its outputs are delivered to    of weights and centroids. These updates allow us to train
+subsequent modules, i.e., attention, SwiGLU, and LayerNorm,        models beyond 1B parameters. Quantization-aware training
+via dataflow execution. The data transfer logic is coarse-         is supported with the Straight-Through Estimator (STE) [53]
+grain reconfigured similar to [27] by execution control signal     with adjustable gradients. With these optimizations, the total
+to the accmulator (Figure 7(b)). This approach enables the         training time is reduced from over 1,000 A100 GPU hours to
+LUTLinear engine to iterate over input vectors along the           approximately 10 A100 GPU hours, representing an efficiency
+sequence dimension, sustaining a perfectly pipelined centroid      improvement over LUT-DLA.
+search without codebook reloads. At the same time, the mem-           After training for activation quantization, we reconstruct the
+ory requirements for attention remain the same as dataflow         weights from the trained lookup tables, then apply GPTVQ
+execution, saving 14% on-chip resources for high-throughput        [25]. Then, we pre-compute the new lookup tables by com-
+table lookups used in LUTLinear than sequential execution.         puting the dot products between the vectors in activation
+                                                                   codebooks and weight codebooks.
+                                                                      For evaluation, we utilize the GLUE benchmark [54],
+                                                                   SQuAD v2 [47], and MMLU-Pro [55] for question-answering
+                                                                   dataset. Benchmarks are evaluated based on accuracy and F1
+E. Other Design Features
+                                                                   score. We compare with SmoothQuant [35] and SpinQuant
+                                                                   [56] in W8A8 to represent scalar quantization schemes.
+Efficient Attention for both Prefill and Decode Stages.            Metrics. We employ latency (end-to-end and decoding) and
+Since LUT-LLM performs the prefill and decode stage on the         energy efficiency in tokens per Joule as metrics. We convert
+same design, ensuring high efficiency for both stages simul-       latency to relative speedup for better visualization.
+taneously can be challenging. The prefill stage can parallelize    Target Devices and Tools. LUT-LLM is prototyped on AMD
+computations along the sequence for Q, K, and V , while the        Alveo V80 FPGA [18]. To design the circuit, we use Xilinx
+decode stage only has a single token Q vector involved. In         Vitis HLS 2024.2 with TAPA framework [57] and utilize
+LUT-LLM, we parallelize computations only along the hidden         RapidStream [58], [59] for coarse-grain floorplanning to re-
+dimension and sequence dimension for K and V . This ensures        duce routing congestion and improve timing. The design is
+full utilization of every compute element in both stages.          implemented with Vivado 2024.2 with our customized block
+KV Cache Prefetch and Write-out Orchestrations. During             design to integrate the HLS-based RTL block and generate the
+the prefill stage, the KV cache is streamed to the HBM             bitstream. Resource utilizations is in Table ??.
+controller while delivering to the dataflow attention engine.      GPU Benchmarking. We select AMD Instinct MI210 [60]
+During the decode stage, previously dumped KV cache is             and NVIDIA A100 [19] as representatives. Table II compares
+prefetched from HBM when the first linear projection is            V80 with the GPUs. The peak TOPs for V80 is scaled based on
+running. The KV embeddings of the new token will then be           the achieved frequency. We use Huggingface Transformers for
+written to HBM at the end of the KV cache.                         a naive GPU baseline and vLLM [61] with GPTQ [15] INT8
+                             TABLE II
+            H ARDWARE C ONFIGURATION OF FPGA AND GPU S
+
+                                AMD V80 AMD MI210      NVIDIA A100
+          Frequency             250 MHz    1700 MHz       1065 MHz
+          Max Bandwidth         819 GB/s    1.6 TB/s       2.0 TB/s
+          Peak Power             190 W       300 W          300 W
+          Peak INT8 TOPS           25          181            624
+          Peak BF16/FP16 TOPS      5.3         181            312
+          Peak FP32 TOPS           5.3        45.3           19.5
+          Process Node            7 nm        6 nm           7 nm
+
+
+
+                            TABLE III                                        Fig. 10. LUT-LLM implementation layout on AMD V80 FPGA, resource
+ E VALUATION ON GLUE, SQ UAD V 2, AND MMLU-P RO DATASETS FOR                 utilization, and clock frequency.
+       Q WEN 3 1.7B WITH DIFFERENT QUANTIZATION SCHEMES .
+
+                                  GLUE                           QA
+ Config
+                    MNLI   MRPC QNLI QQP RTE      SST-2   SQuADv2 MMLU-Pro
+ FP16 Baseline      87.6    86.5 92.9 91.2 80.9    93.7     72.8    33.1
+ RTN INT8           86.7    80.2 88.0 89.3 70.4    87.4     62.0    23.6
+ SmoothQuant [35]   87.0    85.3 91.7 89.6 79.1    91.2     71.3    31.7
+ SpinQuant [56]     87.3    83.3 91.8 89.5 80.2    91.5     72.0    28.0
+ LUT-LLM             —       —    —    —    —       —        —       —
+ + Act. Quant.      87.0    84.1 91.9 90.7 78.3    91.2     70.3    31.8
+ + INT8 LUT         86.9    83.8 91.7 90.8 76.9    90.7     69.8    31.3
+ + Weight Quant.    86.9    82.8 90.4 89.5 76.5    90.6     69.7    30.8
+
+
+
+
+quantization as an optimized baseline for benchmarking. A100
+has GPTQ Marlin kernels [62] integrated for efficient INT8
+and INT4 inference. MI210 does not support this optimization.
+We utilize pyNVML [63] and pyrsmi to monitor GPU power.
+                                                                             Fig. 11. End-to-end and decode speedup of LUT-LLM and GPUs (both in
+SoTA FPGA Accelerator Baselines. We select three represen-                   7nm process node) with BF16, INT8, and INT4 precisions.
+tative SoTA works, Allo [7], FlightLLM [8], and InTAR [27].
+They are arithmetic-based accelerators. Allo and InTAR apply
+the W4A8 scheme and FlightLLM utilizes 3.5-bit weights.                      cache. Each channel on the V80 provides a 256-bit interface.
+FlightLLM employs aggressive sparsification and quantization                 The HBM clock is aligned with the kernel frequency to
+on both weights and attention. This fundamentally alters the                 sustain a balanced read and write throughput. Consequently,
+computation pattern and data loading size. Since these accel-                the effective bandwidth utilized for loading lookup tables is
+erators do not natively support the latest Qwen 3 1.7B model,                250 × 256 × 32/8/1024 = 250 GB/s.
+we construct a simulator for Allo and InTAR and modify the                      2) Comparison with GPUs: Figure 11 reports the end-to-
+simulator in FlightLLM’s artifact to get their latency on V80,               end latency and decoding speedup across all configurations.
+with less than a 2% gap from data in the original papers.                    Leveraging quantized lookup tables, LUT-LLM achieves a
+                                                                             3.29× lower geometric-mean latency than the MI210 with
+B. Algorithm Performance                                                     INT8 quantization. On the A100, LUT-LLM delivers a 1.46×
+   With the quantization scheme of LUT-LLM, the target                       speedup over the FP16 baseline and 1.21× over the INT8 base-
+model maintains a competitive performance compared with the                  line. Notably, even compared to A100 with INT4 quantization,
+FP16 baseline and consistently outperforms standard round-                   which reduces model storage by half relative to LUT-LLM, our
+to-nearest (RTN) quantization to INT8 for activations. Table                 approach still attains a 1.10× decoding speedup.
+III summarizes the model quality under different quantization                   The limited speedup of INT4 on GPUs compared to INT8
+schemes. Compared with SoTA scalar quantization technique,                   can be attributed to two factors. First, vLLM employs the
+SpinQuant [56], LUT-LLM has only 1.8% drop in geomean                        Marlin kernel for INT4 execution, which performs on-the-fly
+accuracy. These results highlight the effectiveness of the                   dequantization from INT4 to FP16 and subsequently utilizes
+quantization scheme and tuning methods used in LUT-LLM in                    FP16 tensor core instructions for multiply-accumulate oper-
+preserving model quality and efficient deployment on FPGAs.                  ations. This dequantization overhead and reliance on higher-
+                                                                             precision compute reduce the achievable throughput compared
+C. Accelerator Performance                                                   to native low-precision execution. Second, effective HBM
+   1) Resource Utilization: Figure 10 presents the floorplan                 bandwidth utilization on GPUs degrades for smaller models at
+of LUT-LLM on the AMD V80 FPGA. The design attains                           lower precision. We observed that with a 1.7B model in INT4,
+a clock frequency of 250 MHz. Although the utilization                       the A100 attains only 0.6× of the bandwidth utilization than
+of all resource types remains at or below 50%, the CLB                       with INT8. We acknowledge that this diminished scaling may
+utilization reaches 80%. LUT-LLM employs 32 HBM channels                     not hold for larger models [64]: when extrapolated to Qwen 3
+for reading lookup tables and weight indices, along with 4                   32B, LUT-LLM achieves 1.2× speedup over A100 with INT8,
+channels for input data and 4 channels for outputs and KV                    but only 0.8× when deploying the INT4 model on A100.
+                                                                                               ACKNOWLEDGEMENT
+                                                                           This work was supported in part by PRISM, one of the
+                                                                         seven centers in the JUMP 2.0 program sponsored by SRC
+                                                                         and DARPA. It is also supported by CDSC industrial partners
+                                                                         and the AMD 2 HACC Program.
+
+                                                                                VII. A PPENDIX : P ERFORMANCE D ERIVATION
+Fig. 12. Energy efficiency (tokens per Joule) of LUT-LLM and GPUs with   Weight Quantization. Consider G-vectors quantization group
+BF16, INT8, and INT4 precision.
+                                                                         with length-v vectors and cw centroids per codebook. An
+                                                                         M × D weight matrix is quantized to 4M Dcw /Gv bytes
+                                                                         codebook in FP32 and M D log(cw )/8v bytes weight centroid
+                                                                         indices, which derives the latency of loading weights from
+                                                                         off-chip as equation 1. Then, the accelerator will access the
+                                                                         FP32 values in the codebooks based on the weight indices
+                                                                         and copy them to the registers. To expand S values, we
+                                                                         need to access S/v indices and S/Gv codebooks, which
+                                                                         requires S log(c)/v + 32S/Gv bits access per cycle. Con-
+                                                                         sequently, we can expand S = Np bp /(log(cw )/v + 32/Gv)
+                                                                         elements per cycle. Finally, the accelerator performs FP32
+                                                                         MAC operations and accumulates results to output buffer. The
+    Fig. 13. Speedup of LUT-LLM over InTAR, Allo, and FlightLLM.         maximum number of operations per cycle is determined by
+                                                                         both the compute units and memory ports available, which
+                                                                         is min(Nc Opf p32 , Np bp /32). This concludes the latency of
+   We then compare the energy efficiency, as shown in Figure             on-chip computation as shown in Equation 2.
+12. While all GPUs benefit from quantization due to reduced              Activation Quantization. Consider length-v vectors with ca
+off-chip memory traffic and specialized low-bit tensor core,             centroids per codebook. Since every v channels in the hidden
+LUT-LLM maintains a substantial advantage, achieving 6.6×                dimension and each output dimension require a separate
+higher geomean energy efficiency than MI210. For A100,                   lookup table, an M × D weight matrix is converted into
+LUT-LLM remains 3.05 ∼ 5.94× more energy efficient in                    M D/v tables, each containing ca INT8 entries. The activation
+geomean. Moreover, the efficiency gap between LUT-LLM                    codebooks consist of Dca /v vectors in FP32. Hence, the off-
+and GPUs widens as output length increases, underscoring the             chip memory latency is given in equation 3. Computation
+scalability of LUT-LLM for long output sequences.                        proceeds in two pipelined steps. First, the accelerator finds
+   3) Comparison with SoTA FPGA Accelerators: Figure 13                  the closest centroid in the codebook for each input vector,
+compares the latency of LUT-LLM with InTAR, Allo, and                    requiring at least log(c) cycles via binary reduction. For
+FlightLLM. Overall, LUT-LLM is 5.6× and 1.9× faster                      L tokens, this can be pipelined in log(c) + L − 1 cycles.
+than Allo and InTAR. The performance gain arises from                    The resulting indices are streamed for table lookup, where
+improvements in both the prefill and decode stages. In the               each index drives up to M outputs but is limited by the
+prefill stage, LUT-LLM leverages on-chip memory access as                available memory ports. Thus, table lookups for L inputs
+computation for higher peak TOPs than Allo and InTAR.                    take M L/ min(M, Np bp /8) cycles. In parallel, the extracted
+In the decode stage, LUT-LLM performs computations more                  values are accumulated in the output buffer, constrained by
+efficiently, fully utilizing the available memory bandwidth.             compute and memory resources. With S parallel centroid
+Moreover, Allo and InTAR incur additional overhead from                  searches across D, at least Sca v/Opf p32 units are needed,
+dequantization, which requires extra data loading and costly             since each distance computation costs v/Opf p32 and must
+floating-point computations. Compared with FlightLLM, LUT-               be performed for all centroids. The remaining units perform
+LLM is 1.6× faster than FlightLLM end-to-end, with larger                (Nc − Sca v/Opf p32 )Opint8 INT8 accumulations in parallel.
+speedup as sequence length grows.                                        Consequently, the latency of the table lookup per S-way search
+                                                                         is as in equation 4, and the total on-chip computation latency
+              VI. C ONCLUSION AND O UTLOOKS                              follows equation 5.
+   This work presents LUT-LLM, the first FPGA accelerator                Activation-Weight Co-quantization. Consider the settings
+for 1B+ LLM inference with memory-based computation.                     the same as the weight and activation quantization. The
+We develop a performance model and demonstrate that co-                  accelerator needs to load M D/Gv tables with cw ca entries
+quantization is essential for speedup. LUT-LLM achieves                  each, M D log(cw )/8v bytes of weight indices, and 4Dca /v
+1.10 ∼ 3.29× higher speed than GPUs. LUT-LLM can be                      bytes of activation codebooks. We can then derive equation 6
+mapped to ASICs by replacing FPGA-specific IPs. It is also
+promising for future memory-stacked designs [65].                         2 J. Cong has a financial interest in AMD
+and 8 by following the same analysis as weight and activation                     [21] D. Gerlinghoff, B. C. M. Choong, R. S. M. Goh, W.-F. Wong, and
+quantization.                                                                          T. Luo, “Table-Lookup MAC: Scalable Processing of Quantised Neural
+                                                                                       Networks in FPGA Soft Logic,” in Proceedings of the 2024 ACM/SIGDA
+                                                                                       International Symposium on Field Programmable Gate Arrays, 2024, pp.
+                              R EFERENCES                                              235–245.
+                                                                                  [22] M. Andronic and G. A. Constantinides, “NeuraLUT-Assemble:
+ [1] S. K. Dam, C. S. Hong, Y. Qiao, and C. Zhang, “A complete survey on               Hardware-aware Assembling of Sub-Neural Networks for Efficient LUT
+     LLM-based AI chatbots,” arXiv preprint arXiv:2406.16937, 2024.                    Inference,” in 2025 IEEE 33rd Annual International Symposium on
+ [2] R. Oruche, S. K. Goruganthu, R. Akula, X. Cheng, A. M. Goni, B. W.                Field-Programmable Custom Computing Machines (FCCM). IEEE,
+     Shibo, K. Kee, M. Zampieri, and P. Calyam, “A Survey on the Recent                2025, pp. 208–216.
+     Advancements in Human-Centered Dialog Systems,” ACM Computing                [23] Y. Miyasaka, A. Mishchenko, J. Wawrzynek, and N. J. Fraser, “Synthesis
+     Surveys, vol. 57, no. 10, pp. 1–36, 2025.                                         of LUT Networks for Random-Looking Dense Functions with Don’t
+ [3] K. Zhang, J. Li, G. Li, X. Shi, and Z. Jin, “Codeagent: Enhancing code            Cares—Towards Efficient FPGA Implementation of DNN,” in 2024
+     generation with tool-integrated agent systems for real-world repo-level           IEEE 32nd Annual International Symposium on Field-Programmable
+     coding challenges,” arXiv preprint arXiv:2401.07339, 2024.                        Custom Computing Machines (FCCM). IEEE, 2024, pp. 126–132.
+ [4] J. Li, H. Le, Y. Zhou, C. Xiong, S. Savarese, and D. Sahoo, “Codetree:       [24] Y. Liu, J. Wen, Y. Wang, S. Ye, L. L. Zhang, T. Cao, C. Li, and
+     Agent-guided tree search for code generation with large language                  M. Yang, “VPTQ: Extreme low-bit vector post-training quantization for
+     models,” arXiv preprint arXiv:2411.04329, 2024.                                   large language models,” arXiv preprint arXiv:2409.17066, 2024.
+ [5] Y. Huang, Y. Chen, H. Zhang, K. Li, M. Fang, L. Yang, X. Li, L. Shang,       [25] M. Van Baalen, A. Kuzmin, I. Koryakovskiy, M. Nagel, P. Couperus,
+     S. Xu, J. Hao et al., “Deep Research Agents: A Systematic Examination             C. Bastoul, E. Mahurin, T. Blankevoort, and P. Whatmough, “GPTVQ:
+     And Roadmap,” arXiv preprint arXiv:2506.18096, 2025.                              The blessing of dimensionality for llm quantization,” arXiv preprint
+ [6] H. Chen, J. Zhang, Y. Du, S. Xiang, Z. Yue, N. Zhang, Y. Cai,                     arXiv:2402.15319, 2024.
+     and Z. Zhang, “Understanding the potential of FPGA-based spatial             [26] R. Gray, “Vector quantization,” IEEE Assp Magazine, vol. 1, no. 2, pp.
+     acceleration for large language model inference,” ACM Transactions on             4–29, 1984.
+     Reconfigurable Technology and Systems, vol. 18, no. 1, pp. 1–29, 2024.
+                                                                                  [27] Z. He, A. Truong, Y. Cao, and J. Cong, “InTAR: Inter-Task Auto-
+ [7] H. Chen, N. Zhang, S. Xiang, Z. Zeng, M. Dai, and Z. Zhang, “Allo: A
+                                                                                       Reconfigurable Accelerator Design for High Data Volume Variation in
+     programming model for composable accelerator design,” Proceedings of
+                                                                                       DNNs,” in 2025 IEEE 33rd Annual International Symposium on Field-
+     the ACM on Programming Languages, vol. 8, no. PLDI, pp. 593–620,
+                                                                                       Programmable Custom Computing Machines (FCCM). IEEE, 2025,
+     2024.
+                                                                                       pp. 123–132.
+ [8] S. Zeng, J. Liu, G. Dai, X. Yang, T. Fu, H. Wang, W. Ma, H. Sun,
+                                                                                  [28] J. Zhuang, Z. Yang, S. Ji, H. Huang, A. K. Jones, J. Hu, Y. Shi,
+     S. Li, Z. Huang et al., “FlightLLM: Efficient large language model
+                                                                                       and P. Zhou, “SSR: Spatial sequential hybrid architecture for latency
+     inference with a complete mapping flow on fpgas,” in Proceedings of
+                                                                                       throughput tradeoff in transformer acceleration,” in Proceedings of the
+     the 2024 ACM/SIGDA International Symposium on Field Programmable
+                                                                                       2024 ACM/SIGDA International Symposium on Field Programmable
+     Gate Arrays, 2024, pp. 223–234.
+                                                                                       Gate Arrays, 2024, pp. 55–66.
+ [9] Y. Cheng, W. Liu, K. Xu, W. Hou, Y. Ouyang, C. T. Leong, W. Li,
+     X. Wu, and Y. Zheng, “Autopal: Autonomous adaptation to users for            [29] A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez,
+     personal ai companionship,” arXiv preprint arXiv:2406.13960, 2024.                Ł. Kaiser, and I. Polosukhin, “Attention is all you need,” Advances in
+                                                                                       neural information processing systems, vol. 30, 2017.
+[10] E. Lee, “Towards Ethical Personal AI Applications: Practical Consid-
+     erations for AI Assistants with Long-Term Memory,” arXiv preprint            [30] J. Ainslie, J. Lee-Thorp, M. De Jong, Y. Zemlyanskiy, F. Lebrón, and
+     arXiv:2409.11192, 2024.                                                           S. Sanghai, “GQA: Training generalized multi-query transformer models
+[11] Qualcomm Incorporated, “Smart Home Technology Solutions -                         from multi-head checkpoints,” arXiv preprint arXiv:2305.13245, 2023.
+     Qualcomm,” https://www.qualcomm.com/products/internet-of-things/             [31] S. Hong, S. Moon, J. Kim, S. Lee, M. Kim, D. Lee, and J.-Y. Kim,
+     consumer/smart-homes, 2025, accessed September 2, 2025.                           “DFX: A low-latency multi-fpga appliance for accelerating transformer-
+[12] A. Ayub, C. L. Nehaniv, and K. Dautenhahn, “Interactive continual                 based text generation,” in 2022 55th IEEE/ACM International Sympo-
+     learning architecture for long-term personalization of home service               sium on Microarchitecture (MICRO). IEEE, 2022, pp. 616–630.
+     robots,” in 2024 IEEE International Conference on Robotics and Au-           [32] H. Ye and D. Chen, “StreamTensor: Make Tensors Stream in Dataflow
+     tomation (ICRA). IEEE, 2024, pp. 11 289–11 296.                                   Accelerators for LLMs,” arXiv preprint arXiv:2509.13694, 2025.
+[13] T. Dao, “Flashattention-2: Faster attention with better parallelism and      [33] M. Nagel, R. A. Amjad, M. Van Baalen, C. Louizos, and T. Blankevoort,
+     work partitioning,” arXiv preprint arXiv:2307.08691, 2023.                        “Up or down? adaptive rounding for post-training quantization,” in
+[14] K. Hong, G. Dai, J. Xu, Q. Mao, X. Li, J. Liu, K. Chen, Y. Dong, and              International conference on machine learning. PMLR, 2020, pp. 7197–
+     Y. Wang, “Flashdecoding++: Faster large language model inference on               7206.
+     GPUs,” arXiv preprint arXiv:2311.01282, 2023.                                [34] J. Lin, J. Tang, H. Tang, S. Yang, W.-M. Chen, W.-C. Wang, G. Xiao,
+[15] E. Frantar, S. Ashkboos, T. Hoefler, and D. Alistarh, “GPTQ: Accurate             X. Dang, C. Gan, and S. Han, “AWQ: Activation-aware weight quanti-
+     post-training quantization for generative pre-trained transformers,” arXiv        zation for on-device llm compression and acceleration,” Proceedings of
+     preprint arXiv:2210.17323, 2022.                                                  machine learning and systems, vol. 6, pp. 87–100, 2024.
+[16] AMD Adaptive Computing, “AMD Alveo U280 Data Center Accel-                   [35] G. Xiao, J. Lin, M. Seznec, H. Wu, J. Demouth, and S. Han,
+     erator Card Data Sheet (DS963, v1.7),” https://docs.amd.com/r/en-US/              “Smoothquant: Accurate and efficient post-training quantization for large
+     ds963-u280, Jun. 2023, accessed September 2, 2025.                                language models,” in International conference on machine learning.
+[17] NVIDIA Corporation, “NVIDIA V100 Tesla Tensor Core GPU                            PMLR, 2023, pp. 38 087–38 099.
+     Data     Sheet,”    https://images.nvidia.com/content/technologies/volta/    [36] A. Abouelhamayed, A. Cui, J. Fernandez-Marques, N. Lane, and
+     pdf/volta-v100-datasheet-update-us-1165301-r5.pdf, 2020, accessed                 M. Abdelfattah, “PQA: Exploring the potential of product quantization
+     September 2, 2025.                                                                in dnn hardware acceleration,” ACM Transactions on Reconfigurable
+[18] AMD Adaptive Computing, “AMD Alveo V80 Data Center Acceler-                       Technology and Systems, vol. 18, no. 1, pp. 1–29, 2024.
+     ator Cards Data Sheet (DS1013, v1.0),” https://docs.amd.com/r/en-US/         [37] A. Tseng, J. Chee, Q. Sun, V. Kuleshov, and C. De Sa, “Quip#:
+     ds1013-v80, May 2024, accessed September 2, 2025.                                 Even better llm quantization with hadamard incoherence and lattice
+[19] NVIDIA Corporation, “NVIDIA A100 80 GB PCIe GPU Data Sheet,”                      codebooks,” arXiv preprint arXiv:2402.04396, 2024.
+     https://www.nvidia.com/content/dam/en-zz/Solutions/Data-Center/a100/         [38] A. Tseng, Q. Sun, D. Hou, and C. M. De Sa, “QTIP: Quantization with
+     pdf/a100-80gb-datasheet-update-nvidia-us-1521051-r2-web.pdf, Jan.                 trellises and incoherence processing,” Advances in Neural Information
+     2021, accessed September 2, 2025.                                                 Processing Systems, vol. 37, pp. 59 597–59 620, 2024.
+[20] G. Li, S. Ye, C. Chen, Y. Wang, F. Yang, T. Cao, C. Liu, M. M. S. Aly,       [39] N. P. Jouppi, D. H. Yoon, M. Ashcraft, M. Gottscho, T. B. Jablin,
+     and M. Yang, “LUT-DLA: Lookup Table as Efficient Extreme Low-Bit                  G. Kurian, J. Laudon, S. Li, P. Ma, X. Ma et al., “Ten lessons
+     Deep Learning Accelerator,” in 2025 IEEE International Symposium on               from three generations shaped google’s tpuv4i: Industrial product,” in
+     High Performance Computer Architecture (HPCA). IEEE, 2025, pp.                    2021 ACM/IEEE 48th Annual International Symposium on Computer
+     671–684.                                                                          Architecture (ISCA). IEEE, 2021, pp. 1–14.
+[40] X. Tang, Y. Wang, T. Cao, L. L. Zhang, Q. Chen, D. Cai, Y. Liu, and         [60] AMD Adaptive Computing, “AMD Instinct MI210 Accelerator
+     M. Yang, “LUT-NN: Empower efficient neural network inference with                Product Brief,” https://www.amd.com/content/dam/amd/en/documents/
+     centroid learning and table lookup,” in Proceedings of the 29th Annual           instinct-business-docs/product-briefs/instinct-mi210-brochure.pdf,
+     International Conference on Mobile Computing and Networking, 2023,               2023, accessed September 2, 2025.
+     pp. 1–15.                                                                   [61] W. Kwon, Z. Li, S. Zhuang, Y. Sheng, L. Zheng, C. H. Yu, J. E. Gonza-
+[41] J. Wei, S. Cao, T. Cao, L. Ma, L. Wang, Y. Zhang, and M. Yang, “T-               lez, H. Zhang, and I. Stoica, “Efficient Memory Management for Large
+     MAC: CPU renaissance via table lookup for low-bit LLM deployment                 Language Model Serving with PagedAttention,” in Proceedings of the
+     on edge,” in Proceedings of the Twentieth European Conference on                 ACM SIGOPS 29th Symposium on Operating Systems Principles, 2023,
+     Computer Systems, 2025, pp. 278–292.                                             introduces the vLLM framework and the PagedAttention mechanism.
+[42] A. Raha and V. Raghunathan, “qLUT: Input-aware quantized table              [62] E. Frantar, R. L. Castro, J. Chen, T. Hoefler, and D. Alistarh, “Marlin:
+     lookup for energy-efficient approximate accelerators,” ACM Transac-              Mixed-precision auto-regressive parallel inference on large language
+     tions on Embedded Computing Systems (TECS), vol. 16, no. 5s, pp.                 models,” in Proceedings of the 30th ACM SIGPLAN Annual Symposium
+     1–23, 2017.                                                                      on Principles and Practice of Parallel Programming, 2025, pp. 239–251.
+[43] H. Wang, S. Ma, L. Dong, S. Huang, H. Wang, L. Ma, F. Yang, R. Wang,        [63] NVIDIA Corporation, “nvidia-ml-py: Python bindings for NVIDIA
+     Y. Wu, and F. Wei, “BitNet: Scaling 1-bit transformers for large language        Management Library (NVML),”
+     models,” arXiv preprint arXiv:2310.11453, 2023.                                  urlhttps://pypi.org/project/nvidia-ml-py/, 2025, provides Python interface
+[44] H. Wang, S. Ma, and F. Wei, “BitNet a4. 8: 4-bit Activations for 1-bit           to monitor and manage NVIDIA GPUs via NVML.
+     LLMs,” arXiv preprint arXiv:2411.04965, 2024.                               [64] H. Wang, X. Xiao, M. Yan, Z. Zhu, D. Han, D. Wang, W. Li, X. Ye,
+[45] Y. Lin, H. Tang, S. Yang, Z. Zhang, G. Xiao, C. Gan, and S. Han,                 C. Hu, H. Chen et al., “A Systematic Characterization of LLM Inference
+     “Qserve: W4a8kv4 quantization and system co-design for efficient llm             on GPUs,” arXiv preprint arXiv:2512.01644, 2025.
+     serving,” arXiv preprint arXiv:2405.04532, 2024.                            [65] K. H. Chiang, Y.-C. Ho, M.-Y. Chuang, C.-Y. Chang, Y.-F. Kao, H.-Y.
+[46] S. Williams, A. Waterman, and D. Patterson, “Roofline: an insightful             Yang, C.-H. Huang, Y.-J. Chien, Y.-H. Wu, Y.-C. Liu et al., “Integration
+     visual performance model for multicore architectures,” Communications            of 0.75 VV DD oxide-semiconductor 1T1C memory with advanced logic
+     of the ACM, vol. 52, no. 4, pp. 65–76, 2009.                                     for an ultra-low-power low-latency cache solution,” in 2025 Symposium
+                                                                                      on VLSI Technology and Circuits (VLSI Technology and Circuits).
+[47] P. Rajpurkar, J. Zhang, K. Lopyrev, and P. Liang, “SQuAD:
+                                                                                      IEEE, 2025, pp. 1–3.
+     100,000+ questions for machine comprehension of text,” arXiv preprint
+     arXiv:1606.05250, 2016.
+[48] S. J. Paech, “Eq-bench creative writing benchmark v3,” https://github.
+     com/EQ-bench/creative-writing-bench, 2025.
+[49] J. Liu, S. Zeng, L. Ding, W. Soedarmadji, H. Zhou, Z. Wang, J. Li, J. Li,
+     Y. Dai, K. Wen et al., “FlightVGM: Efficient video generation model
+     inference with online sparsification and hybrid precision on fpgas,” in
+     Proceedings of the 2025 ACM/SIGDA International Symposium on Field
+     Programmable Gate Arrays, 2025, pp. 2–13.
+[50] C. D. Cantrell, Modern mathematical methods for physicists and engi-
+     neers. Cambridge University Press, 2000.
+[51] A. Yang, A. Li, B. Yang, B. Zhang, B. Hui, B. Zheng, B. Yu, C. Gao,
+     C. Huang, C. Lv et al., “Qwen3 technical report,” arXiv preprint
+     arXiv:2505.09388, 2025.
+[52] B. Jacob, S. Kligys, B. Chen, M. Zhu, M. Tang, A. Howard, H. Adam,
+     and D. Kalenichenko, “Quantization and Training of Neural Networks
+     for Efficient Integer-Arithmetic-Only Inference,” in Proceedings of the
+     IEEE/CVF Conference on Computer Vision and Pattern Recognition
+     (CVPR), 2018.
+[53] P. Yin, J. Lyu, S. Zhang, S. Osher, Y. Qi, and J. Xin, “Understanding
+     straight-through estimator in training activation quantized neural nets,”
+     arXiv preprint arXiv:1903.05662, 2019.
+[54] A. Wang, A. Singh, J. Michael, F. Hill, O. Levy, and S. R. Bowman,
+     “GLUE: A multi-task benchmark and analysis platform for natural
+     language understanding,” arXiv preprint arXiv:1804.07461, 2018.
+[55] Y. Wang, X. Ma, G. Zhang, Y. Ni, A. Chandra, S. Guo, W. Ren,
+     A. Arulraj, X. He, Z. Jiang et al., “MMLU-Pro: A more robust and
+     challenging multi-task language understanding benchmark,” Advances
+     in Neural Information Processing Systems, vol. 37, pp. 95 266–95 290,
+     2024.
+[56] Z. Liu, C. Zhao, I. Fedorov, B. Soran, D. Choudhary, R. Krishnamoorthi,
+     V. Chandra, Y. Tian, and T. Blankevoort, “SpinQuant: LLM quantization
+     with learned rotations,” arXiv preprint arXiv:2405.16406, 2024.
+[57] L. Guo, Y. Chi, J. Lau, L. Song, X. Tian, M. Khatti, W. Qiao, J. Wang,
+     E. Ustun, Z. Fang et al., “TAPA: A scalable task-parallel dataflow
+     programming framework for modern fpgas with co-optimization of hls
+     and physical design,” ACM Transactions on Reconfigurable Technology
+     and Systems, vol. 16, no. 4, pp. 1–31, 2023.
+[58] L. Guo, P. Maidee, Y. Zhou, C. Lavin, J. Wang, Y. Chi, W. Qiao,
+     A. Kaviani, Z. Zhang, and J. Cong, “RapidStream: Parallel physical
+     implementation of FPGA HLS designs,” in Proceedings of the 2022
+     ACM/SIGDA International Symposium on Field-Programmable Gate
+     Arrays, 2022, pp. 1–12.
+[59] L. Guo, Y. Chi, J. Wang, J. Lau, W. Qiao, E. Ustun, Z. Zhang,
+     and J. Cong, “AutoBridge: Coupling coarse-grained floorplanning and
+     pipelining for high-frequency HLS design on multi-die FPGAs,” in The
+     2021 ACM/SIGDA International Symposium on Field-Programmable
+     Gate Arrays, 2021, pp. 81–92.
+

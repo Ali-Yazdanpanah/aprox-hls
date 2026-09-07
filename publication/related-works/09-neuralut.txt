@@ -1,0 +1,644 @@
+                                                  NeuraLUT: Hiding Neural Network Density
+                                                     in Boolean Synthesizable Functions
+                                                                                Marta Andronic and George A. Constantinides
+                                                                             Department of Electrical and Electronic Engineering
+                                                                                         Imperial College London, UK
+                                                                           Email: {marta.andronic18, g.constantinides}@imperial.ac.uk
+
+
+                                           Abstract—Field-Programmable Gate Array (FPGA) accelera-                    L-LUT                                                                  L-LUT
+                                        tors have proven successful in handling latency- and resource-
+                                        critical deep neural network (DNN) inference tasks. Among the                                                                                 x₀
+
+
+
+
+                                                                                                                                                               Polynomial Expansion
+                                                                                                              x₀                                      x₀
+arXiv:2403.00849v2 [cs.AR] 3 Jul 2024
+
+
+
+
+                                        most computationally intensive operations in a neural network                                                                                 x₀²
+                                        (NN) is the dot product between the feature and weight vectors.                     QUANT        y₀                                           x₀x₁           QUANT   y₀
+                                        Thus, some previous FPGA acceleration works have proposed
+                                                                                                                                                                                       x₁
+                                        mapping neurons with quantized inputs and outputs directly            x₁                                      x₁
+                                        to lookup tables (LUTs) for hardware implementation. In these                                                                                  x₁²
+                                        works, the boundaries of the neurons coincide with the bound-
+                                        aries of the LUTs. We propose relaxing these boundaries and           (a) L-LUTs in LogicNets.                     (b) L-LUTs in PolyLUT.
+                                        mapping entire sub-networks to a single LUT. As the sub-
+                                        networks are absorbed within the LUT, the NN topology and                                             L-LUT
+                                        precision within a partition do not affect the size of the lookup
+                                        tables generated. Therefore, we utilize fully connected layers with                         x₀
+                                        floating-point precision inside each partition, which benefit from
+                                        being universal function approximators, but with rigid sparsity                                                    QUANT                      y₀
+                                        and quantization enforced between partitions, where the NN                                  x₁
+                                        topology becomes exposed to the circuit topology. Although cheap
+                                        to implement, this approach can lead to very deep NNs, and so to
+                                        tackle challenges like vanishing gradients, we also introduce skip
+                                                                                                                                     (c) L-LUTs in NeuraLUT.
+                                        connections inside the partitions. The resulting methodology can
+                                        be seen as training DNNs with a specific FPGA hardware-inspired       Fig. 1: Gray circle: Affine transformation + ReLU. Purple
+                                        sparsity pattern that allows them to be mapped to much shallower      circle: Affine transformation for residual connections. Blue
+                                        circuit-level networks, thereby significantly improving latency.
+                                        We validate our proposed method on a known latency-critical           lines: Low precision. Black lines: Full precision.
+                                        task, jet substructure tagging, and on the classical computer
+                                        vision task, digit classification using MNIST. Our approach allows
+                                        for greater function expressivity within the LUTs compared to         and sparse models [5]. Examples of such techniques include
+                                        existing work, leading to up to 4.3× lower latency NNs for the
+                                        same accuracy.                                                        parameter pruning, network quantization, and knowledge dis-
+                                                                                                              tillation. Moreover, FPGAs are ideal for prototyping and
+                                                    I. I NTRODUCTION AND M OTIVATION                          deploying cutting-edge DNNs because their reconfigurability
+                                           The deployment of DNNs on the edge has led to many                 allows for rapid design iteration [5].
+                                        breakthroughs across a wide range of domains, for example,                LUT-based NNs have emerged as an alternative to binary
+                                        in particle collision [1], cybersecurity [2] and X-ray classifi-      neural networks (BNNs) due to the limitations of the latter
+                                        cation [3]. Edge devices, characterized by limited resources,         in fully leveraging FPGA resources. For example, BNNs do
+                                        demand specialized solutions that can deliver efficient and           not efficiently utilize K-input LUTs [6]. Prior LUT-based
+                                        real-time inference without compromising accuracy. How-               NNs include PolyLUT [7], LUTNet [6], LogicNets [8] and
+                                        ever, designing deep learning models capable of meeting the           NullaNet [9]. The main motivation of these works was to
+                                        stringent requirements of edge devices has proven to be a             utilize the fact that LUTs are able to implement K-input
+                                        great challenge. This difficulty arises from the inherent high        Boolean operations and encapsulate inside a single LUT more
+                                        computational complexity and substantial footprint of these           complex functions to increase the efficiency of traditional NNs.
+                                        models. In response to these challenges, research efforts come            LUTNet [6] is a NN architecture that replaces the XNORs
+                                        from both hardware and software perspectives [4].                     in BNNs with trainable K-input LUTs. We refer to these
+                                           Custom hardware accelerators have proven to reach per-             LUTs as Physical-LUTs (P-LUTs) to emphasize their direct
+                                        formance levels that were previously unreachable by general-          correspondence to native FPGA K-input LUTs. LUTNet is not
+                                        purpose processors. The efficacy of these hardware-efficient          limited to training weighted sums and is able to train sums of
+                                        accelerators stems from innovative approximation methods              arbitrary Boolean functions of K activations. However, LUT-
+                                        employed to preserve accuracy on smaller, lower-precision,            Net maintains the exposed datapaths of a BNN, including the
+popcount operations, rather than also packing this functionality
+into the trained LUTs, and it inherits BNNs’ restriction of
+                                                                                    QUANT                QUANT
+
+having single-bit activations.
+   Following [7], we refer to LUTs of arbitrary size as Logical-                   L-LUT                L-LUT
+
+
+LUTs (L-LUTs) to underline the fact that they can exceed
+the number of P-LUT inputs, in which case they get imple-                                                QUANT            QUANT
+                                                                                    QUANT
+
+mented by the synthesis tools as circuits of multiple P-LUTs.
+                                                                                                        L-LUT            L-LUT
+PolyLUT [7], LogicNets [8], and NullaNet [9] absorb the full                       L-LUT
+
+
+computation of a neuron inside a single L-LUT, leaving no
+exposed datapaths except the connections between layers, and                        QUANT                QUANT            QUANT
+
+
+allow multi-bit precision. Therefore, the NN gets converted
+                                                                                   L-LUT                L-LUT            L-LUT
+to a network of L-LUTs. What differentiates these works is
+what functions get encapsulated inside the L-LUTs: Logic-
+Nets and NullaNet encapsulate traditional linear + activation                       QUANT                QUANT
+
+
+neurons (Figure 1a), while PolyLUT encapsulates multivariate
+                                                                                   L-LUT                L-LUT
+polynomials + activation neurons (Figure 1b).
+   In latency-critical applications two considerations have to be   Fig. 2: High-level view of NeuraLUT’s architecture. Sparsely
+regarded: the first one is reducing the latency associated with     connected dense sub-networks with skip-connections.
+each layer, and the second one is reducing the number of lay-
+ers. PolyLUT [7] and LogicNets [8] have succeeded in reduc-
+ing the number of clock cycles associated with each layer to          •   We assess NeuraLUT using two datasets with distinct
+just one while maintaining a high frequency. However, the ac-             applications. Our results demonstrate that, for comparable
+curacy achievable degrades considerably as networks become                accuracies, NeuraLUT achieves the lowest latencies, with
+very shallow. This develops into a significant limitation for the         reductions on MNIST of 1.3× against PolyLUT [7], and
+traditional success of DNNs, where a higher number of layers              on the jet tagging dataset of 1.6× against PolyLUT and
+is often correlated with improved performance. Therefore, we              4.3× against LogicNets [8].
+propose designing deep NNs with specific sparsity patterns
+                                                                                            II. BACKGROUND
+that resemble sparsely connected dense partitions, enabling
+the encapsulation of sub-networks entirely within a single L-          Designing NNs that run in real-time and have minimal area
+LUT (Figure 1c). The advantage is that the network can reach        footprint while maintaining good accuracy requires rethinking
+greater function expressibility while keeping the number of         the model design to optimize performance on the target
+circuit-level layers minimal (Figure 2), and by hiding these        hardware. Previous efforts have centered on co-designing NN
+sub-networks inside LUTs only the quantization of inputs and        architectures for dedicated hardware platforms, which involves
+outputs is required, while the rest of the parameters maintain      an intrinsic development loop between model architecture
+full precision. However, substantially increasing the depth of      design, training, and deployment. Prior co-design works that
+each partition, even though it does not impact the implementa-      have been specialized for FPGA platforms can be split into
+tion complexity, does impact the training complexity, and can       three categories based on their main computational block:
+lead to vanishing/exploding gradients, an issue for which we        DSP-based, XNOR-based, and LUT-based.
+also provide a solution.
+   In this paper, we present the following novel contributions:     A. DSP-based Neural Networks
+   • We introduce NeuraLUT, an open-source framework
+                                                    1                  hls4ml [1] is an open-source framework that specializes in
+      designed to leverage the underlying structure of the          mapping NNs to FPGAs for low-latency applications. Duarte
+      FPGA architecture by hiding dense and full precision sub-     et al. [1] leverage the hls4ml framework to generate latency-
+      networks within synthesizable Boolean lookup tables.          efficient fully-unrolled and rolled designs. However, the work
+   • We demonstrate that utilizing sub-networks in the places
+                                                                    utilizes high network precision, which leads to significant
+      where prior works have used linear or polynomial func-        Digital Signal Processing (DSP) utilization. Fahim et al. [10]
+      tions enhances the representational capacity of NNs,          utilize hls4ml while incorporating techniques from prior
+      facilitating significant reductions in the depth and width    works, such as boosted decision trees [11] and quantization-
+      of the circuit-level model architecture.                      aware training [12]. They further propose quantization-aware
+   • We enhance the training by integrating skip-connections
+                                                                    pruning to achieve higher performance and power efficiency.
+      in our sub-networks which facilitate the flow of gradients,   B. XNOR-based Neural Networks
+      promoting stable and efficient learning without affecting
+      the circuit topology, as these connections are also hidden       FINN [13] is an open-source framework, originally designed
+      inside the LUTs.                                              for building high-performing BNN accelerators on FPGAs.
+                                                                    FINN introduces hardware-specific optimizations such as re-
+  1 https://github.com/MartaAndronic/NeuraLUT                       placing additions with popcount operators, replacing batch
+normalization and activation with thresholding, and replacing       operation. For example, Lin et al. [17] introduced Network in
+max-pooling with Boolean ORs. Another work that focuses             Network (NIN). In the Network in Network [17] architecture,
+on mapping binary or ternary NNs is proposed by Ngadiuba            multilayer perceptrons (MLPs) are utilized as a replacement
+et al. [14] and it utilizes hls4ml.                                 for the traditional linear filters in convolutional layers.
+                                                                       The use of MLPs in [17] is motivated by the desire for a
+C. LUT-based Neural Networks
+                                                                    universal function approximator that can capture more abstract
+   LUTNet [15] innovatively departed from traditional ma-           representations of latent concepts without relying on assump-
+chine learning operators by replacing the XNORs of a BNN            tions about their distributions. Moreover, MLPs are chosen
+with learned Boolean functions. At inference, each Boolean          for their compatibility with the structure of CNNs. They can
+function is efficiently computed using a single LUT on the          be seamlessly integrated into the network and trained using
+FPGA, thus taking advantage of the resources available on           back-propagation, facilitating the end-to-end learning process.
+the FPGA fabric. While the XNORs are operating on a single          Finally, MLPs address limitations associated with traditional
+input feature, the LUTs operate on K features. Therefore, the       convolutional layers in capturing abstract representations of
+structure of LUTNet supports multiple occurrences of each           latent concepts.
+input in the neuron function allowing redundant operations to          In contrast to NIN, NeuraLUT utilizes MLPs to capture
+be removed through network pruning while maintaining high           more meaningful relationships within a L-LUT. This approach
+accuracy. However, LUTNet displays exponential scaling of           capitalizes on the benefits of MLPs as universal function
+training parameters with the size of LUT inputs, which proves       approximators and their compatibility with traditional NN
+feasible only in the context of binary activations.                 training techniques.
+   NullaNet [9] and LogicNets [8] present neurons as multi-
+input multi-output Boolean functions. In NullaNet, the func-                            III. M ETHODOLOGY
+tions undergo Boolean logic minimization and, in order to              The key novelty of our work lies in the design of LUT-based
+manage computational resources, output values are determined        NNs, where each LUT is capable of performing functions
+selectively for specific input combinations, leaving the re-        more powerful than traditional linear mappings. The most
+maining outputs as don’t-care conditions. LogicNets, on the         important observation is that LUTs have the capability to
+other hand, employs high sparsity to address the drawback           implement arbitrary functions, and they have been used in ma-
+of NullaNet’s lossy truth table conversion. To achieve this         chine learning to implement linear transformations as shown
+high sparsity, LogicNets applies an a priori random sparsity        in LogicNets or polynomials as demonstrated in PolyLUT.
+technique, which is supported by expander graph theory [16].           While linear functions are simpler, it has been shown in
+This design approach allows the reduction of the input vector       PolyLUT that they underutilize the full potential of LUTs, re-
+size of each neuron to a user-defined fan-in F and combats the      sulting in less efficiency compared to more complex functions
+exponential growth of truth tables, thus leading to efficient im-   like polynomials. However, multivariate polynomial functions
+plementations. Therefore, the number of trainable parameters        come with potentially exponentially increasing degrees of
+associated with each neuron has complexity O(F ) (Table I)          freedom, and as observed in PolyLUT, NNs of this kind are
+in LogicNets.                                                       challenging to train, with diminishing returns when the degree
+   PolyLUT [7] is also a NN architecture which absorbs all          exceeds two [7].
+the operations performed by a neuron within a L-LUT, but               Yet, there exists another universal function approximator
+it distinctively expands the feature vector at each neuron          with the advantage of ease of training without changing
+by incorporating all monomials up to a user-defined degree          existing training frameworks: the multilayer perceptron [18],
+D. Consequently,
+                the   number of trainable parameters has        [19]. Consequently, we embed MLPs within LUT functions,
+                  F +D
+complexity O        D       (Table I). This expansion allows the    increasing the function expressivity of each L-LUT, while
+model to capture complex relationships within the data through      keeping the number of L-LUTs fixed.
+higher-degree polynomial expressions. Notably, PolyLUT in-
+tegrates multiplicative interactions within a LUT-based model,      A. Tackling LUT size
+but avoids the need for additional multiplication hardware             NeuraLUT manages the fact that the size of a LUT is expo-
+by encapsulating everything inside the L-LUT. In contrast           nential in its number of inputs by containing regions of high
+to LogicNets, which computes a continuous piecewise linear          NN density inside the L-LUTs while keeping the circuit-level
+function, PolyLUT computes a continuous piecewise polyno-           model (between L-LUTs) highly sparse. Moreover, NeuraLUT
+mial function. The increased function complexity within each        adopts from LogicNets the a priori sparsity random technique
+layer further contributes to the reduction of required layers for   which restricts the number of inputs to each L-LUT to a fan-
+achieving a given accuracy.                                         in parameter F and restricts the bit-width of the circuit-level
+                                                                    inputs to a bit-width parameter β.
+D. Network in Network
+  The concept of micro-networks within a larger network             B. Skip-connections
+has been proposed before, in a very different context: the            Training particularly deep NNs presents challenges due to
+design of CNN structures and as part of the sliding window          the vanishing gradient problem [20] [21]. This phenomenon
+TABLE I: Breakdown of the main L-LUT characteristics. F is the L-LUT fan-in, D is the degree of the polynomials, L is the
+depth of the sub-networks, and N is the width of the hidden layers of the sub-networks.
+
+
+                                             Function hidden inside each L-LUT              No. of parameters           Scaling type
+
+
+                LogicNets [8]                         Linear + Activation                          O(F )                Linear in F
+
+                                                                                                  
+                                                                                                       F +D
+                                                                                                                    Polynomial in F
+                 PolyLUT [7]                  Multivariate polynomial + Activation            O          D
+                                                                                                                        (for fixed D)
+                                                                                                                        Linear in F
+             NeuraLUT (this work)                  Arbitrary neural network                O(LN 2 + (F + L)N )
+                                                                                                                      (for fixed N , L)
+
+
+
+
+arises when gradients diminish significantly or “vanish” as                   and where Ri : RnS(i−1) → RnSi and Ai : Rni−1 → Rni are
+they propagate backward through the network during training.                  affine transformations. In this work, we focus on
+The circuit-level model NNs for ultra-low latency applications                              ϕ(x) = ReLU(x1 , . . . , xk )
+have limited depth and the problem of vanishing gradients has                                                                                (4)
+not been deemed as an issue in prior works. However, in the                                        = (max(0, x1 ), . . . , max(0, xL )).
+NeuraLUT context, the hidden sub-networks have high depth                     Each L-LUT has nin = F and nout = 1. Moreover, in
+relative to the number of L-LUT inputs and are hard to train                  NeuraLUT all the widths of the hidden layer are equal for
+unless residual connections are employed. Residual connec-                    simplicity, i.e. n2 = · · · = nL−1 = N . Therefore, the number
+tions mitigate this problem by accumulating the outputs of                    of trainable parameters of N will be equal to the number of
+some layers with the activations from previous layers [22]. The               weights and bias terms for each layer and residual connection.
+advantage of using residual connections within the network                    We denote the total number of trainable parameters of N with
+partitions is that they come at a minimal cost because they                   TN and the total number of trainable parameters associated
+can also be encapsulated inside the L-LUT.                                    with all Ai and Ri with TA and TR , respectively. Additionally,
+                                                                              we define T to be the function that returns the number of
+C. Function hidden inside the L-LUT                                           trainable parameters associated with an affine transformation
+   NeuraLUT’s performance boost comes from the represen-                      X : Rd1 → Rd2 , i.e. T (X) = d1 · d2 + d2 .
+tational power of the hidden dense residual NN as a function                           TA = T (A1 ) + T (A2 ) + · · · + T (AL )
+of depth, width and residual connection step. To describe the                               
+expressive power of our LUTs precisely, we require some                                     
+                                                                                             (F · 1 + 1),                      if L = 1
+                                                                                          = (F · N + N ) + (N · 1 + 1), if L = 2
+                                                                                            
+notation. We denote a NN hidden in an L-LUT by N , which
+is characterized by the following integers: L representing the                              (F · N + N ) + (N · 1 + 1) if L > 2.
+                                                                                            
+                                                                                                                                             (5)
+                                                                                            
+depth of N , nin = n0 the input size, n1 , n2 , ..., nL = nout                                    +(N · N + N )(L − 2),
+the widths of the layers, and S quantifying the number of                                   
+layers that are skipped by the residual connections. S = 0                                  F + 1,
+                                                                                                                                 if L = 1
+is a special case for no skip connections. Given an activation                            = (F + 2)N + 1,                         if L = 2
+                                                                                            
+                                                                                              (L − 2)N 2 + (F + L)N + 1, if L > 2.
+                                                                                            
+function ϕ, we say that N computes the following function
+prior to the quantized activation (where, for simplicity, we                  Similarly,
+assume that L is a multiple of S ̸= 0, and where ◦ denotes
+function composition):                                                               TR = T (R1 ) + T (R2 ) + · · · + T (R L )
+                                                                                                                           S
+                                                                                          
+          fN = F L ◦ ϕ ◦ F L −1 ◦ · · · ◦ F2 ◦ ϕ ◦ F1 ,                (1)                  F  +  1,                           if L
+                                                                                                                                  S =1       (6)
+                                                                                          
+                                                                                          
+                     S          S                                                                                                 L
+                                                                                        = (F + 2)N + 1,                        if S = 2 .
+where Fi : RnS(i−1) → RnSi . This expresses the function                                   L
+                                                                                          
+                                                                                            ( S − 2)N + (F + S )N + 1, if L
+                                                                                                       2            L
+                                                                                                                                  S >2
+computed via composing chunks of layers, each of which is
+equipped with a skip connection Ri , as below:                                Therefore, as seen in Table I, the total number of trainable
+                                                                              parameters for an F −input L-LUT is
+                      Fi (x) = F̂i (x) + Ri (x),                       (2)                        TN = TA + TR
+                                                                                                                                             (7)
+where F̂i (x) : R   nS(i−1)
+                              →R    nSi
+                                          is a multi-layer perceptron,                                  = O(LN 2 + (F + L)N ).
+such that                                                                     This analysis reveals two main scalability advantages over
+                                                                              PolyLUT, as apparent from the table. Firstly, the scaling in
+       F̂i (x) = ASi ◦ ϕ ◦ ASi−1 ◦ · · · ◦ ϕ ◦ ASi−S+1 ,               (3)    the fan-in for NeuraLUT is linear for fixed expressibility
+                                                                     Figure 3, it may reach an inferior solution, as illustrated in the
+                                                                     middle, or it can even fall short of the linear case’s accuracy,
+                                                                     as evident at the top. Also compared to PolyLUT, NeuraLUT’s
+                                                                     training is simpler, more stable, and relies only on standard
+                                                                     multi-layer perceptrons with skip-connections, well supported
+                                                                     by existing training frameworks like PyTorch.
+                                                                     E. Toolflow
+                                                                        NeuraLUT extends LogicNets’ toolflow [8], facilitating the
+                                                                     DNN training, conversion to L-LUTs, RTL file generation, and
+                                                                     hardware compilation. Modifications were made to the training
+                                                                     implementation to accommodate the structure of NeuraLUT.
+                                                                     The high-level view of the toolflow is illustrated in Figure 4.
+                                                                        1) Quantization-aware training (QAT): The DNN training
+                                                                     is carried out using PyTorch. The initial step in the pipeline
+                                                                     involves specifying learning-specific parameters, such as the
+                                                                     learning rate, as well as topology parameters, as illustrated in
+Fig. 3: Visualization of decision boundaries. Classifier com-        Figure 4. The hyperparameters L, N , and S introduced in this
+parison across three different seeds.                                framework are constant across all sub-networks and describe
+                                                                     their topology within the L-LUTs. The layer sizes, fan-in and
+                                                                     bit-width refer to the circuit-level topology.
+parameters N , L, whereas for PolyLUT it is polynomial                  Once these parameters are defined and the dataset is se-
+for fixed expressibility parameter D. Secondly, the scaling          lected, the model is trained employing Decoupled Weight De-
+in the expressibility parameters themselves is polynomial,           cay Regularization [23] and Stochastic Gradient Descent with
+whereas for PolyLUT it is exponential due to the combinatorial       Warm Restarts [24]. Additionally, the inputs and outputs of
+expression. Additionally, when N =L=1, and S=0, NeuraLUT             each sub-network undergo batch normalization and quantiza-
+is equivalent to LogicNets, making it, like PolyLUT, a strict        tion using Brevitas [25] quantized activation functions, which
+generalization of LogicNets.                                         incorporate learned scaling factors. Each model undergoes
+                                                                     training for 1000 epochs for the jet substructure tagging dataset
+D. Expressive power
+                                                                     and 500 epochs for the MNIST dataset.
+   In NeuraLUT, the L-LUT incorporates a linear NN that in-             2) Sub-network to L-LUT conversion: The second stage in
+dependently computes a continuous piecewise linear function.         the pipeline involves converting each sub-network into an L-
+Thus, the network also computes a continuous piecewise linear        LUT. This process is carried out in PyTorch by first generating
+function, but with more (potentially many more) piecewise            all input combinations based on their specified bit-width and
+regions compared to LogicNets when L > 1, because the                then evaluating the sub-network function on each of these
+number of regions can be exponential in L.                           combinations through inference. The number of entries in the
+   To visually illustrate the benefits of NeuraLUT’s method-         L-LUT is 2βF , as in LogicNets, with only the content of the
+ology, we train a 3-layer toy NN in three configurations. In         lookup table differing.
+the first configuration, each neuron contains a single linear           3) RTL file generation: As part of the same PyTorch
+function capturing the expressive power of LogicNets [8] and         framework, the network is automatically converted to Verilog
+in the second configuration a single polynomial capturing            RTL and each L-LUT is written out as read-only memories
+PolyLUT. The third configuration illustrates our work, Neura-        (ROMs) with registers at the output.
+LUT, when replacing each neuron with a 2-layer NN (L = 2,               4) Synthesis and Place & Route: To compile the Ver-
+S = 0). We trained these models with various seeds on a toy          ilog RTL files, we utilize Vivado 2020.1, selecting the
+dataset featuring two semicircles, as shown in Figure 3. The         xcvu9p-flgb2104-2-i FPGA part, to enable direct
+contour graphs showcase the classification boundaries, where         comparison to both LogicNets and PolyLUT. To en-
+the blue and red regions indicate different output classifications   sure consistency, we compile the projects using Vivado’s
+of the network input and the white area serves as the decision       Flow_PerfOptimized_high settings and execute synthe-
+boundary.                                                            sis in the Out-of-Context mode. The target clock periods
+   The visualization illustrates that compared to LogicNets,         are set at 1 or 2 ns depending on the network size.
+NeuraLUT has superior capability in discerning intricate data
+distributions with high accuracy when using a highly restricted                      IV. E XPERIMENTAL R ESULTS
+number of layers. Compared to PolyLUT, we observed a trend              To evaluate our network architecture, we train our models on
+across multiple seed runs: NeuraLUT consistently converges to        an ultra-low latency and size-critical dataset, the jet substruc-
+highly accurate solutions, while the polynomial network may          ture tagging dataset as presented in [1], and on the MNIST
+yield impressive classifications like the one at the bottom of       dataset [26].
+        Parameters
+        Layer sizes                                                                                             L-LUT                 L-LUT
+         Fan-in (F)
+                                                                                                                                                             Circuit of
+       Bit-width (β)
+                                                                                                                                                              P-LUTs
+  Depth of sub-network (L)
+  Width of sub-network (N)
+  Skip connection step (S)
+
+                                                                                                                                         RTL file generation        3
+                  Dataset         Quantisation aware
+                                   training (QAT)      1
+                                                                                            Sub-network to
+                                                                                           L-LUT conversion            2                      Synthesis +
+                                                                                                                                             Place & Route
+                                                                                                                                                                    4
+                             Fig. 4: Visualization of NeuraLUT’s toolflow, consisting of four stages.
+
+
+   The jet substructure tagging dataset originates from CERN,
+and low latency is vital at their Large Hadron Collider (LHC).                                   LogicNets
+                                                                                                                     No skip                        With skip
+                                                                                                                   connections                     connections
+The deployment of ultra-low latency machine learning models
+at the LHC enhances the experiments to preserve potential                                   96
+new physics signatures that would otherwise be lost as part
+of the initial stage of triggering. Therefore, we showcase
+
+                                                                       Test Accuracy (%)
+NeuraLUT’s effectiveness on this dataset which contains 16
+                                                                                            95
+substructure properties to classify 5 types of jets, offering
+potential applications in high-energy physics. To evaluate
+our method, we also utilize the MNIST dataset, featuring
+28 × 28 pixel images of handwritten digits flattened into 784-                              94
+dimensional inputs, with 10 output classes representing each
+digit.
+   Initially, we perform a case study on the MNIST dataset,
+aiming to understand NeuraLUT’s training outcomes, includ-                                  93
+ing test accuracy, latency, and area footprint. Our primary goal                                   L=1,       L=2,         L=3,     L=4,      L=2,     L=3,       L=4,
+is to showcase how integrating fully connected sub-networks                                        N =1,      N =16,       N =16,   N =16,    N =16,   N =16,     N =16,
+                                                                                                   S=0        S=0          S=0      S=0       S=2      S=3        S=2
+with skip-connections inside L-LUTs can increase training
+effectiveness and enable the generation of ultra-low latency           Fig. 5: Ablation study on MNIST across 10 seeds. Blue:
+and minimal area FPGA implementations. Focusing on the                 baseline, Gray: NeuraLUT without skip-connections, Purple:
+MNIST dataset provides valuable insights into the advantages           standard NeuraLUT. All models have a fixed circuit-level
+of our approach, after which we evaluate multiple datasets             architecture with (256, 100, 100, 100, 100, 10) L-LUTs.
+and compare them against the state of the art to highlight the
+effectiveness of our method on different tasks.
+                                                                       to harness the capabilities of deeper sub-networks. Hence,
+A. MNIST case study                                                    gradually increasing the complexity of the sub-network results
+   1) Test accuracy: The primary advantage of training Neu-            in a boost in test accuracy, a benefit that is not seen when skip-
+raLUT models lies in their heightened expressibility, resulting        connections are omitted. For example, increasing sub-network
+in improved test accuracy. To illustrate this advantage, we con-       depth from L = 3 to L = 4 leads to a boost in accuracy
+duct an analysis on MNIST using a fixed circuit-level model            in the NeuraLUT model, whereas the accuracy drops if the
+(Figure 5). Initially, we train it in the traditional setting hiding   skip-connections are omitted.
+single neurons inside the L-LUTs, equivalent to LogicNets.                2) Latency and area: We have also investigated Neura-
+Subsequently, we enhance the model by replacing each neuron            LUT’s performance in terms of latency and area on the MNIST
+with dense sub-networks of increasing depth. Additionally,             dataset. Models of different sizes were selected and tested
+we evaluate the effectiveness of skip-connections by training          under both LogicNets (N = 1, L = 1, S = 0) and NeuraLUT
+NeuraLUT models both with (highlighted in purple) and                  (N = 16, L = 4, S = 2) settings. Subsequently, the best
+without them (highlighted in gray).                                    design points were chosen to construct Pareto frontiers for
+   The key highlight of this analysis is that, for a fixed number      latency vs. test error rate (Figure 6) and area vs. test error
+of L-LUTs, all NeuraLUT models significantly enhance test              rate (Figure 7). The latency and the area are collected post
+accuracy for the same number and size of L-LUTs compared               Place & Route. It is important to note that each L-LUT layer
+to LogicNets. Furthermore, skip-connections facilitate training        is evaluated in one clock cycle, therefore the latency of the
+                                                              LogicNets         NeuraLUT                                           forms the Pareto frontier of the traditional models, highlighting
+                                                                                                                                   that NeuraLUT is not only latency-efficient, but it is also
+                                (200,64,64)
+                                                                                                                                   area-efficient. When the size of the L-LUTs matches or is
+                      10                                                                                                           smaller than that of the P-LUTs on the FPGA, the total LUT
+Test Error Rate (%)
+
+
+
+
+                                              (256,100,100)
+                                                                                                                                   utilization for the traditional and NeuraLUT models is the
+                           (80,40,40)     1.3×
+                      8                                                                                                            same. However, as the size of the L-LUTs exceeds that of
+                            (120,50,50)                   (256,100,100,100)
+                                                                                                                                   the P-LUTs, the LUT utilization is influenced by the size of
+                                                          1.5×                      (256,100,100,100,100)
+                      6             (200,64,64)
+                                                                                                                                   the P-LUT circuits generated by the synthesis tools for each L-
+                                                                                       1.5×            (256,150,150,150,150)
+                                                      (256,100,100)                                                                LUT. We observe in Figure 7 that in comparison to traditional
+                                                                                                           (256,200,200,200,200)
+                      4                                                       (256,100,100,100)                                    implementations, NeuraLUT may require more P-LUTs for the
+                                                                                                    (256,100,100,100,100)
+                                                                                                                                   same L-LUT network, as a consequence of the fact that the L-
+                                   8                  10                      12                  14                   16
+                                                                                                                                   LUTs offer less opportunity for logic simplification when they
+                                                                    Latency (ns)
+                                                                                                                                   encode a more complex function. Nevertheless, this increase
+           Fig. 6: Test error rate vs latency trade-off study, highlighting                                                        in LUTs is outweighed by reductions in model size such that
+           the top-performing runs across 10 seeds. Each point is labelled                                                         for equivalent accuracy, NeuraLUT utilizes less area compared
+           with the number of L-LUTs per hidden layer. NeuraLUT                                                                    to traditional NNs.
+           features a fixed sub-network of N =16, L=4, S=2.                                                                        B. Comparison with prior work
+                                                                                                                                      We assess NeuraLUT based on accuracy, logic utilization,
+                                                              LogicNets         NeuraLUT                                           maximum frequency, and latency. However, our methodology
+                               (200,64,64)                                                                                         targets edge applications with a shared emphasis on low
+                                                                                                                                   latency and area, hence we also evaluate by area-delay product.
+                      10
+                                                                                                                                      We trained NeuraLUT using various model architectures
+Test Error Rate (%)
+
+
+
+
+                                              (256,100,100)
+                           (80,40,40)                                                                                              and, for fair comparison, we used those NeuraLUT param-
+                       8
+                                                      (256,100,100,100)
+                                                                                                                                   eters giving rise to comparable test accuracy to prior works,
+                                   (120,50,50)
+                                                                      (256,100,100,100,100)
+                                                                                                                                   PolyLUT [7], LogicNets [8], FINN [13], hls4ml [14], Duarte
+                       6                              (200,64,64)                  (256,150,150,150,150)                           et al. [1], and Fahim et al. [10], aiming to optimize latency
+                                                                (256,100,100)
+                                                                                                    (256,200,200,200,200)          and area utilization. These models are detailed in Table II.
+                       4                                                              (256,100,100,100)
+                                                                                                                                   NullaNet [9] cannot be a direct point of comparison since it
+                                                                                                        (256,100,100,100,100)
+
+                                   2                  3                   4                   5                   6                implements the first and last layers in floating-point and reports
+                                                                    Area (LUTs)                                                    hardware results only for the hidden layers. Additionally,
+                                                                                                                   ·104
+                                                                                                                                   LogicNets does not benchmark on MNIST.
+           Fig. 7: Test error rate vs area trade-off study for the models                                                             1) MNIST: In our evaluation, we benchmarked NeuraLUT’s
+           in Figure 6. Each point is labelled with the number of L-                                                               performance on the MNIST dataset against state-of-the-art re-
+           LUTs per hidden layer. NeuraLUT’s improved Pareto frontier                                                              sults from existing work on ultra-low latency implementations.
+           highlights that the gains in latency shown in Figure 6 are                                                              We compared it with the performance of PolyLUT on the HDR
+           accompanied by a decrease in area cost.                                                                                 model [7], the values reported by FINN [13] on the SFC-
+                                                                                                                                   max model (a binary and fully unfolded implementation), and
+                                                                                                                                   the results of hls4ml [1] utilizing a ternary neural network
+           design is directly proportional to the number of L-LUT layers,                                                          model. The evaluation outcomes are detailed in Table III.
+           which is much lower than the number of neural network layers                                                               For this dataset, we employed the HDR-5L model, featuring
+           for NeuraLUT.                                                                                                           a 5-layer circuit-level architecture, comprising 4-layer sub-
+              In Figure 6, significant latency reductions are evident for                                                          networks with 2 skip-connections. Achieving the same accu-
+           NeuraLUT models compared to traditional models for the                                                                  racy or more, we outperform all prior work across all metrics.
+           same test accuracy. Reductions range from 1.3× to up to 1.5×.                                                           Compared to PolyLUT, FINN, and hls4ml, we achieved
+           Furthermore, NeuraLUT models demonstrate less pronounced                                                                significant reductions in the area-delay product by 1.7×,
+           increases in test error rate when the number of circuit-level                                                           42.8×, and 74.9×, respectively. Our advantage over FINN
+           L-LUTs is reduced. For instance, reducing the network size                                                              and hls4ml is attributed to concealing all the computational
+           from (256, 100, 100, 100, 100) L-LUTs to (200, 64, 64) L-                                                               components and dense parts of the network within LUTs,
+           LUTs results in a 2.18 percentage-point increase in error for                                                           therefore reducing the number of logic and exposed datapaths
+           NeuraLUT compared to a 4.81 percentage-point increase for                                                               to a minimum. Against PolyLUT, we achieve improved imple-
+           traditional models. This highlights the ability of hidden sub-                                                          mentations due to the efficient handling of function complexity
+           networks in NeuraLUT to mitigate accuracy drops caused by                                                               within the L-LUTs.
+           reductions in L-LUTs, suggesting increasing advantages as                                                                  2) Jet substructure tagging: For the evaluation of Neura-
+           network width and depth become constrained.                                                                             LUT on the jet substructure tagging dataset, we divided our
+              In Figure 7, NeuraLUT’s Pareto frontier consistently outper-                                                         analyses into two segments aimed at different test accuracies
+                                    TABLE II: Model architectures used for evaluation (Table III).
+
+                         Dataset             Model Name        L-LUTs per Layer          β    F        L    N        S       Exceptions
+                         MNIST                  HDR-5L        256, 100, 100, 100, 10      2   6        4    16       2
+                 Jet substructure tagging       JSC-2L                32, 5               4   3        4     8       2
+                 Jet substructure tagging       JSC-5L         128, 128, 128, 64, 5       4   3        4    16       2     β0 = 7, F0 = 2
+
+
+   TABLE III: Evaluation of NeuraLUT on the MNIST and jet substructure tagging datasets. Bold indicates best in class.
+
+                                                                                                                          Fmax   Latency      Area×Delay
+                                                         Accuracy        LUT            FF    DSP          BRAM
+                                                                                                                         (MHz)      (ns)       (LUT×ns)
+                               NeuraLUT (HDR-5L)               96%      54798          3757        0             0         431        12       6.6 × 105
+                               PolyLUT [7]                     96%      70673          4681       0              0         378        16       11.3 × 105
+           MNIST
+                               FINN [13]                       96%      91131             -       0              5         200       310      282.5 × 105
+                               hls4ml [14]                     95%     260092    165513           0              0         200       190      494.2 × 105
+
+                               NeuraLUT (JSC-2L)               72%       4684           341        0             0         727            3    1.4 × 104
+   Jet substructure tagging    PolyLUT [7]                     72%      12436           773       0              0         646            5     6.2 × 104
+       (low accuracy)          LogicNets [8]a                  72%      37931          810        0              0         427        13       49.3 × 104
+
+                               NeuraLUT (JSC-5L)               75%      92357          4885       0              0         368        14       1.3 × 106
+   Jet substructure tagging    PolyLUT [7]                     75%     236541          2775       0              0         235        21         5 × 106
+       (high accuracy)         Duarte et al. [1]               75%          88797b            954                0         200        75        6.7 × 106
+                               Fahim et al. [10]               76%      63251          4394       38             0         200        45        2.8 × 106
+   a New results can be found on the LogicNets GitHub page.
+
+   b Paper reports “LUT+FF”.
+
+
+
+
+(Table III). The first segment focuses on achieving a lower test             arbitrary topology to L-LUTs rather than individual neurons
+accuracy, comparing our method with PolyLUT’s JSC-M Lite                     as seen in prior works. This strategy offers greater accuracy
+model [7] and LogicNets’ JSC-M model [8]. In the second                      to LUT-based models, resulting in lower-latency networks
+segment, we evaluate our approach against PolyLUT’s HDR                      with improved function expressivity. By incorporating skip-
+model [7], as well as implementations proposed by Duarte et                  connections within partitions, we mitigate challenges like van-
+al. [1] and Fahim et al. [10].                                               ishing gradients, enabling the training of deeper sub-networks
+   NeuraLUT’s JSC-2L, comprising only two very shallow                       while maintaining efficiency. Our proposed methodology is
+layers, achieves the same accuracy as PolyLUT and LogicNets                  validated through experiments on latency-critical tasks such as
+while achieving significant reductions of 4.4× and 35.2×                     jet substructure tagging and digit classification using MNIST,
+in the area-delay product, respectively. This aligns with the                showcasing significant improvements in the area-delay product
+findings of the case study, underscoring the efficacy of Neura-              while preserving accuracy.
+LUT’s highly expressive L-LUTs in restoring precision within                    Although NeuraLUT’s sub-networks within a partition are
+highly constrained circuit-level networks.                                   dense and full precision, they are limited to a small number
+   NeuraLUT’s JSC-5L reaches the lowest latency and is more                  of low precision inputs and outputs at partition boundaries.
+efficient in minimizing the area-delay product compared to                   This constraint originates from the exponential scaling of
+PolyLUT, the work by Duarte et al. [1] and the work of                       L-LUTs, inherited from traditional LUT-based approaches.
+Fahim et al. [10] reaching reductions of 3.8×, 5.2×, and 2.2×,               Consequently, restrictions remain on both the number of
+respectively. NeuraLUT achieves this without utilizing DSPs                  inputs and precision, making NeuraLUT mainly suitable, like
+at the expense of slightly higher LUT utilization compared to                LogicNets and PolyLUT, for small ultra-low latency embedded
+the works of Duarte et al. [1] and Fahim et al. [10].                        applications.
+   In summary, on all benchmarks, NeuraLUT archives the                         A possible next step is to explore automated search tech-
+smallest area-delay product and reports latency reductions of                niques like Neural Architecture Search (NAS) to optimize
+up to 26× on MNIST and 5× on the jet substructure tagging                    NeuraLUT’s circuit-level topology or sub-network topology.
+dataset.                                                                     NAS can maximize performance while addressing L-LUT con-
+           V. C ONCLUSION AND F URTHER W ORK                                 straints, enhancing efficiency, and unlocking the full potential
+                                                                             of NeuraLUT’s flexibility.
+  Our work introduces a novel approach to LUT-based DNN
+acceleration, which involves mapping entire sub-networks of
+                             R EFERENCES                                       [17] M. Lin, Q. Chen, and S. Yan, “Network In Network,” in International
+                                                                                    Conference on Learning Representations (ICLR) 2014, Banff, AB,
+ [1] J. Duarte et al., “Fast inference of deep neural networks in FPGAs for         Canada, Apr. 2014, pp. 1–10.
+     particle physics,” Journal of Instrumentation, vol. 13, no. 7, p.         [18] G. V. Cybenko, “Approximation by Superpositions of a Sigmoidal
+     P07027, Jul. 2018, doi: 10.1088/1748-0221/13/07/P07027.                        Function,” Mathematics of Control, Signals and Systems, vol. 2, pp.
+ [2] T. Murovič and A. Trost, “Genetically optimized massively parallel            303–314, Dec. 1989.
+     binary neural networks for intrusion detection systems,” Computer         [19] K. Hornik, “Approximation Capabilities of Muitilayer Feedforward
+     Communications, vol. 179, no. 7, pp. 1–10, Nov. 2021, doi:                     Networks,” NEURAL NETWORKS, vol. 4, no. 2, pp. 251–257, 1991.
+     10.1016/j.comcom.2021.07.015.                                             [20] Y. Bengio, P. Simard, and P. Frasconi, “Learning long-term
+                                                                                    dependencies with gradient descent is difficult,” IEEE Transactions on
+ [3] A. Corbeil Therrien, R. Herbst, O. Quijano, A. Gatton, and R. Coffee,
+                                                                                    Neural Networks, vol. 5, no. 2, pp. 157–66, Mar. 1994, doi:
+     “Machine Learning at the Edge for Ultra High Rate Detectors,” in
+                                                                                    10.1109/72.279181.
+     2019 IEEE Nuclear Science Symposium and Medical Imaging
+                                                                               [21] X. Glorot and Y. Bengio, “Understanding the difficulty of training
+     Conference (NSS/MIC). IEEE, Oct. 2019, pp. 1–4, doi:
+                                                                                    deep feedforward neural networks,” in Proceedings of the Thirteenth
+     10.1109/NSS/MIC42101.2019.9059671.
+                                                                                    International Conference on Artificial Intelligence and Statistics, ser.
+ [4] M. M. H. Shuvo, S. K. Islam, J. Cheng, and B. I. Morshed, “Efficient
+                                                                                    Proceedings of Machine Learning Research, Y. W. Teh and
+     Acceleration of Deep Learning Inference on Resource-Constrained
+                                                                                    M. Titterington, Eds., vol. 9. Sardinia, Italy: PMLR, May 2010, pp.
+     Edge Devices: A Review,” Proceedings of the IEEE, vol. 111, no. 1,
+                                                                                    249–256.
+     pp. 42–91, Jan. 2023, doi: 10.1109/JPROC.2022.3226481.
+                                                                               [22] K. He, X. Zhang, S. Ren, and J. Sun, “Deep residual learning for
+ [5] E. Wang et al., “Deep Neural Network Approximation for Custom                  image recognition,” in 2016 IEEE Conference on Computer Vision and
+     Hardware,” ACM Computing Surveys, vol. 52, no. 2, pp. 1–39, May                Pattern Recognition (CVPR), Los Alamitos, CA, USA, Jun. 2016, pp.
+     2019, doi: 10.1145/3309551.                                                    770–778, doi 10.1109/CVPR.2016.90.
+ [6] E. Wang, J. J. Davis, P. Y. K. Cheung, and G. A. Constantinides,          [23] I. Loshchilov and F. Hutter, “Fixing Weight Decay Regularization in
+     “LUTNet: Rethinking Inference in FPGA Soft Logic,” in 2019 IEEE                Adam,” in 7th International Conference on Learning Representations,
+     27th Annual International Symposium on Field-Programmable Custom               New Orleans, LA, USA, May 2019. [Online]. Available:
+     Computing Machines (FCCM). San Diego, CA, USA: IEEE                            https://openreview.net/forum?id=Bkg6RiCqY7
+     Computer Society, May 2019, pp. 26–34, doi:                               [24] ——, “SGDR: Stochastic Gradient Descent with Warm Restarts,” in
+     10.1109/FCCM.2019.00014.                                                       5th International Conference on Learning Representations, Toulon,
+ [7] M. Andronic and G. A. Constantinides, “PolyLUT: Learning Piecewise             France, Apr. 2017. [Online]. Available:
+     Polynomials for Ultra-Low Latency FPGA LUT-based Inference,” in                https://openreview.net/forum?id=Skq89Scxx
+     2023 International Conference on Field Programmable Technology            [25] A. Pappalardo, “Brevitas: neural network quantization in PyTorch,”
+     (ICFPT). Yokohama, Japan: IEEE, Dec. 2023, pp. 60–68, doi:                     Jun. 2020, [Accessed: January 12, 2024]. [Online]. Available:
+     10.1109/ICFPT59805.2023.00012.                                                 https://github.com/Xilinx/brevitas
+ [8] Y. Umuroglu, Y. Akhauri, N. J. Fraser, and M. Blott, “LogicNets:          [26] Y. LeCun, C. Cortes, and C. J. Burges, “The MNIST database of
+     Co-Designed Neural Networks and Circuits for Extreme-Throughput                handwritten digits.” [Online]. Available:
+     Applications,” in 2020 30th International Conference on                        http://yann.lecun.com/exdb/mnist/
+     Field-Programmable Logic and Applications (FPL). Gothenburg,
+     Sweden: IEEE Computer Society, Sep. 2020, pp. 291–297, doi:
+     10.1109/FPL50879.2020.00055.
+ [9] M. Nazemi, G. Pasandi, and M. Pedram, “Energy-Efficient,
+     Low-Latency Realization of Neural Networks through Boolean Logic
+     Minimization,” in Proceedings of the 24th Asia and South Pacific
+     Design Automation Conference. Tokyo, Japan: Association for
+     Computing Machinery, Jan. 2019, p. 274–279, doi:
+     10.1145/3287624.3287722.
+[10] F. Fahim et al., “hls4ml: An Open-Source Codesign Workflow to
+     Empower Scientific Low-Power Machine Learning Devices,” in
+     TinyML Research Symposium’21, San Jose, CA, USA, Mar. 2021.
+     [Online]. Available: https://doi.org/10.48550/arXiv.2103.05579
+[11] S. Summers et al., “Fast inference of Boosted Decision Trees in
+     FPGAs for particle physics,” Journal of Instrumentation, vol. 15,
+     no. 5, p. P05026, May 2020, doi: 10.1088/1748-0221/15/05/P05026.
+[12] C. N. Coelho, Jr. et al., “Automatic heterogeneous quantization of
+     deep neural networks for low-latency inference on the edge for particle
+     detectors,” Nature Machine Intelligence, vol. 3, no. 6, pp. 675–686,
+     Jun. 2021, doi: 10.1038/s42256-021-00356-5.
+[13] Y. Umuroglu et al., “FINN: A Framework for Fast, Scalable Binarized
+     Neural Network Inference,” in Proceedings of the 2017 ACM/SIGDA
+     International Symposium on Field-Programmable Gate Arrays, ser.
+     FPGA ’17. Monterey, CA, USA: Association for Computing
+     Machinery, Feb. 2017, p. 65–74, doi: 10.1145/3020078.3021744.
+[14] J. Ngadiuba et al., “Compressing deep neural networks on FPGAs to
+     binary and ternary precision with hls4ml,” Machine Learning: Science
+     and Technology, vol. 2, no. 1, p. 015001, Dec. 2020, doi:
+     10.1088/2632-2153/aba042.
+[15] E. Wang, J. J. Davis, P. Y. K. Cheung, and G. A. Constantinides,
+     “LUTNet: Learning FPGA Configurations for Highly Efficient Neural
+     Network Inference,” IEEE Transactions on Computers, vol. 69, no. 12,
+     pp. 1795–1808, Dec. 2020, doi: 10.1109/TC.2020.2978817.
+[16] A. Prabhu, G. Varma, and A. Namboodiri, “Deep Expander Networks:
+     Efficient Deep Networks from Graph Theory,” in Computer Vision -
+     ECCV 2018, V. Ferrari, M. Hebert, C. Sminchisescu, and Y. Weiss,
+     Eds. Munich, Germany: Springer International Publishing, Oct. 2018,
+     pp. 20–36, doi: 10.1007/978-3-030-01261-8 2.
+

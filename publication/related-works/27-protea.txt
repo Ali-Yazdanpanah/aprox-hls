@@ -1,0 +1,643 @@
+arXiv:2409.13975v1 [cs.AR] 21 Sep 2024
+
+
+
+
+                                           © 2024 IEEE. Personal use of this material is permitted. Permission from IEEE must be obtained
+                                         for all other uses, in any current or future media, including reprinting/republishing this material for
+                                         advertising or promotional purposes, creating new collective works, for resale or redistribution to servers
+                                         or lists, or reuse of any copyrighted component of this work in other works.
+
+                                           This work has been accepted at the SC24 (The International Conference for High-Performance
+                                         Computing, Networking, Storage, and Analysis) Workshop Proceedings and will appear in the proceedings
+                                         and on the IEEE website soon.
+       ProTEA: Programmable Transformer Encoder
+                 Acceleration on FPGA
+                           Ehsan Kabir∗ , Jason D. Bakos† , David Andrews∗ , Miaoqing Huang∗
+          ∗
+              Department of Electrical Engineering and Computer Science, University of Arkansas, Fayetteville, USA
+                    †
+                      Department of Computer Science and Engineering, University of South Carolina, USA
+                                   {ekabir, dandrews, mqhuang}@uark.edu, jbakos@cse.sc.edu
+
+
+   Abstract—Transformer neural networks (TNN) have been               structBERT [8] etc. These models incorporate two notable
+widely utilized on a diverse range of applications, including         features: a multi-headed attention (MHA) mechanism and
+natural language processing (NLP), machine translation, and           feedforward neural networks (FFN) that distinguishes them
+computer vision (CV). Their widespread adoption has been
+primarily driven by the exceptional performance of their              from traditional CNNs, RNNs, and LSTMs. These MHA
+multi-head self-attention block used to extract key features from     and FFN mechanisms are computationally expensive due to
+sequential data. The multi-head self-attention block is followed      intensive matrix-matrix multiplications and complex data flows
+by feedforward neural networks, which play a crucial role             [9]. They account for a significant portion of runtime in
+in introducing non-linearity to assist the model in learning          many existing TNNs [10]. Unfortunately, executing TNNs
+complex patterns. Despite the popularity of TNNs, there has
+been limited numbers of hardware accelerators targeting these         is inefficient on general-purpose platforms such as GPUs
+two critical blocks. Most prior works have concentrated on sparse     and CPUs because of their high power consumption, low
+architectures that are not flexible for popular TNN variants. This    computational efficiency, underutilized memory bandwidth,
+paper introduces ProTEA, a runtime programmable accelerator           and significant compilation overheads [11]. In addition to
+tailored for the dense computations of most of state-of-the-art       GPUs, FPGAs have become popular commercial off the
+transformer encoders. ProTEA is designed to reduce latency
+by maximizing parallelism. We introduce an efficient tiling           shelf components used to accelerate DNNs. FPGAs offer the
+of large matrices that can distribute memory and computing            ability to exploit high level of parallelism to provide low
+resources across different hardware components within the             run time inference latencies with efficient power consumption
+FPGA. We provide run time evaluations of ProTEA on a Xilinx           [12], [13]. Many studies have investigated how to increase
+Alveo U55C high-performance data center accelerator card.             the parallelization of CNNs, LSTMs, Graph Convolutional
+Experimental results demonstrate that ProTEA can host a wide
+range of popular transformer networks and achieve near optimal        Networks [14]–[17] on FPGAs to enhance performance.
+performance with a tile size of 64 in the multi-head self-attention   Recently, TNNs have been successfully deployed on FPGAs
+block and 6 in the feedforward networks block when configured         and application-specific integrated circuit (ASIC) hardware
+with 8 parallel attention heads, 12 layers, and an embedding          accelerators [18]–[20]. Most implementations compress the
+dimension of 768 on the U55C. Comparative results are provided        model by using different weight pruning strategies, and
+showing ProTEA is 2.5× faster than an NVIDIA Titan XP GPU.
+Results also show that it achieves 1.3 – 2.8× speed up compared       reduce latency by incorporating sparse matrices. Thus,
+with current state-of-the-art custom designed FPGA accelerators.      they use a specialized sparse architecture specific to each
+   Index Terms—FPGA, Transformer, Attention, Neural                   application. However, different applications require different
+Networks, Encoder, High-Level Synthesis, Natural Language             sparsity patterns, necessitating the redesign of the hardware
+Processing, Hardware Accelerators.                                    architecture for optimal results. This comes at the cost of
+                                                                      time-consuming synthesis, and requires skills in digital design
+                       I. I NTRODUCTION                               and computer architecture as well as detailed knowledge of
+   In recent years, transformer neural networks have become           each target logic family. Therefore, there is a need for a
+widely utilized on a diverse range of applications including          versatile accelerator capable of efficiently managing dense
+natural language processing (NLP) [1], [2], neural machine            matrix computations across a range of TNN applications.
+translation [3], and image processing [4]. They are becoming             The study in [18] uses logic resources to implement
+favored over traditional recurrent neural network (RNN) and           a systolic array for parallelism, which can lead to
+long short-term memory (LSTM) models for NLP tasks, and               underutilization of digital signal processing (DSP) units that
+convolutional neural networks (CNN) for CV tasks. Their               are capable of high-speed computation at higher frequencies.
+popularity is being driven by their ability to enable high            DSP utilization also depends on the implementation method.
+computational parallelism for both the training and inference         For instance, many accelerators [20]–[23] employ high-level
+steps. Their natural exposure of higher levels of parallelism         synthesis (HLS) tools, while others use hardware description
+makes them well-suited for acceleration on hardware such              language (HDL) [24]–[26] for design. Although HLS requires
+as GPUs and FPGAs. There exist many transformer-based                 less implementation time compared to HDL, writing efficient
+models such as full transformers containing both encoder and          HLS code that effectively manages specific FPGA resources,
+decoder [2], BERT [5], RoBERTa [6], Swin Transformers [7],            such as DSPs, for optimal performance remains challenging
+[15].                                                              relationships. The position-wise feed-forward network (FFN),
+   The analysis in [27]–[30] demonstrated that MHA and FFN         similar to a multilayer perceptron (MLP), applies linear
+occupy major portions of the memory and they have the              transformations independently to each position in the input
+highest computational demands. Since on-chip memory of             sequence. This network performs two linear transformations,
+FPGAs typically does not exceed 36MB and off-chip memory           primarily involving matrix-vector multiplication. The first
+bandwidth is sometimes limited, matrices must be partitioned       transformation includes activation functions such as the
+into tiles. However, designing an optimal partitioning scheme      Rectified Linear Unit (ReLU) or Gaussian Error Linear Unit
+for MHA and FFN that aligns effectively with the architecture      (GeLU), while the second transformation does not.
+presents a significant challenge.                                     Additionally, each sub-layer incorporates a residual
+   In this paper, HLS tool was used to design ProTEA, a            connection combined with layer normalization (LN),
+programmable accelerator for transformer encoders. The code        addressing the vanishing gradient problem during training.
+of the design written in HLS was optimized to increase             Residual connections and LN layers are added after each
+the parallel computations by the DSPs. ProTEA incorporates         MHA and FFN layer, involving the addition of matrix
+efficient tiling for both the attention mechanism and linear       elements and nonlinear functions.
+transformations. It ensures enhanced parallel computations
+and communication so that the transformer encoding can be                           Output          Softmax                Linear
+accelerated as much as possible.
+   The contributions of this paper are:                                                                             Decoder-N
+   • A novel accelerator architecture for transformer encoders                       Linear
+      that maximizes DSP utilization to enhance parallel
+      processing and achieve low latency.                                                                               Decoder-01
+                                                                                    Encoder-N
+   • An efficient tiling strategy for weight matrices in both                                                           Layer Norm
+      the multi-head attention layer and the feedforward neural
+      network layer, enabling the accommodation of large                            Encoder-01                          Feed Forward
+      models within on-chip memory.
+   • A parameterized HLS code that allows for design-time                         Layer Norm                            Layer Norm
+      adjustments of parameters in the HLS tool.
+                                                                                                                   Encoder-Decoder
+   • A runtime programmable feature enabling dynamic                              Feed Forward
+                                                                                                                      Attention
+      adjustment of parameters in software, facilitating the
+      evaluation of different models without the need for                         Layer Norm                             Layer Norm
+      hardware re-synthesis.
+                                                                                  Self-Attention                        Self-Attention
+                      II. BACKGROUND
+   Transformers consist of several fundamental components,
+as depicted in Fig. 1. An input sequence of tokens is
+                                                                                              Position                              Position
+first converted into embeddings. The positional encoder adds            Embedding                             Embedding
+                                                                                              Encoding                              Encoding
+positional information to these embeddings, enabling the
+model to account for the order of tokens in a sequence.                   Input                                Target
+This encoder generates vectors that provide context based
+on each word’s position in a sentence. These vectors are                               Fig. 1. Transformer Architecture.
+then linearly transformed into three tensors: Q (queries),
+K (keys), and V (values) by multiplying the embedding                 The decoder block, depicted in Fig. 1, is tasked
+matrix with three distinct weight matrices. The encoder            with generating the output sequence using the encoded
+block processes these tensors, transforming them into a            representations provided by the encoder. Similar to the
+higher-level representation that captures essential information.   encoder, the decoder comprises a stack of N identical layers.
+This transformation is crucial for accurately capturing features   Each layer in the decoder includes three sub-layers: (1)
+and contextual relationships within the input sequence. The        the Masked Attention Mechanism, which is similar to the
+encoder architecture is composed of two primary sub-layers:        encoder’s self-attention but incorporates a masking feature to
+(1) the self-attention mechanism, and (2) the position-wise        prevent the output from depending on future outputs; (2) an
+feed-forward network.                                              attention layer that focuses on the encoder’s output, allowing
+   The self-attention mechanism allows the model to                the decoder to highlight relevant parts of the input sequence
+simultaneously evaluate different parts of an input sequence,      for each output element; and (3) a position-wise feed-forward
+capturing long-range relationships by calculating attention        network.
+scores and using multi-head projections for various input             As shown in Fig 2, the scaled dot-product attention in each
+representations. This capability enables the model to              head is a vital component of the multi-head attention layer. The
+effectively learn complex patterns, dependencies, and              attention weights are calculated by taking the dot product of
+                                                                                transformer models. The FPGA accelerator proposed by Lu
+                                 Concatenate                                    et al. [18] is the first hardware architecture to accelerate both
+     Multihead
+                                                                                the MHA and FFN layers of the transformer. However, their
+   Attention Layer
+                                                                                implementation was done using HDL for a single attention
+                                                                                head. A shared computing architecture is implemented in [32],
+                                                                                where a parallel computing array is shared between MHA
+                                                      𝑸𝑲𝑻
+   Mask         Attention Score        𝒁 = 𝑺𝒐𝒇𝒕𝒎𝒂𝒙
+                                                       𝒅𝒌
+                                                            𝑽                   and FFNs for a CNN application. A novel structural pruning
+                                                                                method was proposed by [33] and the associated accelerator
+             Query              Key           Value
+                                                                                on FPGA was designed to reduce memory footprint. Peng
+                                                                h Heads         et al. [21] explored column-balanced block-wise pruning
+                                                                                for transformers and designed an FPGA accelerator for
+                                                                                optimized block-wise matrix multiplication. An algorithm
+              Q = X * WQ       K = X * WK     V = X * WV
+                                                                                hardware framework [28] utilizes latency and accuracy
+                Input (X)       Input (X)       Input (X)                       constraints to determine the optimal sparsity ratio and
+                                                                                select an appropriate FPGA platform. The energy-efficient
+                 Fig. 2. Multihead Attention Layer.                             acceleration framework FTRANS [29] features an improved
+                                                                                block-circulant matrix method for algorithm-level sparsity,
+                                                                                along with a custom-designed accelerator tailored for this
+the Q and K matrices and then scaling the result by the square                  approach. Wojcicki et al. [23] deployed a small TNN model
+root of the second dimension of the K matrix. This scaling is                   on FPGA using HLS for experiments at the Large Hadron
+crucial to prevent the dot products from becoming too large,                    Collider. All of the existing hardware architectures are
+which helps stabilize gradients during training. The scaled                     designed for a specific TNN and a specific sparsity pattern.
+dot products are then passed through the softmax function                       They lack the flexibility to reconfigure the computing structure
+to compute the attention weights. These weights are used to                     for different applications during runtime. EFA-Trans [25] is
+perform a weighted sum of the value vectors. The final output                   compatible with dense and sparse computing patterns, but it
+is the projection of the concatenated sequences from all heads.                 would need resynthesis of the hardware to switch between two
+   The output of MHA can be represented as Equation 1 &                         options. Furthermore, none of them explored which tile size
+2. The input sequence X is linearly mapped into Qi , Ki , Vi                    and what utilization DSPs could achieve optimum parallelism.
+matrices using weights and biases. The parameter dk =
+dmodel /h is the 2nd dimension of Qi and Ki . dmodel is a                                   IV. ACCELERATOR A RCHITECTURE
+hyperparameter called embedding dimension and h is number                          The core of the accelerator is designed in C language
+of heads. ‘i’ is the index for attention heads.                                 on Vitis HLS 2022.2.1 tool. C simulation verifies the
+                                                                                correctness of the algorithm, while C/RTL co-simulation
+                                            Qi K T                              ensures the functionality of the synthesized hardware. This
+                                                 
+ Attention(Qi , Ki , Vi ) = sof tmax M ask √ i        Vi                        section describes the high-level synthesis design technique
+                                               dk
+                                                      (1)                       that generates an optimized architecture utilizing most of the
+                                                                                DSPs in the computation engines, ensuring high parallelism.
+                                                                                The overall structure of the accelerator contains two main
+                       Qi = X × Wq + Bq ,
+                                                                                processing modules - the multihead attention (MHA) module
+                      Ki = X × Wk + Bk ,                                  (2)   and the feedforward network (FFN) module, which are shown
+                            Vi = X × Wv + Bv                                    in Fig. 3 and Fig. 4 respectively. The overall system was
+                                                                                designed in Vivado 2022.1.2 design suite. It contains a custom
+                                                                                IP block for the accelerator, which is exported from HLS. The
+                      III. R ELATED WORK                                        inputs and weights are fetched from off-chip high-bandwidth
+   Various FPGA and ASIC accelerators have been designed                        memory (HBM) using AXI4 master interfaces [34] when the
+for TNNs. The ASIC design in [19] leveraged parallelism                         load instruction from the accelerator controller is received
+and specialized datapaths to achieve significant gains in                       according to demand. The accelerator receives control signals
+performance and energy efficiency. Another ASIC, ELSA [10],                     from the processor through an AXI-lite slave interface [35].
+employed specialized approximation algorithms to reduce                         Each hyperparameters of TNN can be programmed during
+computational demands. The SpAtten [31] ASIC utilized                           runtime up to a maximum value by MicroBlaze (µB) softcore
+sparsity and quantization to decrease computations and                          processor [36].
+memory access. Additionally, the hardware-software co-design
+framework Sanger [9] facilitated dynamic sparsity through a                     A. Attention Module
+reconfigurable ASIC architecture. Despite these advancements,                     The attention module (Fig. 3) comprises three computation
+these solutions primarily focus on accelerating sparse attention                engines (CE), labeled as QKV CE , QK CE , and SV CE based
+mechanisms and do not address the deployment of full                            on their outputs. The number of these engines is determined
+                                                Fig. 3. Computations of the Attention Module
+
+
+
+by the number of attention heads (h). Each engine features an          registers from off-chip memory. These biases are subsequently
+array of processing elements (PE), where each PE includes              added to the Q, K, and V matrices. Algorithm 1 illustrates the
+a DSP48 for performing multiplication and accumulation                 computations of this engine, where the second loop (line 6) is
+(MAC) operations. The quantity of PEs denoted as ‘t’ is                pipelined, resulting in the full unrolling of the innermost loop
+influenced by the unrolling factor of the inner loop and               (line 8) and generating ( TdSmodel
+                                                                                                     M HA
+                                                                                                          ) PEs.
+the initiation interval of the pipelined outer loop. Since the
+data access patterns and computational needs vary across                 2) QKCE engine: The QK CE engine performs
+different engines, each has separate function definition in            matrix-matrix multiplication between the Q and K matrices.
+HLS. This ensures that the synthesized RTL modules of                  Since these matrices are relatively small, they are not tiled.
+the engines contain distinct PE arrays, enabling individual            Algorithm 2 outlines the operations performed.
+optimization. Input data and weights are stored in multiple
+BRAMs/LUTRAMs to support parallel access.
+                                                                       Algorithm 1 Q, K, V Calculation
+   Each PE operates independently, equipped with its own
+                                                                        1: for i ← 1 to Sequence Length do
+memories, controller, and computing units. In HLS, the
+                                                                        2:     #pragma HLS pipeline off
+weights (Wq , Wk , Wv ) for generating the query (Q), key (K),
+                                                                        3:     Sq ← 0
+and value (V) matrices are defined as separate two-dimensional
+                                                                        4:     Sk ← 0
+arrays of size ( dmodel     × T SM HA ). Here, T SM HA represents
+                      h                                                 5:     Sv ← 0
+the tile size in the attention module. It is the dimension
+                                                                        6:     for k ← 1 to Embedding     Dimension
+                                                                                                N umber of Heads    do
+of the sub-matrices into which the larger weight matrices
+                                                                        7:         #pragma HLS pipeline II = 1
+are partitioned. The number of heads, tile size, and array
+                                                                        8:         for j ← 1 to T iles in M HA do
+partitioning directives in HLS determine how these arrays are
+                                                                        9:             Sq ← Sq + x[i][j] × wq [k][j];
+divided to create multiple two-port BRAMs. To address the
+                                                                       10:             Sq ← Sq + x[i][j] × wk [k][j];
+limited ports of BRAMs, array partitioning and data loading
+                                                                       11:             Sq ← Sq + x[i][j] × wv [k][j];
+are optimized to ensure that data needed simultaneously by a
+                                                                       12:         end for
+DSP is stored in separate BRAMs. The Q, K, and V matrices,
+                                                                       13:         Q[i][k] ← Q[i][k] + Sq ;
+sized (SL × dmodel      ), are stored in intermediate buffers. Here,
+                  h                                                    14:         K[i][k] ← K[i][k] + Sk ;
+SL stands for sequence length.
+                                                                       15:         V [i][k] ← V [i][k] + Sv ;
+   1) QKVCE engine: QKV CE engine generates the query,                 16:     end for
+key, and value matrices. This engine contains the Wq , Wk , Wv         17: end for
+buffers, and input (Xi ) buffers from which data is accessed
+in parallel by parallel DSP units. The arrays used in this
+engine are divided into subarrays using our tiling technique
+to fit into on-chip memories. The number of loop iterations in            The innermost loop (line 6) is fully unrolled, resulting in
+the QKV CE engine is determined by T SM HA , resulting in              ( dmodel
+                                                                           h    ) PEs for this engine. The engine generates a matrix
+a total of ( TdSmodel
+                 M HA
+                       ) tiles or iterations. During each iteration,   (S) of attention weights, which is stored in either BRAM or
+distinct data is loaded into the Wq , Wk , Wv , and Xi buffers.        registers. These values are then passed to the softmax function.
+Computations then commence in the PEs, while biases for                The softmax function, implemented in HLS, utilizes LUTs and
+the Q, K, and V matrices are simultaneously loaded into                flip-flops (FFs) to compute the result.
+Algorithm 2 Q × K T Calculation                                  causing the innermost for loop to be fully unrolled. This
+ 1: for i ← 1 to Sequence Length do                              generates T SF F N PEs which equals to T iledno. FFN .
+                                                                                                               model
+
+
+ 2:     #pragma HLS pipeline off                                    2) FFN2CE engine: F F N 2CE engine performs second
+ 3:     for j ← 1 to Sequence Length do                          linear transformation on the normalized outputs of F F N 1CE
+ 4:         #pragma HLS pipeline II = 1                          engine. The arrays used by the PEs are tiled along both
+ 5:         S←0                                                  dimensions. Thus, this engine is accessed 4 × T SF F N ×
+ 6:         for k ← 1 to Embedding Dimension
+                          N umber of Heads   do                  T SF F N times to finish the complete operation. This engine
+ 7:             S ← S + Q[i][k] × K[j][k];                       also contains T SF F N PEs which equals to T iledno. model
+                                                                                                                           FFN ,
+ 8:         end for                                              because the trip count of the innermost loop is T iledno.
+                                                                                                                       model
+                                                                                                                           FFN
+ 9:         s[i][j] ← S/Embedding Dimension;                     and it is fully unrolled.
+10:     end for                                                     3) FFN3CE engine: F F N 3CE engine performs final linear
+11: end for                                                      transformation on the normalized outputs of F F N 2CE engine.
+                                                                 The arrays used by the PEs are tiled along both dimensions.
+   3) SVCE engine: The output matrix (S) from the softmax        Thus, this engine is accessed 4 × T SF F N × T SF F N times
+operation is passed to the SV CE engine (Algorithm 3), where     to finish the complete operation. The complete unroll of the
+it undergoes matrix-matrix multiplication with the value (V)     innermost loop generates 4 × T SF F N PEs in it, which equals
+                                                                       4×dmodel
+matrix. In Algorithm 3, the innermost loop (line 6) is fully     to T ile no. F F N .
+unrolled, resulting in (SL) PEs. The output from this engine
+is termed the attention score.                                   Algorithm 4 FFN Computation Example
+                                                                  1: for i ← 1 to Sequence Length do
+Algorithm 3 S × V Calculation                                     2:     #pragma HLS pipeline off
+ 1: for i ← 1 to Sequence Length do                               3:     m ← index × Embedding        Dimension
+                                                                                            T ile no. F F N
+                                                                                       Embedding Dimension
+ 2:     #pragma HLS pipeline off                                  4:     for j ← 1 to     T ile no. F F N       do
+ 3:     for j ← 1 to Embedding   Dimension
+                        N umber of Heads    do                    5:         #pragma HLS pipeline II = 1
+ 4:         #pragma HLS pipeline II = 1                           6:         sum ← 0
+ 5:         vv ← 0                                                7:         for k ← 1 to Embedding     Dimension
+                                                                                                T ile no. F F N    do
+ 6:         for k ← 1 to Sequence Length do                       8:             sum ← sum + inputs[i][k] × weights[k][j];
+ 7:             vv ← vv + S[i][k] × V [k][j];                     9:         end for
+ 8:         end for                                              10:         output[i][m] ← output[i][j] + sum;
+ 9:         SV [i][j] ← vv;                                      11:         m ← m + 1;
+10:     end for                                                  12:     end for
+11: end for                                                      13: end for
+
+
+
+B. Feedforward Network Module                                    C. Tiling Technique
+   There are three CEs, denoted as F F N 1CE , F F N 2CE , and       Since transformer models are typically large, tiling is used to
+F F N 3CE in FFN to perform the operations of feedforward        manage the utilization of on-chip memory and computing units
+networks of different dimensions (Fig. 4). The definitions of    effectively. It ensures that the HLS tool can efficiently partition
+the functions representing the CEs have different dimensions     arrays and pipeline or unroll loops to minimize latency
+of arrays for the inputs and outputs in HLS. These arrays        while keeping compilation time short. Figure 5 illustrates our
+are converted into BRAMs/LUTRAMs after synthesis. The            distinctive tiling strategy for the MHA module. The weight
+number of computations inside each engine is different, which    matrices are divided into tiles, enabling BRAMs to be loaded
+is why each has a separate function in HLS. They contain a       with partial data fetched from off-chip memory. Tiling is
+different number of processing elements (PE) after synthesis     applied only along the second dimension (columns) of the
+because of different unrolling factors of the innermost loop.    matrix because the first dimension (rows) is already reduced
+The weights are stored in a two-dimensional array (Wo )          by the number of heads. Consequently, each matrix is loaded
+of size ( TdSmodel
+              FFN
+                   × (4×d model )
+                       T SF F N ) in HLS, where T SF F N is      ( TdSmodel ) times. The input buffers for each attention head are
+                                                                       M HA
+tile size in FFN. F F N 1CE and F F N 3CE are followed by        defined as a two-dimensional array of size (SL × T SM HA ),
+layer normalization (LN) modules. Algorithm 4 describes the      and tiling is similarly applied along the column of the matrix,
+general coding approach for an FFN engine.                       resulting in ( TdSmodel
+                                                                                    M HA
+                                                                                         ) loads. During each iteration, data for
+   1) FFN1CE engine: F F N 1CE engine performs the first         one tile is loaded initially. The PEs then compute on this
+linear transformation on the attention scores. The arrays used   data, storing the results in intermediate buffers, which are
+by the PEs are tiled along both dimensions. Thus, this engine    accumulated with results from previous iterations. Ultimately,
+is accessed T SF F N × T SF F N times to finish the complete     the final output is the cumulative sum of the results computed
+operation. The second for loop of the HLS code is pipelined      across all tiles.
+                                                                                 Fig. 4. Computations of Feedforward Network.
+
+
+     Load inputs into the                           Load values of each tile into the weight BRAM          columns, followed by accumulation along the rows for all tiles.
+        input BRAM                                                                                                                          Tiling Technique in FFN
+                                           Tile 1      Tile 2    Tile 3       Tile 4    Tile 5    Tile 6
+                                                                                                              Load inputs into the input BRAM                 Load values of each tile into the weight BRAM
+    𝑋00 𝑋01 𝑋02                            𝑊00         𝑊01       𝑊02          𝑊03       𝑊04 𝑊05
+                                ×                                                                                                                          Tile in column
+    𝑋10 𝑋11 𝑋12                            𝑊10         𝑊11       𝑊12          𝑊13       𝑊14 𝑊15
+                                             𝑊20        𝑊21       𝑊22         𝑊23       𝑊24 𝑊25                𝑋00 𝑋01 𝑋02 𝑋03                             𝑊00 𝑊01 𝑊02 𝑊03 𝑊04 𝑊05
+                                                                                                                                                     ×     𝑊10 𝑊11 𝑊12 𝑊13 𝑊14 𝑊15
+                                                                                                               𝑋10 𝑋11 𝑋12 𝑋13
+1st Iteration: Computation with 1st Tile                                                                                                                   𝑊20 𝑊21 𝑊22 𝑊23 𝑊24 𝑊25
+                                                                     Computation Output of 1st Tile               Tile in column   Tile in row
+                                    Tile 1                                                                                                                 𝑊30 𝑊31 𝑊32 𝑊33 𝑊34 𝑊35
+   𝑋00 𝑋01 𝑋02   𝑊00                                            𝑋00 𝑊00 + 𝑋01 𝑊10 + 𝑋02 𝑊20                                                                         Tile in row
+               ×
+   𝑋10 𝑋11 𝑋12   𝑊10                                            𝑋10 𝑊00 + 𝑋11 𝑊10 + 𝑋12 𝑊20                    1st Iteration: Computation with 1st Tile                      2nd Iteration: Computation with 2nd Tile
+                 𝑊20                                                                                          Tile - 01, Column                                             Tile - 02, Column
+                                                                                                           𝑋00 𝑋01 × 𝑊00                 𝑋00 𝑊00 + 𝑋01 𝑊10          𝑋02 𝑋03 × 𝑊20                      𝑋02 𝑊20 + 𝑋03 𝑊30
+ 2nd Iteration: Computation with 2nd Tile                                                                            𝑊10                                                      𝑊30
+                                    Tile 2                            Computation Output of 2nd Tile
+                                                                                                                  Output Column = Output for 1st tile + Output for 2nd tile + …+ Output for nth tile in column
+   𝑋00 𝑋01 𝑋02   𝑊01                                            𝑋00 𝑊01 + 𝑋01 𝑊11 + 𝑋02 𝑊21
+               ×                                                                                               3rd Iteration: Computation with 1st Tile                      4th Iteration: Computation with 2nd Tile
+   𝑋10 𝑋11 𝑋12   𝑊11                                            𝑋10 𝑊01 + 𝑋11 𝑊11 + 𝑋12 𝑊21
+                 𝑊21                                                                                           Tile - 01, Row                                                Tile - 02, Row
+                                                                                                            𝑋10 𝑋11 × 𝑊00                𝑋10 𝑊00 + 𝑋11 𝑊10          𝑋10 𝑋11 × 𝑊20                      𝑋10 𝑊20 + 𝑋11 𝑊30
+                                                                                                                      𝑊10                                                     𝑊30
+                                                                                                                     Output Row = Output for 1st tile + Output for 2nd tile + …+ Output for nth tile in Row
+  nth Iteration: Computation with nth Tile
+                                     Tile n                               Computation Output of nth Tile                                Fig. 6. Tiling Technique in FFN.
+    𝑋00 𝑋01 𝑋02   𝑊01                                            𝑋00 𝑊0𝑛 + 𝑋01 𝑊1𝑛 + 𝑋02 𝑊2𝑛
+    𝑋10 𝑋11 𝑋12
+                ×
+                  𝑊11
+                                                                                                           D. Runtime Configurable Capability
+                                                                 𝑋10 𝑊0𝑛 + 𝑋11 𝑊1𝑛 + 𝑋12 𝑊2𝑛
+                  𝑊21                                                                                         The runtime-programmable parameters such as the number
+                                                                                                           of attention heads, number of layers, embedding dimension,
+  Final Matrix = Output for 1st tile + Output for 2nd tile + …………. + Output for nth tile                   and sequence length can be sent to ProTEA via software
+                                                                                                           running on the µB processor. TNN models are trained using
+              Fig. 5. Tiling Technique in Multihead Attention Layer.
+                                                                                                           the PyTorch framework, and the resulting models should be
+                                                                                                           saved as ’.pth’ files. These files are then processed by a Python
+                                                                                                           interpreter to extract key parameters such as the number of
+   The FFNs that follow the attention layer are the most                                                   attention heads, layers, embedding dimension, and sequence
+time- and resource-intensive components. The weight matrices                                               length. While these parameters will vary across applications,
+for the FFN are defined as two-dimensional arrays with                                                     ProTEA does not require resynthesis for each model; only
+dimensions (T SF F N ) × (4 × T SF F N ). These matrices are                                               minor software modifications are necessary. The software,
+tiled along both dimensions (rows and columns), requiring                                                  developed in C++ using the Xilinx SDK tool, utilizes the
+two loops to iteratively load each tile. The first FFN                                                     extracted data to generate instructions and control signals.
+module is reused ( TdSmodel
+                       FFN
+                            )2 times because both loops iterate                                            These signals guide the processor in activating the relevant
+ dmodel                                                                                                    parts of the accelerator hardware.
+T SF F N times. The second and third FFN modules are reused
+                   2
+( 4×(d model )
+   (T SF F N )2 ) times, reflecting the iteration counts of either
+                                                                                                           E. Tile Size Determination
+ dmodel         4×dmodel
+T SF F N or T SF F N . Figure 6 illustrates our specific tiling                                               In ProTEA, the programmable parameters can be adjusted
+strategy for the FFN. Results are first accumulated along the                                              at runtime, whereas the tile size must be set before synthesis,
+        as it cannot be modified without resynthesizing the entire                                                                                                            impacts latency and throughput, with throughput defined as
+        hardware. The graph in Fig. 7 illustrates how variations in                                                                                                           the number of giga operations per second (GOPS). On the
+        T SM HA and T SF F N impact system frequency (MHz) and                                                                                                                Alveo U55C, the lowest latency of 279 ms and the highest
+        latency (normalized to the minimum value). The number of                                                                                                              GOPS of 53 were achieved with 8 parallel heads. Tests 4
+        tiles in MHA ( TdSmodel
+                            M HA
+                                 ) was varied from 6 to 48, and for                                                                                                           and 5 explore the effect of varying the number of layers,
+        each MHA tile count, the number of tiles in FFN ( TdSmodel
+                                                                 FFN
+                                                                     )                                                                                                        showing that latency decreases and GOPS increases as the
+        ranged from 2 to 6. The results indicate that the optimal                                                                                                             number of layers is reduced. Tests 6 and 7 examine the impact
+        configuration for achieving the highest frequency (blue color)                                                                                                        of embedding dimensions, with latency increasing and GOPS
+        and lowest latency (green color) was 12 tiles in MHA and                                                                                                              decreasing as the embedding dimension grows. Finally, Tests 8
+        6 tiles in FFN. This setup achieved a maximum frequency                                                                                                               and 9 investigate the effect of varying sequence length, where
+        of 200 MHz, allowing ProTEA to execute all transformer                                                                                                                performance deteriorates as sequence length increases.
+        neural network models discussed in Section V. Moreover,                                                                                                                  Resource utilization remained consistent across Tests 1
+        experiments showed that T SM HA of 64 and T SF F N of 128                                                                                                             to 9, as the accelerator was synthesized only once with a
+        are optimal for HLS, allowing for efficient array partitioning                                                                                                        fixed tile size, while other parameters were reconfigured at
+        within a reasonable compilation time (approximately 36 hours)                                                                                                         runtime through software. The design achieved high resource
+        for a state-of-the-art (SOTA) transformer encoder.                                                                                                                    utilization, with 40% of DSPs and 76% of LUTs in use.
+                                                                                                                                                                              Further DSP utilization was limited by the available LUTs, and
+                                                           7 L O H V  L Q  0 + $   ) U H T X H Q F \       
+                                                                                                                                                                           the optimal number of parallel attention heads was determined
+                                                              7 L O H V  L Q  0 + $   ) U H T X H Q F \       
+                                                           7 L O H V  L Q  0 + $   ) U H T X H Q F \                                                            to be 8 on the Alveo U55C to avoid overutilization by the
+                                                              7 L O H V  L Q  0 + $   / D W H Q F \                                                               QKV CE engine.
+                                                                                                                                 / D W H Q F \   Q R U P D O L ] H G 
+                                                                                                                                  
+ ) U H T X H Q F \   0 + ] 
+
+
+
+
+                                                              7 L O H V  L Q  0 + $   / D W H Q F \                                                                     Table II compares the performance of our accelerator,
+                                                           7 L O H V  L Q  0 + $   / D W H Q F \                                                                ProTEA, with other FPGA-based accelerators. Each of these
+                                                                                                                                                                        accelerators is custom-built for a specific TNN model, with
+                                                                                                                                  
+                                                                                                                                                                        some designed specifically for sparse computations. Among
+                                                                                                                                                                        them, only EFA-Trans [25] is flexible enough to toggle the
+                                                                                                                                                                           sparse preprocessing unit, allowing it to switch between sparse
+                                                                                                                                                                        and dense computations. Since ProTEA was synthesized only
+                                                                                                                                                                         once with a fixed set of hardware resources and bit width,
+                                                                                                                                  
+                                                                                                                                                                       and was implemented on a different platform, we evaluated
+                                                     1 X P E H U  R I  7 L O H V  L Q  ) ) 1                                                                             performance metrics like latency, throughput (GOPS), and
+                                                                                                                                                                              normalized throughput (GOPS per DSP) [15] for a fair
+                                               Fig. 7. Choosing the optimum tile size.                                                                                        comparison. ProTEA achieved 2.8× and 1.7× improvements
+                                                                                                                                                                              in speed and GOPS, respectively, compared to the accelerators
+                         V. E VALUATION AND R ESULTS                                                                                                                          proposed by Wojcicki et al. [23] and Qi et al. [28]. The
+           Table I presents the runtime programmability, resource                                                                                                             GOPS/DSP ratio was also increased by 3.46× and 2×
+        utilization, and performance metrics of ProTEA. The reported                                                                                                          compared to these accelerators. On the other hand, EFA-Trans,
+        latency reflects the computation time, accounting for the                                                                                                             which appears to be custom-designed using HDL methods,
+        overlap of data loading and computation. The synthesis was                                                                                                            resulted in more efficient hardware with a lower level of
+        conducted with fixed tile sizes of T SM HA = 64 and T SF F N                                                                                                          abstraction, making it 3.5× faster than ProTEA. Peng et al.
+        = 128, as these values are set before synthesis and cannot                                                                                                            [21] applied a high sparsity of 90% to their model, achieving
+        be altered afterward. Data was quantized to 8-bit fixed-point                                                                                                         a 14× speedup over ProTEA. If the same sparsity level
+        format; while this might result in accuracy loss depending on                                                                                                         were applied to ProTEA, its latency would mathematically
+        the application, it was not a primary focus. For applications                                                                                                         be reduced to 0.448 ms (calculated as 4.48 − 4.48 × 0.9),
+        requiring a larger bit width, the design can be easily modified                                                                                                       making it 1.4× slower. FTRANS [29] compressed the model
+        in the HLS code, which will impact both resource utilization                                                                                                          by 93%. The same compression would make ProTEA 9.4×
+        and latency. The accelerator’s design parameters, including                                                                                                           faster because its latency would be 0.31 ms (calculated as
+        the embedding dimension (dmodel ), number of heads (h),                                                                                                               4.48 − 4.48 × 0.93). Moreover, ProTEA demonstrated 2×
+        number of layers (N), and sequence length (SL), were initially                                                                                                        higher GOPS/DSP than FTRANS, indicating more efficient
+        configured with fixed values — 768, 8, 12, and 64 respectively                                                                                                        DSP usage.
+        — based on a variant of BERT [5] and the available FPGA                                                                                                                  Table III compares ProTEA with various GPUs and CPUs
+        resources. These parameters were then adjusted dynamically                                                                                                            operating at frequencies between 1.3 and 3.2 GHz. ProTEA
+        at runtime using µB. This approach allows ProTEA to be                                                                                                                was tested with different TNN models, as referenced in
+        synthesized once for a fixed set of resources while retaining                                                                                                         the second column. We could easily adjust the embedding
+        the flexibility to adapt to various architectures as needed.                                                                                                          dimensions, number of heads & layers, and sequence length
+           Tests 1, 2, and 3 demonstrate how varying the number                                                                                                               in runtime to align with the architectures in the referenced
+        of attention heads within the same accelerator dynamically                                                                                                            studies without altering the hardware, thus, ensuring a fair
+                                                                               TABLE I
+                                                                OVERALL R ESULTS FOR O UR ACCELERATOR .
+
+                         Sequence Embedding Number Number      Data                                                                  Latency
+              Test no.    Length Dimension of Heads of Layers Format                           DSPs       LUTs           FFs           (ms) GOPS
+                #1                                          8                                                                         279   53
+                #2         64               768             4           12      8bit fixed 3612 (40%) 993107 (76%) 704115 (27%)       285   51
+                #3                                          2                                                                         295   49
+
+                #4                                                        8                                                           186   80
+                           64               768             8                   8bit fixed 3612 (40%) 993107 (76%) 704115 (27%)
+                #5                                                        4                                                            93   159
+
+                #6                          512                                                                                       186   36
+                           64                               8           12      8bit fixed 3612 (40%) 993107 (76%) 704115 (27%)
+                #7                          256                                                                                        95   18
+
+                #8         128                                                                                                        560   54
+                                            768             8           12      8bit fixed 3612 (40%) 993107 (76%) 704115 (27%)
+                #9         32                                                                                                         165   44
+
+
+                                                                              TABLE II
+                                                                C OMPARISON WITH FPGA ACCELERATORS .
+
+                                                                                      Latency     (GOPS/DSP)×
+                                 Accelerator Precision           FPGA         DSP       (ms) GOPS    1000     Method Sparsity
+                                     [21]           –        Alveo U200       3368     0.32     555       164                  90%
+                                                                                                                   HLS
+                                  ProTEA           Fix8      Alveo U55C       3612     4.48      79        22                  0%
+                                     [23]         Float32       Alveo 250     4351      1.2    0.0006    0.00013
+                                                                                                                   HLS         0%
+                                  ProTEA           Fix8      Alveo U55C       3612     0.425   0.0017    0.00045
+                                     [25]          Int8          ZCU102       1024     1.47     279       272      HDL
+                                                                                                                               0%
+                                  ProTEA           Fix8      Alveo U55C       3612     5.18      83        23      HLS
+                                     [28]           –           Alveo 200     4145     15.8     75.94      18
+                                                                                                                   HLS         0%
+                                  ProTEA           Fix8      Alveo U55C       3612     9.12     132        37
+                                     [29]         Fix16          VCU118       5647     2.94      60        11                  93%
+                                                                                                                   HLS
+                                  ProTEA           Fix8      Alveo U55C       3612     4.48      79        22                  0%
+
+
+
+comparison. ProTEA is 0.79× and 6.65× slower than the Intel                                             VI. C ONCLUSION & F UTURE W ORKS
+I5-5257U CPU and JETSON TX2 GPU respectively for model
+#1 because this study [21] applied a pruning technique. It is                               In this research, we developed a flexible FPGA-based
+2.5× faster than the NVIDIA TITAN XP GPU for model #2,                                   accelerator for the encoder layer of a transformer neural
+and 16× faster than the NVIDIA TITAN XP GPU for model                                    network (TNN) using a high-level synthesis (HLS) tool. The
+#4. These improvements are attributed to higher parallelism,                             accelerator architecture exploits FPGA parallelism and the
+despite ProTEA operating at a lower frequency and lacking                                parallel nature of the encoder itself. On the Alveo U55C
+sparsity. For model #3, ProTEA performed slower than the                                 platform, resources such as BRAMs, DSPs, and LUTs were
+Intel I5-4460 CPU and NVIDIA RTX 3060 GPU, potentially                                   maximized to enhance parallelism and minimize latency. The
+due to the use of aggressive sparsity and omission of certain                            accelerator supports runtime programmability, allowing it to
+computations in the referenced work.                                                     adapt to various topologies without requiring re-synthesis. An
+                                 TABLE III                                               efficient tiling technique and data loading method for weight
+                     C ROSS -P LATFORM C OMPARISON                                       matrices were implemented to accommodate large models
+                                                                                         in on-chip memory, while preventing the overutilization of
+ TNNs Works           Platform              Frequency Latency (ms) Speed Up
+                                                                                         computational resources. Experimental results show that our
+               INTEL I5-5257U CPU            2.7 GHz        3.54 (Base)          1
+  #1   [21]     JETSON TX2 GPU               1.3 GHz           0.673           5.3×      design outperforms some CPUs and GPUs in terms of speed
+                  ProTEA FPGA                0.2 GHz           4.48           0.79×      and throughput despite operating at a lower frequency and
+              NVIDIA TITAN XP GPU 1.4 GHz                   1.062 (Base)        1        lacking sparsity optimizations. Additionally, it achieved 1.3
+  #2   [23]       ProTEA FPGA     0.2 GHz                      0.425          2.5×
+                                                                                         to 2.8× speed up compared to the fastest state-of-the-art
+             INTEL I5-4460 CPU               3.2 GHz        4.66 (Base)          1
+  #3   [25] NVIDIA RTX 3060 GPU              1.3 GHz           0.71            6.5×      FPGA-based accelerators. Although this paper focuses solely
+                ProTEA FPGA                  0.2 GHz           5.18           0.89×      on encoder layers, future work will extend the architecture to
+              NVIDIA TITAN XP GPU 1.4 GHz                   147 (Base)         1         support both encoder and decoder layers of the transformer,
+  #4   [28]       ProTEA FPGA     0.2 GHz                      9.12           16×
+                                                                                         using the same design principles.
+                               R EFERENCES                                         [17] Z. Que, M. Loo, H. Fan, M. Pierini, A. Tapper, and W. Luk,
+                                                                                        “Optimizing Graph Neural Networks for Jet Tagging in Particle
+ [1] A. Radford, J. Wu, R. Child, D. Luan, D. Amodei, I. Sutskever et al.,              Physics on FPGAs,” in 2022 32nd International Conference on
+     “Language models are unsupervised multitask learners,” OpenAI blog,                Field-Programmable Logic and Applications (FPL). Belfast, United
+     vol. 1, no. 8, p. 9, 2019.                                                         Kingdom: IEEE, Aug. 2022, pp. 327–333. [Online]. Available:
+ [2] A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez,            https://ieeexplore.ieee.org/document/10035216/
+     Ł. Kaiser, and I. Polosukhin, “Attention is all you need,” Advances in        [18] S. Lu, M. Wang, S. Liang, J. Lin, and Z. Wang, “Hardware
+     neural information processing systems, vol. 30, 2017.                              Accelerator for Multi-Head Attention and Position-Wise Feed-Forward
+ [3] K. Song, K. Wang, H. Yu, Y. Zhang, Z. Huang, W. Luo, X. Duan, and                  in the Transformer,” in 2020 IEEE 33rd International System-on-Chip
+     M. Zhang, “Alignment-enhanced transformer for constraining nmt with                Conference (SOCC). Las Vegas, NV, USA: IEEE, Sep. 2020, pp. 84–89.
+     pre-specified translations,” in AAAI Conference on Artificial Intelligence,        [Online]. Available: https://ieeexplore.ieee.org/document/9524802/
+     2020. [Online]. Available: https://api.semanticscholar.org/CorpusID:          [19] T. J. Ham, S. Jung, S. Kim, Y. H. Oh, Y. Park, Y. Song, J.-H.
+     213842037                                                                          Park, S. Lee, K. Park, J. W. Lee, and D.-K. Jeong, “A3: Accelerating
+                                                                                        attention mechanisms in neural networks with approximation,” 2020
+ [4] T. Wang, L. Gong, C. Wang, Y. Yang, Y. Gao, X. Zhou, and H. Chen,
+                                                                                        IEEE International Symposium on High Performance Computer
+     “ViA: A Novel Vision-Transformer Accelerator Based on FPGA,”
+                                                                                        Architecture (HPCA), pp. 328–341, 2020. [Online]. Available: https:
+     IEEE Transactions on Computer-Aided Design of Integrated Circuits
+                                                                                        //api.semanticscholar.org/CorpusID:211296403
+     and Systems, vol. 41, no. 11, pp. 4088–4099, Nov. 2022. [Online].
+     Available: https://ieeexplore.ieee.org/document/9925700/                      [20] H. Peng, S. Huang, S. Chen, B. Li, T. Geng, A. Li, W. Jiang, W. Wen,
+                                                                                        J. Bi, H. Liu, and C. Ding, “A length adaptive algorithm-hardware
+ [5] J. Devlin, M.-W. Chang, K. Lee, and K. Toutanova, “Bert: Pre-training
+                                                                                        co-design of transformer on FPGA through sparse attention and dynamic
+     of deep bidirectional transformers for language understanding,” arXiv
+                                                                                        pipelining,” in Proceedings of the 59th ACM/IEEE Design Automation
+     preprint arXiv:1810.04805, 2018.
+                                                                                        Conference. San Francisco California: ACM, Jul. 2022, pp. 1135–1140.
+ [6] Y. Liu, M. Ott, N. Goyal, J. Du, M. Joshi, D. Chen, O. Levy,                       [Online]. Available: https://dl.acm.org/doi/10.1145/3489517.3530585
+     M. Lewis, L. Zettlemoyer, and V. Stoyanov, “Roberta: A robustly
+                                                                                   [21] H. Peng, S. Huang, T. Geng, A. Li, W. Jiang, H. Liu, S. Wang,
+     optimized bert pretraining approach,” 2019. [Online]. Available:
+                                                                                        and C. Ding, “Accelerating Transformer-based Deep Learning Models
+     https://arxiv.org/abs/1907.11692
+                                                                                        on FPGAs using Column Balanced Block Pruning,” in 2021 22nd
+ [7] Z. Liu, P. Yin, and Z. Ren, “An Efficient FPGA-Based Accelerator                   International Symposium on Quality Electronic Design (ISQED). Santa
+     for Swin Transformer,” Aug. 2023, arXiv:2308.13922 [cs]. [Online].                 Clara, CA, USA: IEEE, Apr. 2021, pp. 142–148. [Online]. Available:
+     Available: http://arxiv.org/abs/2308.13922                                         https://ieeexplore.ieee.org/document/9424344/
+ [8] W. Wang, B. Bi, M. Yan, C. Wu, Z. Bao, J. Xia, L. Peng, and L. Si,            [22] Z. Jiang, D. Yin, E. E. Khoda, V. Loncar, E. Govorkova, E. Moreno,
+     “Structbert: Incorporating language structures into pre-training for deep          P. Harris, S. Hauck, and S.-C. Hsu, “Ultra Fast Transformers on FPGAs
+     language understanding,” arXiv preprint arXiv:1908.04577, 2019.                    for Particle Physics Experiments.”
+ [9] L. Lu, Y. Jin, H. Bi, Z. Luo, P. Li, T. Wang, and Y. Liang,                   [23] F. Wojcicki, Z. Que, A. D. Tapper, and W. Luk, “Accelerating
+     “Sanger: A co-design framework for enabling sparse attention using                 Transformer Neural Networks on FPGAs for High Energy Physics
+     reconfigurable architecture,” in MICRO-54: 54th Annual IEEE/ACM                    Experiments,” in 2022 International Conference on Field-Programmable
+     International Symposium on Microarchitecture, ser. MICRO ’21. New                  Technology (ICFPT). Hong Kong: IEEE, Dec. 2022, pp. 1–8. [Online].
+     York, NY, USA: Association for Computing Machinery, 2021, p.                       Available: https://ieeexplore.ieee.org/document/9974463/
+     977–991. [Online]. Available: https://doi.org/10.1145/3466752.3480125         [24] Y. Chen, T. Li, X. Chen, Z. Cai, and T. Su, “High-Frequency Systolic
+[10] T. J. Ham, Y. Lee, S. H. Seo, S. Kim, H. Choi, S. J. Jung, and J. W.               Array-Based Transformer Accelerator on Field Programmable Gate
+     Lee, “ELSA: Hardware-Software Co-design for Efficient, Lightweight                 Arrays,” Electronics, vol. 12, no. 4, p. 822, Jan. 2023, number:
+     Self-Attention Mechanism in Neural Networks,” in 2021 ACM/IEEE                     4 Publisher: Multidisciplinary Digital Publishing Institute. [Online].
+     48th Annual International Symposium on Computer Architecture (ISCA),               Available: https://www.mdpi.com/2079-9292/12/4/822
+     Jun. 2021, pp. 692–705, iSSN: 2575-713X.                                      [25] X. Yang and T. Su, “EFA-Trans: An Efficient and Flexible Acceleration
+[11] S. Zeng, J. Liu, G. Dai, X. Yang, T. Fu, H. Wang, W. Ma,                           Architecture for Transformers,” Electronics, vol. 11, no. 21, p.
+     H. Sun, S. Li, Z. Huang, Y. Dai, J. Li, Z. Wang, R. Zhang,                         3550, Oct. 2022. [Online]. Available: https://www.mdpi.com/2079-
+     K. Wen, X. Ning, and Y. Wang, “Flightllm: Efficient large language                 9292/11/21/3550
+     model inference with a complete mapping flow on fpgas,” in                    [26] Y. Bai and F. University, “LTrans-OPU: A Low-Latency FPGA-Based
+     Proceedings of the 2024 ACM/SIGDA International Symposium on                       Overlay Processor for Transformer Networks.”
+     Field Programmable Gate Arrays, New York, USA, 2024. [Online].                [27] P. Ganesh, Y. Chen, X. Lou, M. A. Khan, Y. Yang, H. Sajjad, P. Nakov,
+     Available: https://doi.org/10.1145/3626202.3637562                                 D. Chen, and M. Winslett, “Compressing large-scale transformer-based
+[12] K. Guo, S. Zeng, J. Yu, Y. Wang, and H. Yang, “[dl] a survey                       models: A case study on bert,” Transactions of the Association for
+     of fpga-based neural network inference accelerators,” ACM Trans.                   Computational Linguistics, vol. 9, pp. 1061–1080, 2021.
+     Reconfigurable Technol. Syst., vol. 12, no. 1, mar 2019. [Online].            [28] P. Qi, E. H.-M. Sha, Q. Zhuge, H. Peng, S. Huang, Z. Kong,
+     Available: https://doi.org/10.1145/3289185                                         Y. Song, and B. Li, “Accelerating Framework of Transformer by
+[13] M. Rognlien, Z. Que, J. G. F. Coutinho, and W. Luk, “Hardware-Aware                Hardware Design and Model Compression Co-Optimization,” in 2021
+     Optimizations for Deep Learning Inference on Edge Devices,”                        IEEE/ACM International Conference On Computer Aided Design
+     in Applied Reconfigurable Computing. Architectures, Tools, and                     (ICCAD). Munich, Germany: IEEE, Nov. 2021, pp. 1–9. [Online].
+     Applications, L. Gan, Y. Wang, W. Xue, and T. Chau, Eds.                           Available: https://ieeexplore.ieee.org/document/9643586/
+     Cham: Springer Nature Switzerland, 2022, vol. 13569, pp. 118–133,             [29] B. Li, S. Pandey, H. Fang, Y. Lyv, J. Li, J. Chen, M. Xie,
+     series Title: Lecture Notes in Computer Science. [Online]. Available:              L. Wan, H. Liu, and C. Ding, “FTRANS: energy-efficient acceleration
+     https://link.springer.com/10.1007/978-3-031-19983-7 9                              of transformers using FPGA,” in Proceedings of the ACM/IEEE
+[14] S. K. Venkataramanaiah, H.-S. Suh, S. Yin, E. Nurvitadhi, A. Dasu,                 International Symposium on Low Power Electronics and Design.
+     Y. Cao, and J.-S. Seo, “Fpga-based low-batch training accelerator for              Boston Massachusetts: ACM, Aug. 2020, pp. 175–180. [Online].
+     modern cnns featuring high bandwidth memory,” in 2020 IEEE/ACM                     Available: https://dl.acm.org/doi/10.1145/3370748.3406567
+     International Conference On Computer Aided Design (ICCAD), 2020,              [30] Z. Luo, L. Lu, Y. Jin, L. Jia, and Y. Liang,
+     pp. 1–8.                                                                           “Calabash: Accelerating Attention Using a Systolic Array
+[15] E. Kabir, D. Coble, J. N. Satme, A. R. Downey, J. D. Bakos, D. Andrews,            Chain on FPGAs,” in 2023 33rd International Conference on
+     and M. Huang, “Accelerating lstm-based high-rate dynamic system                    Field-Programmable Logic and Applications (FPL). Gothenburg,
+     models,” in 2023 33rd International Conference on Field-Programmable               Sweden: IEEE, Sep. 2023, pp. 242–247. [Online]. Available:
+     Logic and Applications (FPL), 2023, pp. 327–332.                                   https://ieeexplore.ieee.org/document/10296242/
+[16] B. Zhang, H. Zeng, and V. Prasanna, “Accelerating large scale gcn             [31] H. Wang, Z. Zhang, and S. Han, “Spatten: Efficient sparse attention
+     inference on fpga,” in 2020 IEEE 28th Annual International Symposium               architecture with cascade token and head pruning,” in 2021 IEEE
+     on Field-Programmable Custom Computing Machines (FCCM), 2020,                      International Symposium on High-Performance Computer Architecture
+     pp. 241–241.                                                                       (HPCA), 2021, pp. 97–110.
+[32] R. Qiao, X. Guo, W. Mao, J. Li, and H. Lu, “FPGA-based design            [34] “AMD       Technical    Information  Portal    —    docs.amd.com,”
+     and implementation of the location attention mechanism in neural              https://docs.amd.com/r/en-US/ug1399-vitis-hls/AXI4-Master-Interface,
+     networks,” Journal of Intelligent & Fuzzy Systems, vol. 43, no. 4, pp.        [Accessed 21-07-2024].
+     5309–5323, Aug. 2022. [Online]. Available: https://www.medra.org/
+                                                                              [35] “AMD       Technical    Information  Portal    —     docs.amd.com,”
+     servlet/aliasResolver?alias=iospress&doi=10.3233/JIFS-212273
+                                                                                   https://docs.amd.com/r/en-US/ug1399-vitis-hls/AXI4-Lite-Interface,
+[33] X. Zhang, Y. Wu, P. Zhou, X. Tang, and J. Hu, “Algorithm-hardware
+                                                                                   [Accessed 10-08-2024].
+     Co-design of Attention Mechanism on FPGA Devices,” ACM
+     Transactions on Embedded Computing Systems, vol. 20, no. 5s, pp. 1–24,   [36] “MicroBlaze Processor Reference Guide,” 2022. [Online]. Available:
+     Oct. 2021. [Online]. Available: https://dl.acm.org/doi/10.1145/3477002        https://docs.xilinx.com/v/u/en-US/ug984-vivado-microblaze-ref
+

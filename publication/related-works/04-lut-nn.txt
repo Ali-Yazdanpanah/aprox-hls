@@ -1,0 +1,871 @@
+LUT-NN: Empower Efficient Neural Network Inference
+     with Centroid Learning and Table Lookup
+                Xiaohu Tang∗                                              Yang Wang                                 Ting Cao†
+         State Key Lab of CAD&CG,                                  Microsoft Research                            Microsoft Research
+             Zhejiang University                              Yang.Wang92@microsoft.com                       ting.cao@microsoft.com
+              Microsoft Research
+            tigertang@zju.edu.cn
+
+               Li Lyna Zhang                                                 Qi Chen                                 Deng Cai
+               Microsoft Research                                     Microsoft Research                    State Key Lab of CAD&CG,
+             lzhani@microsoft.com                                    cheqi@microsoft.com                        Zhejiang University
+                                                                                                              dengcai@cad.zju.edu.cn
+
+                                              Yunxin Liu                                       Mao Yang
+                                Institute for AI Industry Research                         Microsoft Research
+                                     (AIR), Tsinghua University                          maoyang@microsoft.com
+                                  liuyunxin@air.tsinghua.edu.cn
+ABSTRACT                                                                             parallelism, memory access reduction, and dedicated hard-
+On-device Deep Neural Network (DNN) inference consumes                               ware units for optimal performance. LUT-NN is evaluated on
+significant computing resources and development efforts.                             multiple real tasks, covering image and speech recognition,
+To alleviate that, we propose LUT-NN, the first system to                            and nature language processing. Compared to related work,
+empower inference by table lookup, to reduce inference cost.                         LUT-NN improves accuracy by 66% to 92%, achieving similar
+LUT-NN learns the typical features for each operator, named                          level with the original models. LUT-NN reduces the cost at
+centroid, and precompute the results for these centroids to                          all dimensions, including FLOPs (≤ 16×), model size (≤ 7×),
+save in lookup tables. During inference, the results of the                          latency (≤ 6.8×), memory (≤ 6.5×), and power (≤ 41.7%).
+closest centroids with the inputs can be read directly from the
+table, as the approximated outputs without computations.                             CCS CONCEPTS
+   LUT-NN integrates two major novel techniques: (1) differ-                         • Computing methodologies → Artificial intelligence.
+entiable centroid learning through backpropagation, which
+adapts three levels of approximation to minimize the accu-                           KEYWORDS
+racy impact by centroids; (2) table lookup inference execu-                          Neural Network, Product Quantization, Table Lookup, Cen-
+tion, which comprehensively considers different levels of                            troid Learning
+∗ Contribution during internship at Microsoft Research                               ACM Reference Format:
+† Corresponding author                                                               Xiaohu Tang, Yang Wang, Ting Cao, Li Lyna Zhang, Qi Chen, Deng
+                                                                                     Cai, Yunxin Liu, and Mao Yang. 2023. LUT-NN: Empower Effi-
+                                                                                     cient Neural Network Inference with Centroid Learning and Ta-
+Permission to make digital or hard copies of all or part of this work for
+                                                                                     ble Lookup. In The 29th Annual International Conference on Mo-
+personal or classroom use is granted without fee provided that copies
+are not made or distributed for profit or commercial advantage and that
+                                                                                     bile Computing and Networking (ACM MobiCom ’23), October 2–6,
+copies bear this notice and the full citation on the first page. Copyrights          2023, Madrid, Spain. ACM, New York, NY, USA, 15 pages. https:
+for components of this work owned by others than the author(s) must                  //doi.org/10.1145/3570361.3613285
+be honored. Abstracting with credit is permitted. To copy otherwise, or
+republish, to post on servers or to redistribute to lists, requires prior specific   1   INTRODUCTION
+permission and/or a fee. Request permissions from permissions@acm.org.               DNNs are widely used in mobile applications, offering users
+ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain
+                                                                                     unparalleled intelligent services. However, DNNs are com-
+© 2023 Copyright held by the owner/author(s). Publication rights licensed
+to ACM.                                                                              putation hungry workloads, mainly composed of linear com-
+ACM ISBN 978-1-4503-9990-6/23/10. . . $15.00                                         putation operators, heavily stressing the limited hardware
+https://doi.org/10.1145/3570361.3613285                                              resources on mobile devices.
+ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain                                                              Xiaohu, Yang, Ting et al.
+
+
+   As a result, huge efforts have been taken for efficient             However, as we will show in the paper, directly applying
+and affordable DNN inference on mobile devices, such as             Maddness to the computation operators of a DNN model
+model compression [4, 19], sophisticated computing oper-            results in poor accuracy (80% accuracy drops for CIFAR-10).
+ator optimization [18, 41, 46, 55], tensor compilers for op-        A similar conclusion is also from McCarter et al. [44]. We first
+erator generation [9, 39], and customized DNN accelera-             analyze the issue and expose the main reason for the poor
+tors [34, 35, 57]. These methods require redesigning or re-         result is the different optimization goal of centroid learning for
+implementing model structures, computation operators, or            PQ and DNNs. The goal of PQ is to learn the centroids that
+accelerators repeatedly for diverse deployment scenarios.           can minimize the total error/distance between centroids and
+   Different from these directions, this paper explores a new       vectors, while the goal of DNNs is to minimize the final loss
+possibility to replace computation operators of DNNs, for           function. The two goals have no direct relationship. Without
+reduced inference cost, as well as the tedious efforts of opera-    considering the loss function, errors introduced by centroids
+tor development. To achieve this, we first rethink the essence      in Maddness are accumulated layer by layer, resulting in
+of inference. Each layer of a DNN model is to output another        poor accuracy, making the resulting DNN model unreliable
+level of features given the input features. For example, the        and undeployable in real-world applications.
+front layers of an image recognition model output low-level
+features (e.g., edges and lines), and subsequent layers output
+high-level features (e.g., faces and objects). The fact is that
+the features of different images for each layer have semantic
+similarity. A vivid example is that though cats and horses
+are different input images for a model, their ear features
+result in similar output for the layer that extracts it. Same for
+language tasks, similar words of different sentences could
+have similar embeddings and output results.
+   Based on this similarity, the question is that whether the
+typical features can be learned for each computation opera-
+tor of DNNs, so that the output of these typical features can
+represent the output of diverse features. If so, by precomput-      Figure 1: LUT-NN transforms model linear-
+ing and saving the output of typical features, the output of        computation layers to table lookup for inference.
+future inputs can be read directly without computation.
+   Towards answering this question, we propose LUT-NN, a               Therefore, we identify the key factor for DNN centroid
+novel system to empower DNN inference by table lookup.              learning is to pass the model loss to each operator through
+The system learns the typical features, named centroid, for         backpropagation, and iteratively adjust the centroids by the
+each linear computation operator, and precompute the re-            gradients to minimize the model loss. However, the chal-
+sults for these centroids to save in lookup tables. During          lenge is that currently it is not possible to learn centroids
+inference, the results of the closest centroids with the input      through backpropogation, since encoding a vector to the
+features can be read directly from the table as the approx-         closest centroid e.g., argmin or hashing in Maddness, is not
+imated output of this operator. The required computation            differentiable, and thus the gradients cannot be calculated.
+cost for inference is significantly reduced. Fig. 1 shows an           To solve this challenge, we propose the novel differen-
+overview of LUT-NN using real data samples of a model.              tiable centroid learning technique for DNN. Through back-
+LUT-NN integrates two major techniques: (1) differentiable          propagation, it adapts three different levels of approximation
+centroid learning through backpropagation, and (2) table-           introduced by centroids to model inference by three methods,
+lookup inference execution.                                         and minimize the accuracy loss. (1) To enable gradient calcu-
+   Maddness [5] initiates the centroid learning for matrix          lation and iteratively adjust centroids, LUT-NN uses soft-PQ
+multiplication (MM), leveraging the technique of Product            method. It uses the continuous approximation of argmax,
+Quantization (PQ). PQ is an effective vector quantization al-       i.e., softmax, for backward pass. The forward pass still uses
+gorithm widely used for dataset compression [24, 33]. It com-       argmin for model loss calculation, since argmin will be used
+presses the dataset by clustering the vectors in the dataset        for inference. Soft-PQ can adapt the approximation intro-
+first, and then learning the centroids to represent vectors in      duced by centroids to reduce accuracy loss. (2) Since the use
+each cluster. By using PQ, Maddness learns the centroids            of softmax introduces approximation to argmin, LUT-NN
+from the training dataset for a single-operator image classi-       uses learned temperature method, to learn the hyperparam-
+fier, and precomputes the MM results for the centroids, as          eter temperature of softmax for each operator, to tradeoff
+the approximation for future input matrices.                        accuracy loss and learning convergence. (3) Since the lookup
+LUT-NN: Empower Efficient Neural Network Inference with Centroid Learning and Table Lookup ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain
+
+
+tables for precomputed results are the main cost for LUT-NN,                   • LUT-NN is the first to empower DNN inference by
+scalar quantization is used to reduce the table size. To adapt                   table lookup to reduce inference cost.
+the approximation introduced by this scalar quantization,                      • It can achieve similar level of model accuracy by the
+LUT-NN uses quantization-aware training, which uses quan-                        novel differentiable centroid learning technique for
+tized tables in the forward pass and real-value tables in the                    DNNs through backpropagation.
+backward pass, to reduce accuracy loss. By the techniques                      • It designs the new table lookup operation to enable
+above, the centroids can be learned, which empowers table                        this new inference paradigm on commodity CPUs.
+lookup to replace the diverse DNN linear computations while                    • We implement the learning and inference pipelines. Su-
+maintain similar-level of model accuracy.                                        perior results are shown on all evaluated dimensions.
+   LUT-NN achieves a high FLOPs reduction (up to 16×).                   2     BACKGROUND AND MOTIVATION
+To run LUT-NN on resource-limited devices, we design and
+                                                                        Each data sample in the training set can be assumed as a
+implement the table lookup inference execution on com-
+                                                                        vector. This section will first introduce the concept of vector
+modity ARM and x86 CPUs. The challenge is that table
+                                                                        quantization and its efficient solution, PQ, and then show
+lookup is a new inference paradigm, and no direct support
+                                                                        the poor results of directly applying PQ to DNN inference.
+from current systems and accelerators. Our design compre-
+hensively considers different levels of hardware parallelism,            2.1     Product Quantization: Background
+memory access reduction, and dedicated hardware units, to               Quantization has been well studied in information theory [20].
+fully utilize hardware resources. Specifically, we align the            It reduces the cardinality of a dataset by using centroids to
+size of codebook and lookup table to the width of SIMD                  represent the data samples. The set of centroids is called a
+instructions for data-level parallelism, interleave the instruc-        codebook. For vector quantization, the dataset is composed
+tions of argmin reduction for instruction-level parallelism,            of 𝐷-dimension vectors. The vector quantizer can encode
+reside the codebook in an inner loop for cache locality, and            each vector to a centroid in the codebook.
+leverage the shuffle instruction for fast table access.                    To reduce the cost of vector quantization, PQ is proposed.
+   We evaluate LUT-NN on a range of tasks, including im-                The essence of it is to decompose the high-dimensional vec-
+age recognition tasks: CIFAR [37], GTSRB [50], SVHN [47],               tor space into the Cartesian product of sub-vector spaces and
+and ImageNet [12]; speech recognition task: Google Speech               then quantize these sub-vector spaces separately. As shown
+Command [56]; nature language processing (NLP) tasks:                   in Fig. 2(a), it splits the 𝐷-dimension vector into 𝐶 distinct
+GLUE [53] and a regression task: UTKFace [60] age pre-                  𝑉 -dimension sub-vectors (𝐷 = 𝐶 · 𝑉 ). The sub-vectors are
+diction, and cover both CNN and BERT models. For all these              quantized separately using 𝐶 codebooks. The quantization
+tasks, compared to directly applying Maddness, LUT-NN                   result of the vector is the concatenation of the 𝐶 centroids.
+can improve the accuracy by 66% to 92%. The accuracy differ-               Centroid learning We now formulize the PQ process. To
+ence between LUT-NN and the original DNN models ranges                  quantize a 𝐷-dimension vector 𝑎 ∈ R𝐷 , PQ needs to learn
+                                                                        the centroids from a training dataset 𝐴ˆ ∈ R𝑁 ×𝐷 composed of
+from +1.98% (Speech Command) to -2.42% (ImageNet).                                                                     ˆ
+   For inference efficiency, LUT-NN can outperform baselines            vectors with the same distribution as 𝑎. PQ first decomposes
+in all dimensions. The selected baselines include both the              the vectors in the dataset into 𝐶 distinct 𝑉 -dimension sub-
+                                                                        vectors, notated as 𝐴ˆ𝑐 ∈ R𝑁 ×𝑉 (marked in different colors in
+state-of-the-art hand-written inference system ONNX Run-                                              ˆ
+time [46], and also the well-tuned TVM [9] generated kernels            Fig. 2). To make optimal quantization, the centroid learning
+as the performance upper-bound of linear computations. The              process is to find the 𝐾 centroids 𝑃 𝑐 (i.e., the 𝑐 𝑡ℎ codebook)
+detailed results include: FLOPs reduces 5.7× ∼ 16×; model               for 𝐴ˆ𝑐 by 𝑘-means [40], which can minimize the distance
+(or disk) size reduces 3.4× ∼ 7×; end-to-end inference latency          sum of each sub-vector 𝐴ˆ𝑐𝑖 and its nearest centroid 𝑃𝑘𝑐 , as
+reduces 1.3× ∼ 6.8×; memory usage reduces 1.4× ∼ 6.5×;                  shown in Eq. 1.
+and peak power reduces 15% ∼ 41.7%. The real speedup is
+                                                                                                     ∑︁ ∑︁            2
+                                                                                           arg min         𝐴ˆ𝑐𝑖 − 𝑃𝑘𝑐                 (1)
+less than the FLOPs reduction due to the unfriendly support                                    𝑃      𝑐       𝑖
+for table lookup in hardware. A customized table-lookup unit                Sub-vector encoding With the learned centroids 𝑃, for
+or accelerator could unleash the full potential of LUT-NN.               an input vector 𝑎, PQ can encode it as the concatenation
+   LUT-NN takes the first trial towards this new table-lookup            of the nearest centroids for each sub-vector. The encoding
+inference paradigm, which potentially much simplifies the in-            function for a sub-vector is shown in Eq. 2. By this vector
+ference system and hardware design and improves efficiency.              decomposition method, the centroids can represent 𝐾 𝐶 dif-
+To sum up, the key contributions of this paper are as follows.           ferent vectors by only 𝐾 × 𝐶 memory cost.
+The code is open sourced at https://github.com/lutnn.                                                                    2
+                                                                                          𝑔𝑐 (𝑎𝑐 ) = arg min 𝑎𝑐 − 𝑃𝑘𝑐                    (2)
+                                                                                                          𝑘
+ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain                                                                       Xiaohu, Yang, Ting et al.
+
+
+   Hashing for acceleration with bigger error Learning
+centroids is a NP-hard problem. Vanilla PQ uses 𝑘-means to
+learn centroids and encode sub-vectors. 𝑘-means satisfies
+Lloyd optimal conditions [33, 40] and can get a local optimal
+quantization error. However, the 𝑘-means encoding costs
+high to compute the Euclidean distance for each sub-vector                    (a) Vanilla PQ-based AMM            (b) maddness AMM
+with each centroid, as shown in Eq. 2.                                    Figure 3: Model accuracy keeps decreasing because
+   To reduce the encoding cost, some works propose hash-                  MSE keeps increasing, while more MMs (from the
+ing methods to encode sub-vectors [5, 26], but at the cost                last to the first) are replaced by PQ-based AMM, for
+of higher quantization error. Hashing hashes a sub-vector                 ResNet20 on CIFAR-10. maddness leads to more accu-
+to one of the 𝐾 buckets. For example, maddness selects a                  racy loss because using hashing for encoding.
+4-level balanced binary regression tree of the hashing func-
+tion family, with each leaf as a hash bucket. A sub-vector is
+encoded by traversing the tree from the root, and moving to               2.3 Motivation: Poor results of PQ for DNN
+left or right child if the value of certain indices is above or                  Since DNN models are composed of MM, a direct thought is
+below a threshold.                                                               that can we replace MM in a DNN model by the PQ-based
+   This paper will evaluate both distance-based encoding and                     AMM. However, results show that directly applying it to a
+hashing-based encoding methods.                                                  DNN model leads to poor accuracy.
+                                                                                    Fig. 3 shows the accuracy of using PQ-based AMM for
+                                                                                 ResNet-20 on CIFAR-10, as well as the Mean Square Error
+                                                                                 (MSE) of the replaced model and the original model. We
+                                                                                 replace the MM from the last to the first layer by PQ-based
+                                                                                 AMM. Fig. 3a uses vanilla PQ with 𝑘-means for encoding,
+                                                                                 while Fig. 3b uses maddness with hashing for encoding.
+                                                                                    Results show the accuracy keeps dropping while more
+                                                                                 layers are replaced by AMM, because the error of the AMMs
+                                                                                 is accumulated. As expected, vanilla PQ shows better results
+                                                                                 than maddness, since 𝑘-means introduces smaller quantiza-
+                                                                                 tion error than hashing. maddness can maintain accuracy
+Figure 2: Product Quantization for AMM. Each color                               when only the last layer is replaced. This is consistent with
+marks a sub-vector dataset.                                                      the maddness paper, which only replaces the last layer, i.e.,
+2.2 PQ for AMM                                                                   fully-connect, by AMM. However, if we replace the last two
+PQ can be used for approximated matrix multiplication (AMM) [5]. layers, the accuracy sharply drops by 30%, and finally ends
+The essence is to approximate the matrix multiplication by                       in 10% accuracy. Vanilla PQ drops by 30% when the last six
+the centroids’ multiplication.                                                   layers are replaced, and also ends in 10% accuracy.
+   To formulize it, for matrix multiplication 𝐴 × 𝐵𝑇 , 𝑎 and 𝑏                      Reason for poor accuracy We expose the key reason for
+are the rows of 𝐴 and 𝐵 respectively. The centroid codebooks                     the poor accuracy of PQ-based AMM is that the optimization
+for 𝐴 is 𝑃. For a layer of DNN, 𝐴 can be the input feature                       goal of PQ and DNN learning is different. As shown in Eq. 1,
+maps, and 𝐵 can be the weights (note that convolution can be                     the goal of PQ is to minimize quantization error, i.e., learn
+computed as matrix multiplication too). Since 𝐵 is constant,                     the centroids to minimize the distance of each sub-vector
+the multiplication of all the centroids and 𝐵 can be precom-                     and its nearest centroid. On the other hand, the learning goal
+puted to construct a lookup table, as shown in Fig. 2(b). The                    of DNN is to minimize the final loss function, through back-
+table construction function for 𝑏𝑐 is shown in Eq. 3.                            propagation to iteratively adjust the model parameters of
+             ℎ𝑐 (𝑏𝑐 ) = [𝑃0𝑐 · 𝑏𝑐 , 𝑃1𝑐 · 𝑏𝑐 , · · · , 𝑃𝐾𝑐 −1 · 𝑏𝑐 ]         (3) each layer. Without considering the loss function, when more
+   The matrix multiplication can then be approximated by                         layers use AMM, the approximation error gets accumulated,
+looking up and aggregating the results of the nearest cen-                       as shown in Fig. 3. To get better accuracy, it is necessary to
+troids in the precompute table, formulated in Eq. 4. Here                        learn the centroids by the DNN training process.
+considers the 𝑔𝑐 (𝑎𝑐 ) function with 𝑜𝑛𝑒ℎ𝑜𝑡 representation for                      However, the challenge is that PQ centroid learning and
+𝑎𝑟𝑔𝑚𝑖𝑛, i.e., the nearest centroid is marked as 1 and others as                  encoding functions shown in Eqs. 1 and 2 are not differen-
+0, 𝑔𝑐 (𝑎𝑐 ) = 𝑜𝑛𝑒ℎ𝑜𝑡 (arg              𝑐 − 𝑃 𝑐 2 ) = (0, ..., 0, 1, 0, ..., 0).  tiable, and cannot use backpropagation to calculate gradient.
+                       ∑︁ 𝑘min 𝑎∑︁            𝑘                                  This  paper thus proposes the soft-PQ technique, which em-
+              𝑎 ·𝑏 =        𝑎𝑐 𝑏 𝑐 ≈       𝑔𝑐 (𝑎𝑐 ) · ℎ𝑐 (𝑏𝑐 )               (4) powers the centroid learning for a DNN by backpropagation
+                      𝑐            𝑐
+                                                                          and gradient descent.
+LUT-NN: Empower Efficient Neural Network Inference with Centroid Learning and Table Lookup ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain
+
+
+3     DIFFERENTIABLE CENTROID                                            Fig.4. The sub-vector AMM result can be read directly from
+      LEARNING FOR DNN                                                   the lookup table by 𝑔𝑐 (𝑎𝑐 ) · ℎ𝑐 (𝑎𝑐 ).
+As exposed above, the key factor to empower table lookup                    However, to apply PQ to the entire DNN model and min-
+for DNNs is to learn the centroids of each layer through back-           imize the model loss, the centroids for each layer must be
+propagation to minimize the model loss. However, the main                learned from backpropagation and gradient descent. We uti-
+challenge is that the argmin function in vanilla PQ, according           lize the smooth argmax function, i.e., softmax, as the encod-
+to Eq. 2, is not differentiable. We therefore propose the differ-        ing function for backpropagation, as shown in Eq.5. Here, 𝑡
+entiable centroid learning for DNN. The learning integrates              represents the temperature hyperparameter, which will be
+three methods to adapt three levels of approximation.                    further discussed in Sec. 3.2.
+                                                                                                                    2
+   Firstly, we propose soft-PQ method, which leverages the                            𝑔˜𝑐 (𝑎𝑐 ) = softmax(− 𝑎𝑐 − 𝑃𝑘𝑐 / 𝑡)          (5)
+continuous and differentiable approximation to argmax func-
+tion, i.e., softmax [32], for backpropagation. We approximate              For a codebook with 𝐾 centroids, the softmax function
+the 𝑜𝑛𝑒ℎ𝑜𝑡 centroid result as the weighted sum of all centroid          takes a vector of 𝐾 distance results between the sub-vector
+results (Sec. 3.1). Prior work has used softmax for differen-           𝑎𝑐 and each centroid 𝑃𝑘𝑐 as input. It normalizes the input to
+tiable PQ, but only for input embedding compression[8]. Our             a probability distribution that adds up to 1. According to
+work is the first to enable soft-PQ for end-to-end DNNs.                the definition of softmax, each probability is proportional to
+                                                                                                                               2
+   Secondly, the use of softmax introduces another level of             the exponent of the distance, i.e., 𝑒𝑥𝑝 (− 𝑎𝑐 − 𝑃𝑘𝑐 /𝑡). The
+approximation to using argmin, which could also lead to                 closer the centroid is to the sub-vector, the higher the proba-
+reduced model accuracy. We propose a learnable tempera-                 bility will be. The encoding for a sub-vector is transformed
+ture method to address this challenge to adjust the approx-             from a deterministic onehot vector into a probability vec-
+imation error of softmax with argmin for each layer. The                tor. For example, as illustrated in Fig. 4, the output of the
+temperature of each layer’s softmax can be learned through              softmax encoding function is (0.12, ..., 0.64, ...), where 0.64 is
+backpropagation (Sec. 3.2).                                             the probability of the nearest centroid. The sub-vector AMM
+   Thirdly, to reduce memory cost of the lookup tables, LUT-            result is then obtained as the dot product of the probability
+NN applies scalar quantization on the lookup tables. How-               vector and the lookup table entries.
+ever, this also introduces a level of approximation. Similarly,            Soft-PQ centroid learning: Using softmax, the centroid
+we propose quantization-aware training to adapt this ap-                learning process of our soft-PQ for the entire model is illus-
+proximation during centroid learning (Sec. 3.3).                        trated in Fig.4. During the forward pass, the onehot argmin
+                                                                        function is utilized to calculate the model output and loss,
+                                                                        as model inference will also use argmin for simplicity. The
+                                                                        backward pass utilizes softmax as the encoding function
+                                                                        to calculate gradients, adjust centroids via gradient descent,
+                                                                        and rebuild lookup tables with the updated centroids for the
+                                                                        next training iteration. Based on Eq.4, the sub-vector AMM
+                                                                        in soft-PQ is formulated as Eq. 6.
+                                                                          𝑎𝑐 𝑏𝑐 = 𝑔˜𝑐 (𝑎𝑐 )·ℎ𝑐 (𝑏𝑐 )−sg(𝑔˜𝑐 (𝑎𝑐 )·ℎ𝑐 (𝑏𝑐 )−𝑔𝑐 (𝑎𝑐 )·ℎ𝑐 (𝑏𝑐 )) (6)
+                                                                            Here, 𝑠𝑔 represents the stop gradient operator. It serves
+                                                                         as an identity function during the forward pass to enable
+                                                                         the use of 𝑔𝑐 (𝑎𝑐 ) encoding in argmin. During the backward
+                                                                         pass, it drops gradients inside it to enable 𝑔˜𝑐 (𝑎𝑐 ) to generate
+                                                                         gradients via softmax.
+                                                                            The initial value is critical for learning convergence and
+Figure 4: Soft PQ learns centroids. Forward pass uses
+                                                                         accuracy. Therefore, we use the centroids learned by 𝑘-means
+argmin as the encoding function, and backward uses
+                                                                         from vanilla PQ to initialize the centroids and lookup tables.
+softmax. Each color marks a sub-vector dataset using
+one codebook. 𝑃𝑘𝑐 is the 𝑘 𝑡ℎ centroid for sub-vector 𝑎𝑐 .               3.2    Learned temperature
+                                                                        The temperature hyperparameter 𝑡 of softmax [28] con-
+3.1    Backpropagation through soft-PQ                                  trols the approximation error of softmax to argmax. Shown
+As discussed in Sec.2.1, vanilla PQ employs 𝑘-means to learn                                              𝑒𝑥𝑝 (𝑥 /𝑡 )
+centroids from the dataset, and the encoding function 𝑔𝑐 (𝑎𝑐 )          in Fig. 5a, as 𝑠𝑜 𝑓 𝑡𝑚𝑎𝑥 (𝑥)𝑖 = Í𝐾 𝑒𝑥𝑝𝑖(𝑥 /𝑡 ) , when 𝑡 → ∞,
+                                                                                                               𝑘=1      𝑘
+utilizes argmin to encode a sub-vector as the nearest centroid,         𝑠𝑜 𝑓 𝑡𝑚𝑎𝑥 (𝑥)𝑖 → 𝐾1 , i.e., the output probability distribution
+represented by a onehot vector (0, ..., 1, ..., 0) as shown in          approaches uniform distribution. When 𝑡 → 0, 𝑠𝑜 𝑓 𝑡𝑚𝑎𝑥 (𝑥) →
+ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain                                                             Xiaohu, Yang, Ting et al.
+
+
+𝑜𝑛𝑒ℎ𝑜𝑡 (𝑎𝑟𝑔𝑚𝑎𝑥 (𝑥)), i.e., the probability of the largest 𝑥 ap-     that by this learning method, the quantized lookup table has
+proaching 1 and the others is 0.                                    little impact on the model accuracy.
+   Therefore, there is a tradeoff between small and large tem-
+perature. For small temperature, softmax is close to onehot         4   COST REDUCTION OF LUT-NN
+argmax, but the training is difficult since the variance of gra-    Before introducing the inference design of LUT-NN, this sec-
+dients is large. For larger temperature, the approximation          tion analyzes the theoretical FLOPs and model size reduction
+error is increased, but the variance of gradients is smaller.       by LUT-NN. The two primary factors of LUT-NN are the
+   Works before normally set 𝑡 as a fixed value (mostly 1), or      number of centroids and the length of sub-vectors, repre-
+anneal it from a large number to a small one during train-          senting a tradeoff between cost and accuracy. We conduct
+ing [28, 32], but never analyze how to set it reasonably. This      the analysis with these two factors.
+is because currently for a DNN model, softmax is only used             According to the output formula Eq. 4 of a PQ-based AMM
+by the output layer to produce class probability, or used by        in LUT-NN, the main cost is from the encoding function
+the input layer to produce symbol embedding. The approxi-           𝑔𝑐 (𝑎𝑐 ), which calculates the Euclidean distance of the sub-
+mation error barely impacts model accuracy. However, our            vector with each centroid. After that, the cost is from table
+soft-PQ employs softmax in every layer. The accumulated             lookup with the encoding result (i.e., index of the closest
+error can decrease accuracy without proper 𝑡 settings.              centroid), and the result aggregation of sub-vectors. For file
+   We thus propose to learn the temperature for each layer,         size, the major cost is from the lookup tables, which saves
+also during backpropagation while centroid learning. Fig. 5b        the dot product result of each centroid and the according
+shows the learned 𝑡 for each layer for ResNet18. The value          sub-vectors in the weight matrix. The size of codebooks is
+for each layer is different, and thus not practical to tune         relatively small, since the sub-vectors on the same column
+by hand. According to the CIFAR10 accuracy experiments,             share one codebook.
+training with the learned temperature technique only spends            Therefore, we analyze the FLOPs of encoding, table lookup
+ 1
+10 iterations of training with temperature setting to 1 to          and aggregation, as well as the size of lookup tables as the
+achieve 85% accuracy. Detailed results will show in Sec. 6.         cost of a LUT-NN AMM, to compare it with normal MM
+                                                                    in Table 1. Since convolution can be transformed to MM by
+                                                                    im2col, its cost also follows these formulas. For a convolution,
+                                                                    𝑀 is the number of output channels, 𝐷 is the number of input
+                                                                    channels × filter size2 , and 𝑁 is height × width.
+                                                                       The number of centroids 𝐾 and the sub-vector length 𝑉
+                   (a)                     (b)
+                                                                    are two hyperparameters of LUT-NN. They are tradeoffs
+Figure 5: (a) The output probability distribution of                between accuracy and cost (refer to Sec. 6.3). The more cen-
+softmax( 𝑥𝑡 ) at different temperature, for four centroids          troids 𝐾 and shorter sub-vector 𝑉 may lead to higher accu-
+as an example. 𝑡 → ∞ approaches uniform distribu-                   racy, but will increase the cost of LUT-NN. Table 2 shows the
+tion, and 𝑡 → 0 approaches argmax. (b) The learned 𝑡                calculated GFLOPs and model size by the formulas in Table 1
+for each layer of ResNet18.                                         for different models, using typical (𝐾, 𝑉 ) settings in LUT-NN.
+3.3    Scalar quantized lookup table                                These typical settings can achieve comparable accuracy with
+Lookup tables are the main disk and memory cost. We reduce          the original model, and also align with the SIMD width for
+the table size by scalar quantization (e.g., FP32 to INT8). We      high performance. Similar to other hyperparameters in DNN
+leverage the classic range-based linear quantization. The           training, 𝐾 and 𝑉 can be set by grid search, evolutionary
+formula is 𝑟 = 𝑠 (𝑞 − 𝑧) [29], in which 𝑟 is the real value, 𝑠 is   search, or other popular searching methods.
+the scaling factor, 𝑞 is the quantized value, and 𝑧 is the zero        It is clear that LUT-NN can achieve both computation
+point. We use symmetric quantization, so 𝑧 is forced to be          and model size saving. The FLOPs saving is because 𝐾 is
+0, and the quantized range is [−2𝑛−1, 2𝑛−1 − 1]. The scaling        normally smaller than 𝑀. For example, the number of output
+factor 𝑠 is calculated as the max absolute value in the table       channels i.e., 𝑀, for ResNet50 is normally 128, 256, or 512, so
+                                        max(|value|)
+divided by half of the range, i.e., 𝑠 = 2𝑛−1 −1 .                   the FLOPs can be reduced by 4× when 𝐾 = 8. For ResNet20,
+   Quantized lookup tables introduce another level of ap-           the number of output channel is 16, 32, and 64, so the FLOPs
+proximation. Similar to temperature, we thus quantize the           is reduced by 2× when 𝐾 = 8.
+tables during centroid learning, to minimize the loss func-
+tion. Inspired by Jacob et al. [29], the backpropagation uses
+lookup tables in real values, so that they can be adjusted          5   TABLE LOOKUP INFERENCE DESIGN
+in small amounts. The forward pass uses quantized lookup            In this section, we present the design and optimization of the
+tables as in the inference to calculate the loss. Results show      inference system that supports LUT-NN. Fig. 6 depicts the
+LUT-NN: Empower Efficient Neural Network Inference with Centroid Learning and Table Lookup ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain
+
+       𝐴 ∈ R𝑁 ×𝐷 : input matrix
+       𝐵 ∈ R𝐷 ×𝑀 : weight matrix
+       𝑉 : the length of a sub-vector 𝑎𝑐
+       𝐾: the number of centroids in a codebook for 𝑎𝑐
+                            Ours                  MM
+       FLOPs 𝑁 · 𝐷 · 𝐾 + 𝑁 · 𝑀 · 𝐷/𝑉            𝑁 ·𝐷 ·𝑀
+         Size     4 · 𝐷 · 𝐾 + 𝐷 · 𝑀 · 𝐾/ 𝑉      4·𝐷 ·𝑀
+Table 1: FLOPs and disk size of a LUT-NN AMM com-
+pared to MM (FP32).
+                                         GFLOPs
+              Model
+                               original (8, 9)      (16, 9)
+      ResNet18 (CIFAR10)         0.555     0.098     0.132
+      SENet18 (CIFAR10)          0.556     0.098     0.131
+       VGG11 (CIFAR10)           0.606     0.085     0.102
+             ResNet18            1.814     0.412     0.515                       Figure 6: Table Lookup Inference Design
+             SENet18             1.814     0.412     0.515              input tensors and codebook matrices. Then, it searches for
+              VGG11              7.609     1.132     1.334              the nearest centroids for each input sub-vector.
+                               original (16, 32) (16, 16)                  However, the design of centroid search in LUT-NN presents
+              BERT               2.759     0.169     0.254              challenges that involve leveraging the features of existing
+                                      Disk Size (MB)                    hardware architectures. Firstly, LUT-NN distance compu-
+              Model
+                               original (8, 9)      (16, 9)             tation is irregular-shaped (tall-and-skinny) and difficult to
+      ResNet18 (CIFAR10)         42.59     12.55     23.13              optimize using BLAS libraries. For example, the XNNPACK
+      SENet18 (CIFAR10)          42.92     10.94     21.53              library achieves only 23.0 GFLOP/s on Pixel 6 for the sec-
+       VGG11 (CIFAR10)           35.18      8.45     16.88              ond layer of LUT-NN based ResNet18, which accounts for
+             ResNet18            44.55     12.57     23.16              only 25.7% of peak performance. The height of the input
+             SENet18             44.88     12.91     23.49              tensor (𝑁 ) is usually much larger than the length of the
+              VGG11              37.12     10.39     18.82              sub-vector (𝑁 ≫ 𝑉 ) and the number of centroids (𝑁 ≫ 𝐾)
+                               original (16, 32) (16, 16)               on each codebook. Therefore, the operation intensity of the
+              BERT              162.26     23.05     43.30              distance calculation can be approximated by 𝑁𝑉 2𝑁𝑉      𝐾
+                                                                                                                             +𝐾𝑉 +𝑁 𝐾 ≈
+                                                                            2
+Table 2: Theoretical GFLOPs and model size of typical                   1/𝐾+1/𝑉 FLOP/Byte [55]. Since the length of the sub-vector
+(𝐾, 𝑉 ), calculated by formulas in Table 1.                             and the number of centroids are small in LUT-NN, the opera-
+                                                                                           2
+LUT-NN model inference architecture, comprising the Clos-               tion intensity 1/𝐾+1/𝑉 is also small. The distance computation
+est Centroid Search stage and the Table Read and Accumula-              becomes a memory-intensive matrix multiplication.
+tion stage. In the Closest Centroid Search stage, LUT-NN first             Therefore, we focus primarily on optimizing memory ac-
+computes the distance between input tensors and centroids               cess for centroid distance computations (❶ in Fig. 6) to lever-
+and searches the nearest centroids for each input tensor. In            age memory hierarchy in current hardware. To optimize
+the Table Read and Accumulation stage, LUT-NN reads the                 memory access for centroid distance computations (❶ in
+pre-computed results from the lookup table and accumulate               Fig. 6), we reduce memory access overhead by keeping fre-
+results. LUT-NN inference design fully takes advantage of               quently accessed data in registers and caches as much as pos-
+the features of current hardware architectures to optimize              sible. So we design a centroid-stationary computation scheme
+the design and implementation of Table Lookup. These opti-              to reside centroid matrices in registers and reorder centroid
+mizations improve inference by utilizing memory hierarchy,              matrix loads in the inner loop to keep them in the cache
+utilizing shuffle instructions, and utilizing mixed-precision           as long as possible. The centroid-stationary computation
+accumulation instructions.                                              keeps 𝐾 centroids in the cache for each codebook, which
+                                                                        only requires reading these centroids once from DRAM. Con-
+5.1    Closest centroid search                                          sequently, it only requires reading an 𝑁 ·𝑉 input tensor from
+The centroid search takes the most computation costs in                 DRAM once, reducing memory bandwidth costs and improv-
+LUT-NN, and efficient centroid search is critical for perfor-           ing performance.
+mance efficiency compared to conventional computational                    Second, after computing centroid distances, the Closest
+methods. The Closest Centroid Search stage first calcu-                 Centroid Search stage must identify the nearest centroid
+lates the distance between input tensors and centroids. We              for each input sub-vector and generate the centroid index
+can represent this calculation as matrix multiplications of             (❷ in Fig. 6). It can be represented by an argmin function,
+ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain                                                           Xiaohu, Yang, Ting et al.
+
+
+which finds an index with the shortest distance. However,          centroids to 16 (K=16) to maximize the utilization of all SIMD
+searching for the nearest centroid for each input sub-vector is    instruction lanes. Since a higher number of SIMD lanes leads
+a data-dependent operation. To find the closest one, we must       to higher throughput on the same width of SIMD instruc-
+compare each distance sequentially, which is RAW (Read             tion (e.g., the vectorized INT16 add instruction has the half
+After Write) dependent and hard to be parallelized on CPUs.        throughput of INT8 on a 128-bit SIMD), we maximize accu-
+   We proposeintra-codebook parallelism to optimize the Clos-      mulation throughput by mixed precision accumulation. It
+est Centroid Search stage. Intra-codebook parallelism searches     first accumulates results in INT16 to utilize more SIMD lanes
+the nearest centroid for the input sub-vector on a codebook        and then gathers INT16 to INT32 to avoid overflow.
+in parallel. We slice a codebook into multiple sub-codebooks       5.3    Utilization of memory hierarchy
+and compare each distance between sub-vector and cen-              As LUT-NN is composed of many memory accesses, we ex-
+troids in each sub-codebook. Then, we interleave each sub-         plain more details for its memory hierachy usage.
+codebook’s execution, and avoid data dependency in closest            The frequent-accessed codebook (for centroids) is kept in
+centroid search. We merge the compared distances by reduc-         the inner loop during distance calculation, so that the hard-
+tion and find the index corresponding to the closest centroid.     ware cache can leaverage the locality to keep the codebook
+It leverages instruction-level parallelism to improve hard-        in cache. The size of a codebook for one layer is normally
+ware utilization and performance.                                  small, in KB level (calculated by sub-vector length × number
+                                                                   of centroids × number of codebooks × number of bytes). For
+5.2    Table read and accumulation                                 example, the largest codebook in our tested models is 288 KB.
+LUT-NN obtains the indices of the nearest centroids for the        It can be held in L2 cache on many mobile devices.
+input sub-vectors after closest centroid search, and leverages        The lookup table (for precomputed results) is larger, in
+Table Read and Accumulation stage to compute the final             MB level. It can be held in L3 cache. Even if it is larger than
+results. This stage first reads the pre-computed results from      L3 cache, the memory access overhead could still be hidden
+the corresponding lookup table through indices (❸ in Fig. 6)       in our implementation. LUT-NN uses Shuffle instructions
+and completes the computation by accumulation operation            to parallelize table lookup, turning the pattern of reading
+(❹ in Fig. 6). For example, convolution operators directly         index numbers and lookup tables from random to sequential.
+read out filter’s outputs from lookup tables and accumulate        The memory access is thus predictable and easy to prefetch.
+each input channel’s result for output channels.                   Furthermore, we interleave computation and memory access
+   However, Table Read and Accumulation stage introduces           instructions within the kernel, which can overlap computa-
+additional overhead in inference. We enhance inference effi-       tion and memory access time.
+ciency by skillfully utilizing widely available and supported      6 EVALUATION
+instructions in commercial hardware. First, table read is diffi-
+cult to parallelize and introduces additional indirect memory      6.1 Experiment methodologies and settings
+accesses, which exaggerate the memory overhead on lookup           Dataset and Models Our experiment tests LUT-NN’s ef-
+tables. Since we quantize lookup table into INT8 in Sec. 3.3,      fectiveness on image recognition, speech recognition, and
+we leverage widely supported SIMD shuffle instructions (x86:       NLP tasks. For image recognition and speech recognition,
+pshfb and ARM: tbl) to achieve parallel and efficient table        we evaluate VGG, ResNet, and SENet family models on dif-
+read. We demonstrate the implementation of table read us-          ferent datasets, including CIFAR-10 [37], GTSRB (German
+ing shuffle instructions in Fig. 6. The shuffle instruction [6]    Traffic Sign Recognition Benchmark) [50], Google Speech
+permutes each byte of a vector based on an index vector and        Command [56], SVHN (Street View House Numbers) [47],
+stores the shuffled bytes in the result vector register in each    UTKFace [60], and the large-scale complex ImageNet [12]
+clock cycle. On 128-bit wide SIMD, a vectorized table read         dataset. The CIFAR-10 dataset consists of 60𝐾 images in 10
+instruction handles 16 sub-vector lookups (128/8 = 16) on          classes, with 50𝐾 for training and 10𝐾 for validation. The
+16 results (128/8 = 16) simultaneously, greatly simplifying        GTSRB dataset has 43 classes of traffic signs, with 39𝐾 train-
+table read and reducing overheads.                                 ing images and 12𝐾 test images. Google Speech Command
+   Second, the accumulation still has comparable computa-          is an audio dataset containing 65𝐾 recordings of 30 words,
+tion costs to the entire process. For example, when a code-        designed for keyword spotting on edge devices. SVHN is a
+book handles 𝑁 index lookups on a 𝐾 · 𝑀 lookup table, it           dataset including 600𝐾 real-world images of house numbers
+costs 𝑁 · 𝑀 table reads (𝐾 = 16) and 𝑁 · 𝑀 accumulation adds.      for 10 classes. UTKFace dataset consists of 20𝐾 face images
+Therefore, the vectorized lookup table leaves accumulation         labeled by age, gender, and ethnicity. We use the age predic-
+operations as the performance bottleneck of table reads. The       tion task to test the regression ability of LUT-NN. We will
+number of parallel processing units within a SIMD instruc-         report Mean Average Error (MAE) for this task. ImageNet
+tion is called SIMD lanes. We typically set the number of          dataset has 1.28𝑀 images for training and 50𝐾 for validation.
+LUT-NN: Empower Efficient Neural Network Inference with Centroid Learning and Table Lookup ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain
+
+
+                                          Centroid          Temperature        Weight      Batch                                     LR
+       Dataset            Model                                                                  # of Epochs        Optimizer
+                                        Learning Rate       Learning Rate      Decay        Size                                  Scheduler
+         CIFAR10
+                                          1 × 10−3
+          GRSRB                                                                                         200
+                         ResNet18
+  Speech Commands                                 −4                                                                              Cosine
+                         SENet18          1 × 10                                   0        256                     Adam
+        UTKFace                                                 1 × 10−1                                150                     Annealing
+                          VGG11
+          SVHN                                                                                          200
+                                          1 × 10−3
+        ImageNet                                                                                        150
+          GLUE            BERT       {5, 4, 3, 2} × 10−5                       1 × 10−2      32          3         AdamW        Constant
+Table 3: Soft-PQ training settings for centroid and temperature learning. We choose the best fine-tuning learning
+rate among {5 × 10−5 , 4 × 10−5 , 3 × 10−5 , 2 × 10−5 } based on the accuracy of the validation set for BERT, following [15].
+     Model                   ResNet18                                    SENet18                                 VGG11
+    Dataset      LUT-NN MADDNESS baseline LUT-NN MADDNESS baseline LUT-NN MADDNESS baseline
+    CIFAR10        94.40        10.01           95.26       94.48          10.65          95.47      93.89        22.87         95.04
+    GTSRB          98.73        4.53            98.80       98.36           5.68          98.84      98.55         5.70         99.22
+     Speech
+                   93.70        1.49            91.72       93.04           1.49          94.36      93.38         1.49         93.11
+  Commands
+     SVHN          96.00        20.68           96.67       96.22          20.12          96.60      96.23        29.97         96.62
+   UTKFace         4.91         10.51           5.57         4.74          11.02          5.46       5.69         24.57          5.85
+   ImageNet        67.38        0.10            69.76       68.21           0.17          70.63      68.04         0.16         68.33
+Table 4: LUT-NN achieves comparable accuracy with the original models, significantly outperforming Maddness.
+UTKFace is the lower the better. Others are the higher the better.
+                                                     Single      Similarity and Natural Language
+                            Dataset Task           Sentence       Paraphrase            Inference
+                                                     SST-2           QQP           QNLI        RTE       Average
+                        Training Dataset Size         67k            364k          105k         2.5k
+                          Test Dataset Size           1.8k           391k           5.4k         3k
+                           BERT base (%)              93.5            71.2          90.5        66.4       80.4
+                            LUT-NN (%)                92.4            69.6          87.4        64.7       78.5
+           Table 5: LUT-NN achieves comparable accuracy to BERT-base on NLP tasks selected from GLUE.
+   On the large ImageNet dataset, ResNet18 and SENet18                   the original model inference to a randomly sampled sub-
+models use 7x7 convolution for the first layer and 3x3 max-              dataset (consisting of 1024 training samples) and collect each
+pooling, while other datasets use 3x3 convolution for the                operator’s inputs. We then utilize the 𝑘-means algorithm to
+first layer and no max-pooling. The final three dense layers             cluster each operator’s inputs and obtain the initial centroids.
+of the original VGG models are replaced by an average pool-              LUT-NN system settings In order to balance accuracy and
+ing layer and a dense layer to reduce model size for mobile              cost, we can specify various settings for LUT-NN, including
+deployment, following the general practice for VGG deploy-               the number of centroids in a codebook (𝐾), the length of the
+ment [55]. Except for ImageNet, the first max pooling layer              sub-vector (𝑉 ) (as shown in Table 1), and the operators to be
+is removed for VGG. In evaluation results, the models for                replaced by table lookup. The default setting for 𝐾 and 𝑉 is
+ImageNet use the model names, and the models for other                   to align with both the feature size and the length of SIMD
+datasets are marked as "Model (CIFAR10)" to differentiate.               instructions. Specifically, we set (𝐾, 𝑉 ) = (16, 9) for 3 × 3
+   To evaluate LUT-NN for NLP tasks, we used BERT models                 convolution, (𝐾, 𝑉 ) = (16, 4) for 1 × 1 convolution, We will
+and the tasks from GLUE benchmark [53].                                  also evaluate other settings in Sec. 6.3 ablation study.
+Soft-PQ training setting Table 3 lists the detailed train-                  For operators to replace, we replace all convolution oper-
+ing hyperparameter settings. Except for the initial learning             ators for CNN models by table lookup except the first one.
+rate, we followed standard practices for all other training              This is because as explained by Zhou et al. [61], the layer
+procedures [15, 27]. As the learned temperature requires a               interacted with the model input is very sensitive to accuracy.
+larger learning rate to converge quickly to a sub-optimal                We also observe this phenomenon. Replacing the first layer
+solution, we use different learning rates for the centroid and           by table-lookup can lead to obvious accuracy drop. This issue
+temperature learning. Prior to soft-PQ training, we initialize           is even more serious for BERT. Replacing the first two layers
+centroids using 𝑘-means clustering. Specifically, we apply               results in 80% accuracy loss (refer to Fig. 13). Therefore, we
+ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain                                                         Xiaohu, Yang, Ting et al.
+
+
+do not replace these layers by table lookup. For BERT, other     and VGG11 compared to TVM and ORT. The best speedup
+than explicitly stated, we replace the fully connected opera-    is 4.23× in VGG11 (for CIFAR10) on Pixel6 ARM CPU over
+tors of the last 6 layers. The results with different replaced   ONNX Runtime. The BERT model has higher throughput,
+layers for BERT will be shown in Section 6.3 ablation study.     and the speedups are 5.6× and 6.8× on the ARM CPU and the
+Evaluation platforms LUT-NN is implemented on ARM                x86 CPU, respectively. Compared to CNN models (𝑀 ≤ 512),
+Neon and Intel SIMD ISA (Instruction Set Architecture), and      the BERT model has a larger input tensor (𝑀 = 768, 3072) to
+can run in a single or multi threads. We evaluate LUT-NN on      acquire better performance gains. It also has a longer sub-
+two mobile devices Google Pixel 4 and 6, which are equipped      vector length (𝑉 = 32) compared to CNN models (𝑉 ≤ 9).
+with Cortex-A76 (2.42 GHz) and Cortex-X1 (2.80 GHz), re-         Multi-thread speedup To evaluate the scaling capability of
+spectively. In addition, we evaluate LUT-NN on a desktop         LUT-NN, Fig. 9 shows the speedup with the thread increases,
+CPU (Intel Core i7-4790) running at 3.60 GHz and a server        i.e., one to four on x86 CPUs and one to two on the Pixel
+CPU (Xeon Silver 4210) running at 2.20 GHz.                      6 ARM CPU. Note that we evaluate the scalability on the
+Comparison baselines The accuracy baselines are (1) origi-       big cores (cores with the highest frequency) of ARM CPUs,
+nal models and (2) Maddness [5], respectively. The inference     to avoid the interference of asymmetric big and little cores.
+performance baselines are ONNX Runtime (ORT) v1.12.1 [46]        Pixel 6 has two big cores. Since Pixel 4 only has one big core,
+and TVM v0.9.0 [9], as the SOTA hand-written performance,        we skip it in this evaluation. The results show that LUT-NN
+and the auto-tuned performance upper bound for linear com-       achieves better scalability compared to the baselines. It can
+putation opeartors. We tune the TVM baselines using Au-          reach 2.24~2.49× speedup as the number of threads increases
+toScheduler and AutoTVM in 1500 iterations.                      to 4. Meanwhile, LUT-NN achieves a 2.17~2.82× speedup
+6.2    Accuracy, latency, memory and power                       over other baselines under the same number of threads.
+Accuracy Table 4 and 5 summarize the accuracy comparison.        Model memory footprint Fig. 10 compares the memory
+Remarkably, to compare with directly applying maddness,          footprint of LUT-NN with baselines. The results show that
+LUT-NN can improve accuracy by 66% to 92%, achieving             LUT-NN can save 1.43~2.83× memory for CNN models and
+similar-level of accuracy with the original models. LUT-NN       4.76~6.49× for BERT. For these CNN models, the sub-vector
+behaves particularly well on GTSRB (≤ 0.67% difference),         length is 9 or 4 for different operators, while the length is
+SVHN (≤ 0.67% difference), CIFAR-10 (≤ 1.15% difference),        set to 16 for BERT. Because longer sub-vectors result in a
+Speech Command (≤ 1.32% difference) , and UTKFace (LUT-          higher compression ratio on feature maps, BERT achieves
+NN is even better). For the Speech Command task, LUT-NN          lower memory costs than other models.
+can even improve accuracy by 1.98% for ResNet18. Also for        Power We evaluate the power consumption of LUT-NN
+the UTKFace dataset, LUT-NN can even reduce MAE by at            on Pixel 4. The experiment results in Table 6 demonstrate
+most 13.2%. Expectedly, the accuracy difference for the more     that LUT-NN reduces power consumption by 15%~41.7%
+complex tasks, ImageNet and NLP, is a bit larger compared        compared to TVM, which reveal that LUT-NN is an energy-
+to the tasks above, with 0.9%~2.42% difference for ImageNet,     efficient algorithm and system design.
+and an averaged 1.9% difference for NLP tasks.
+Operator speedup Fig. 7 shows the operator speedup se-
+lected from three models. The operator speedup for VGG11
+ranges from 4.28× to 5.43× on ARM CPU, and from 3.82× to
+3.86× on x86 CPU. The best speedup on BERT kernels are
+12.5× (ARM CPU) and 10.3× (x86 CPU).
+   BERT operators achieve higher speedups due to larger 𝑀 =
+768 or 3072, and longer sub-vector 𝑉 = 32. According to Table
+1, the FLOPs of our proposed LUT-NN is 𝑁 𝐷 (𝐾 + 𝑀/𝑉 ), and
+the FLOPs of a normal MM is 𝑁 𝐷𝑀. The FLOPs reduction
+by LUT-NN can be calculated by 𝑀/(𝐾 + 𝑀/𝑉 ). Therefore,
+the reduction is particularly large when 𝑀 ≫ 𝐾 and 𝑉 ≫ 1.
+The kernel speedup gradually improves as the layer index
+increases for CNN models. The reason is that the number
+of output channels increases from 64 to 128, 256, and 512 as     Figure 7: LUT-NN operator speedup over ORT and
+the layer index increases. The increased number of output        TVM on Pixel 6 and the x86 server CPU.
+channels 𝑀 contributes to the speedup in these layers.           6.3    Ablation Study
+Model speedup Fig. 8 shows the end-to-end model latency.         We evaluate the effectiveness of the learned temperature and
+LUT-NN achieves 1.30~4.23× speedup on ResNet18, SENet18          hyperparameters in the ablation study. The hyperparameters
+LUT-NN: Empower Efficient Neural Network Inference with Centroid Learning and Table Lookup ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain
+
+
+
+
+            Figure 8: End-to-end latency comparison between LUT-NN, ORT, and TVM (lower is better).
+
+
+
+
+Figure 9: Normalized multithread speedup (over TVM one thread) of LUT-NN, ORT, and TVM (higher is better).
+                                                                        (89.85%) and the annealing temperature (91.55%). In addition,
+                                                                        the learned temperature has a faster convergence speed.
+                                                                        Impact of centroid number and sub-vector length The
+                                                                        centroid number and sub-vector length do affect not only
+                                                                        the inference throughput but also the model accuracy. We
+                                                                        present the ablation study for the impact of these two hy-
+Figure 10: Model memory consumption of LUT-NN,                          perparameters. We follow the same experiment setting as
+ORT, and TVM on the x86 server CPU.                                     Sec. 6.1 on ResNet18.
+                                                                            Figs. 12 collect accuracy and FLOPs for the variant of cen-
+                                                                        troid numbers and sub-vector lengths in ResNet18. For this
+                                                                        model, the sub-vector length significantly affects the model
+                                                                        accuracy and worsens as the sub-vector length increases.
+                                                                        Each codebook has to handle higher dimensions as the sub-
+                                                                        vector length grows, which cannot be accurately classified
+Figure 11: Learning curves of LUT-NN ResNet18 on CI-                    and harms the model accuracy.
+FAR10 with temperature tuning methods. “Annealing                           The centroid number also affects accuracy and perfor-
+Temperature” (Orange) refers to manually annealing                      mance. As the centroid number increases, each codebook
+temperature from 1 to 1e-1. Our learned temperature                     can classify sub-vector in more fine-grained granularity, and
+technique reaches 94.4% accuracy, higher than the an-                   it improves the accuracy of ResNet18. To balance the model
+nealing temperature (91.55%) and setting temperature                    accuracy with performance, we set 𝐾 = 16 and 𝑉 = 9 for
+as 1 (89.85%).                                                          better accuracy and fewer GFLOPs than the vanilla ResNet18.
+include the number of centroids, the length of sub-vector,                  The optimal hyperparameter setting for DNNs is a long-
+and the number of replaced linear computation operators.                standing research topic. Some neural network search tech-
+Learned temperature In Sec. 3.2, we use gradient descent                niques, such as weight sharing [7] and search space search [48],
+to learn the temperature. To evaluate the effectiveness of our          could apply to LUT-NN to reduce the searching cost.
+method, we compare three temperature tuning strategies
+together: learned temperature, statically setting the temper-
+ature as 1, and annealing temperature from 1 to 0.1. We
+compare the training curves in Fig. 11. The figure suggests
+that our proposed learned temperature reaches the high-
+est accuracy (94.4%) and outperforms the statically setting
+                                                                        Figure 12: The scaling of centroid number and sub-
+                                                                        vector length on ResNet18. x-axis is logarithmic.
+ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain                                                        Xiaohu, Yang, Ting et al.
+
+
+The number of replaced operators As stated, to replace          7   RELATED WORK
+the front layers of BERT by table lookup can greatly impact     Approximated matrix multiplication Traditional approx-
+accuracy, and we replace the last six layers in our default     imated matrix multiplication techniques focus on minimizing
+settings. Fig. 13 shows the accuracy impact by replacing more   the difference between the ground truth and the approxi-
+layers. We gradually replace the operators of more layers,      mated output. For example, Magen et al. [42] use random pro-
+from the last to the front layer, for BERT on the Semantic      jection to map two matrices to a lower-dimensional subspace,
+Textual Similarity Benchmark (STS-B) task. We can see the       and then perform accurate multiplication on the mapped ma-
+accuracy drops obviously for the front three layers.            trices. Maddness [5] uses product quantization to learn the
+                                                                most typical features (also known as centroids) in the input
+                                                                distribution. Maddness then stores the products of centroids
+                                                                and the weight matrix in advance in a lookup table, so that
+                                                                the product of any input matrix and weight matrix can be
+                                                                approximated by the result stored in the table. To conclude,
+Figure 13: The accuracy of LUT-NN based BERT with               traditional methods will suffer from severe accuracy loss
+respect to the number of layers to replace.                     when used in neural network inference if the approximation
+Speedup breakdown In Sec. 5, we propose four inference          is too harsh. Our method can avoid this defect by integrating
+optimization techniques, which include: ❶ memory optimiza-      itself into the end-to-end training process.
+tion on centroid distance computations, ❷ intra-codebook           Also, previously, some attempts have been made to approx-
+parallelism, ❸ shuffle instructions table lookup, and ❹ mix-    imate the weights of NN with low-rank tensor expansion
+precision accumulation in Fig. 6. To better understand per-     [13, 14, 30]. Specifically, LCNN [2] is also a kind of low-rank
+formance gains, we evaluate the execution of a convolution      approximation. With LCNN, a dictionary is trained and the
+operator (𝐶𝑖𝑛 = 𝐶𝑜𝑢𝑡 = 64, 𝑘 = 3, 𝑠 = 1, 𝐻 = 𝑊 = 56, the        NN weights can be represented by linear combinations of the
+second layer of ResNet18) on Pixel 6 when different tech-       dictionary items. Afterward, LCNN transforms a vanilla con-
+niques are enabled. The results show that ❸ (44.6%) saves       volution into lookup operations in the dictionary. Our work
+the most execution time, followed by methods ❶ (18.5%)          is different from LCNN in that our work learns centroids for
+and ❷ (16.4%). Finally, method ❹ delivers a minor improve-      each layer’s input feature map but not the weight.
+ment (4.1%). The results show that our inference design and     Product quantization for DNN Product Quantization [43]
+optimization can take advantage of ARM/x86 ISA’s special        is a popular and successful method for large-scale approx-
+instructions, which outperform conventional operators.          imated nearest neighbor search [33]. In recent years, re-
+Scalar quantization level for lookup table As explained         searchers have integrated product quantization into neural
+in Sec. 3.3, LUT-NN leverages scalar quantization to reduce     networks for various purposes. For example, [31, 36, 58, 59]
+the table size. In this subsection, we evaluate the accuracy    incorporated product quantization as a layer in a convolu-
+impact of different quantization levels by using ResNet18 for   tional neural network to obtain a compact and discriminative
+the CIFAR10 dataset as an example. The accuracy of LUT-NN       image representation. [8] utilized Product Quantization to
+is 94.44% with FP32 lookup table, 94.40% with INT8 lookup       compress the embedding layer in NLP models. [10, 17, 51]
+table, and 94.27% with INT4 lookup table. The results show      compressed the weight matrix for neural networks with Prod-
+that our quantization-aware training can achieve similar        uct Quantization. However, our approach differs from the
+accuracy by using lower bits compared to FP32. We select        above methods that our purpose is to achieve end-to-end
+INT8 in our current implementation as its the tradeoff of       neural network inference acceleration.
+accuracy and speedup. INT4, on the other hand, is not sup-      Scalar quantization Scalar quantization methods aim to
+ported by the hardware SIMD units directly. The exploration     reduce scalar bits in neural networks, e.g., from float repre-
+of lower-bit lookup table could be a potential future work.     sentation to INT8 representation. They can both compress
+                                                                the neural network bits and accelerate the inference. Jacob
+      Model        LUT-NN v.s. TVM Avg. power (W)               et al. [29] proposed an INT8 quantization method with both
+       BERT                     2.6/3.7                         a training scheme and an efficient kernel implementation.
+     ResNet18                   2.6/3.0                         Other researchers [1, 3, 11, 21, 45, 62] further proved that
+ ResNet18 (CIFAR)               2.6/3.3                         1/2/4-bit quantization is sufficient for image classification.
+     SENET18                    2.6/2.9                         More recently, Wang et al. [54] proposes a new approach to
+ SENET18 (CIFAR)                2.8/3.2                         quantization using trainable lookup tables which can fit the
+      VGG11                     2.3/2.9                         distributions in different layers and have small additional
+  VGG11 (CIFAR)                 2.7/3.3                         computational costs. Although we leverage scalar quantiza-
+Table 6: Power (deducted SoC idle power) on Pixel 4.            tion to compress the size of the lookup table (Sec. 3.3), the
+LUT-NN: Empower Efficient Neural Network Inference with Centroid Learning and Table Lookup ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain
+
+
+main idea of our work is different from these quantization              addition, how to replace the non-linear operators, such as
+methods. Our work focuses on learning the most typical                  the activation functions, by LUT-NN can be future work.
+features of each NN layer and computing the results of these            Learning for hashing As introduced in Sec. 2.1, hashing
+features in advance for future input tensors, in order to both          can be used to avoid the Euclidean distance calculation of
+compress NN weights and accelerate NN inference.                        𝑘-means encoding, but at the cost of higher quantization
+Inference result reuse There are a range of works that                  error (refer to Fig. 3b). We evaluate the potential of hash-
+exploit the duplicated inputs, to reuse their inference results         ing for DNN inference. Since hashing is not differentiable,
+and skip further model inference. Cachier [16] reuses re-               LUT-NN uses hashing after the centroids are learned. Our
+sults among nearby users. Potluck [23] reuses results across            current results show that to achieve similar model accuracy
+applications. Euphrate [63] reuses results of temporal pixel            as Euclidean distance for encoding, we have to use a 12-level
+motion for continuous vision. FoggyCache [22] reuses results            decision tree for hashing. Compared to distance calculation,
+across devices. DeepCache reuses results of similar regions             it can further reduce FLOPs by 30% to 3×. It could be possible
+in recent frames of consecutive videos. MCDNN [25] reuses               to also integrate hashing into the backpropagation to learn
+results across applications. Semantic Memory [38] reuses                the hashing functions. This could reduce the depth of the
+results from some layers for continuous vision. These works             tree and further reduce the encoding cost.
+rely on specific application inputs. Our work, by comparison,               On current commodity hardware without direct hashing
+optimizes the model itself to reduce size and FLOPS.                    support, hashing costs even higher than Euclidean distance
+Lookup table for DNN Different from our work that learns                calculation, since the tree traversing is sequential without
+and stores the centroid results in the table, there are works           SIMD support. Therefore, we still use Euclidean distance
+that store other results in the tables. LogicNets [52] maps             for encoding in LUT-NN now. Future hardware can also
+artificial neurons to truth tables in FPGA. It also compresses          integrate hashing units for further speedup.
+the model by available pruning and scalar quantization tech-            LUT-NN on GPUs and FPGAs NVIDIA GPUs provide the
+niques. Ramanathan et al. [49] store the results of bitline             efficient shuffle instruction, i.e., “prmt”, achieving Tera-OPs
+computing in Processing in Cache hardware in the table, to              throughput. Similar as the LUT-NN implementation on the
+accelerate DNN. These works do not target neural network                CPUs, which heavily depends on the shuffle instructions, this
+optimization or training techniques like LUT-NN.                        GPU shuffle instruction can be leveraged for parallelly look-
+                                                                        ing up the approximated computation results in the tables.
+8   FUTURE OPPORTUNITY DISCUSSION                                       FPGAs contain a vast array of lookup tables implemented
+Hardware implication Potentially, LUT-NN can greatly re-                through reconfigurable memory, which LUT-NN can uti-
+duce FLOPs, e.g., 16× for BERT. However, current hardware               lize for the storage and retrieval of codebooks. Additionally,
+restrains LUT-NN from showing its full potential. The reason            FPGAs are equipped with Block RAM, a primary memory re-
+is that current hardware is optimized for linear computa-               source that enables efficient data storage. It can be employed
+tion, but not table lookup. Compared to direct Multiply-Add             for LUT-NN’s lookup tables.
+support for MM in hardware, LUT-NN has to run argmin
+partially sequentially to return the index of the nearest cen-
+                                                                         9    CONCLUSION
+                                                                        This paper takes the first step towards DNN inference by
+troid, and then lookup in the table followed by aggregation.
+                                                                        table lookup. A new paradigm potentially brings significant
+Besides, the SIMD width limits the options of the number of
+                                                                        benefits to the DNN inference ecosystem, simplifying the in-
+centroids. These are obviously inefficient.
+                                                                        ference software and hardware design and decoupling with
+   Even on this unfriendly hardware, LUT-NN has shown
+                                                                        the DNN algorithm updates. By the centroid learning tech-
+the benefits of table lookup on all dimensions, particularly
+                                                                        nique for DNN, LUT-NN achieves comparable accuracy for
+for latency, power, and memory reduction. An accelerator or
+                                                                        complex tasks with much less resource cost. However, LUT-
+function unit supporting the first-class parallel table-lookup
+                                                                        NN still has space to be improved, such as the learning tech-
+pipeline could even more significantly reduce the inference
+                                                                        nique to improve accuracy and hardware support for table
+cost. LUT-NN opens new opportunity for hardware design.
+                                                                        lookup, which calls for future efforts from the community.
+Replace more operator types Currently LUT-NN replaces
+linear computation operators by table lookup, including MM,              10    ACKNOWLEDGEMENT
+convolution, and fully connected. The scaled dot-product                The authors thank the anonymous shepherd and reviewers
+attention (< 2% of total latency) in attention layers have no           for their valuable comments. The work of Yunxin Liu was
+weights, and cannot precompute the results with centroids               supported by the National Key R&D Program of China (No.
+to save in tables, so we do not replace it by lookup table in           2022YFF0604501) and Xiaomi Foundation. The work of Deng
+this work. A possible way to replace it by lookup table is to           Cai was supported by the National Nature Science Founda-
+precompute and save the production results of centroids. In             tion of China (Grant Nos: 62273302, 62036009, 61936006).
+ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain                                                                                   Xiaohu, Yang, Ting et al.
+
+
+REFERENCES                                                                       [17] Yunchao Gong, Liu Liu, Ming Yang, and Lubomir Bourdev. 2014. Com-
+ [1] Hande Alemdar, Vincent Leroy, Adrien Prost-Boucle, and Frédéric                  pressing deep convolutional networks using vector quantization. arXiv
+     Pétrot. 2017. Ternary neural networks for resource-efficient AI ap-              preprint arXiv:1412.6115 (2014).
+     plications. In 2017 international joint conference on neural networks       [18] Google. 2019. TensorFlow: An end-to-end open source machine learning
+     (IJCNN). IEEE, 2547–2554.                                                        platform. https://www.tensorflow.org/
+ [2] Hessam Bagherinezhad, Mohammad Rastegari, and Ali Farhadi. 2017.            [19] Jianping Gou, Baosheng Yu, Stephen J Maybank, and Dacheng Tao.
+     Lcnn: Lookup-based convolutional neural network. In Proceedings of               2021. Knowledge distillation: A survey. International Journal of Com-
+     the IEEE conference on computer vision and pattern recognition. 7120–            puter Vision 129 (2021), 1789–1819.
+     7129.                                                                       [20] R.M. Gray and D.L. Neuhoff. 1998. Quantization. IEEE Transactions on
+ [3] Ron Banner, Yury Nahshan, and Daniel Soudry. 2019. Post training                 Information Theory 44, 6 (1998), 2325–2383. https://doi.org/10.1109/
+     4-bit quantization of convolutional networks for rapid-deployment.               18.720541
+     Advances in Neural Information Processing Systems 32 (2019).                [21] Cong Guo, Chen Zhang, Jingwen Leng, Zihan Liu, Fan Yang, Yunxin
+ [4] Davis Blalock, Jose Javier Gonzalez Ortiz, Jonathan Frankle, and John            Liu, Minyi Guo, and Yuhao Zhu. 2022. ANT: Exploiting Adaptive
+     Guttag. 2020. What is the state of neural network pruning? Proceedings           Numerical Data Type for Low-bit Deep Neural Network Quantiza-
+     of machine learning and systems 2 (2020), 129–146.                               tion. In 55th IEEE/ACM International Symposium on Microarchitecture,
+ [5] Davis Blalock and John Guttag. 2021. Multiplying Matrices Without                MICRO 2022, Chicago, IL, USA, October 1-5, 2022. IEEE, 1414–1433.
+     Multiplying. In Proceedings of the 38th International Conference on Ma-          https://doi.org/10.1109/MICRO56248.2022.00095
+     chine Learning (Proceedings of Machine Learning Research, Vol. 139),        [22] Peizhen Guo, Bo Hu, Rui Li, and Wenjun Hu. 2018. Foggycache: Cross-
+     Marina Meila and Tong Zhang (Eds.). PMLR, 992–1004.                https:        device approximate computation reuse. In Proceedings of the 24th an-
+     //proceedings.mlr.press/v139/blalock21a.html                                     nual international conference on mobile computing and networking.
+ [6] Davis W Blalock and John V Guttag. 2017. Bolt: Accelerated data                  19–34.
+     mining with fast vector compression. In Proceedings of the 23rd ACM         [23] Peizhen Guo and Wenjun Hu. 2018. Potluck: Cross-application approx-
+     SIGKDD International Conference on Knowledge Discovery and Data                  imate deduplication for computation-intensive mobile applications.
+     Mining. 727–735.                                                                 In Proceedings of the Twenty-Third International Conference on Archi-
+ [7] Han Cai, Chuang Gan, Tianzhe Wang, Zhekai Zhang, and Song Han.                   tectural Support for Programming Languages and Operating Systems.
+     2019. Once-for-all: Train one network and specialize it for efficient            271–284.
+     deployment. arXiv preprint arXiv:1908.09791 (2019).                         [24] Ruiqi Guo, Sanjiv Kumar, Krzysztof Choromanski, and David Sim-
+ [8] Ting Chen, Lala Li, and Yizhou Sun. 2020. Differentiable product                 cha. 2015. Quantization based Fast Inner Product Search. CoRR
+     quantization for end-to-end embedding compression. In International              abs/1509.01469 (2015). arXiv:1509.01469 http://arxiv.org/abs/1509.
+     Conference on Machine Learning. PMLR, 1617–1626.                                 01469
+ [9] Tianqi Chen, Thierry Moreau, Ziheng Jiang, Lianmin Zheng, Eddie             [25] Seungyeop Han, Haichen Shen, Matthai Philipose, Sharad Agar-
+     Yan, Haichen Shen, Meghan Cowan, Leyuan Wang, Yuwei Hu, Luis                     wal, Alec Wolman, and Arvind Krishnamurthy. 2016. Mcdnn: An
+     Ceze, et al. 2018. TVM: An automated end-to-end optimizing compiler              approximation-based execution framework for deep stream process-
+     for deep learning. In 13th USENIX Symposium on Operating Systems                 ing under resource constraints. In Proceedings of the 14th Annual In-
+     Design and Implementation (OSDI 18). 578–594.                                    ternational Conference on Mobile Systems, Applications, and Services.
+[10] Weihan Chen, Peisong Wang, and Jian Cheng. 2020. Towards Convolu-                123–136.
+     tional Neural Networks Compression via Global&Progressive Product           [26] Kaiming He, Fang Wen, and Jian Sun. 2013. K-Means Hashing: An
+     Quantization.. In BMVC.                                                          Affinity-Preserving Quantization Method for Learning Binary Com-
+[11] Matthieu Courbariaux, Yoshua Bengio, and Jean-Pierre David. 2015.                pact Codes. In 2013 IEEE Conference on Computer Vision and Pattern
+     Binaryconnect: Training deep neural networks with binary weights                 Recognition, Portland, OR, USA, June 23-28, 2013. IEEE Computer Soci-
+     during propagations. Advances in neural information processing systems           ety, 2938–2945. https://doi.org/10.1109/CVPR.2013.378
+     28 (2015).                                                                  [27] Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun. 2016. Deep
+[12] Jia Deng, Wei Dong, Richard Socher, Li-Jia Li, Kai Li, and Li Fei-Fei.           residual learning for image recognition. In Proceedings of the IEEE
+     2009. ImageNet: A large-scale hierarchical image database. In 2009 IEEE          conference on computer vision and pattern recognition. 770–778.
+     Computer Society Conference on Computer Vision and Pattern Recogni-         [28] Geoffrey Hinton, Oriol Vinyals, and Jeff Dean. 2015. Distilling the
+     tion (CVPR 2009), 20-25 June 2009, Miami, Florida, USA. IEEE Computer            Knowledge in a Neural Network. https://doi.org/10.48550/ARXIV.
+     Society, 248–255. https://doi.org/10.1109/CVPR.2009.5206848                      1503.02531
+[13] Misha Denil, Babak Shakibi, Laurent Dinh, Marc’Aurelio Ranzato,             [29] Benoit Jacob, Skirmantas Kligys, Bo Chen, Menglong Zhu, Matthew
+     and Nando De Freitas. 2013. Predicting parameters in deep learning.              Tang, Andrew Howard, Hartwig Adam, and Dmitry Kalenichenko.
+     Advances in neural information processing systems 26 (2013).                     2018. Quantization and training of neural networks for efficient integer-
+[14] Emily L Denton, Wojciech Zaremba, Joan Bruna, Yann LeCun, and                    arithmetic-only inference. In Proceedings of the IEEE conference on
+     Rob Fergus. 2014. Exploiting linear structure within convolutional               computer vision and pattern recognition. 2704–2713.
+     networks for efficient evaluation. Advances in neural information           [30] Max Jaderberg, Andrea Vedaldi, and Andrew Zisserman. 2014. Speed-
+     processing systems 27 (2014).                                                    ing up convolutional neural networks with low rank expansions. arXiv
+[15] Jacob Devlin, Ming-Wei Chang, Kenton Lee, and Kristina Toutanova.                preprint arXiv:1405.3866 (2014).
+     2018. Bert: Pre-training of deep bidirectional transformers for language    [31] Himalaya Jain, Joaquin Zepeda, Patrick Pérez, and Rémi Gribonval.
+     understanding. arXiv preprint arXiv:1810.04805 (2018).                           2017. Subic: A supervised, structured binary code for image search.
+[16] Utsav Drolia, Katherine Guo, Jiaqi Tan, Rajeev Gandhi, and Priya                 In Proceedings of the IEEE international conference on computer vision.
+     Narasimhan. 2017. Cachier: Edge-caching for recognition applications.            833–842.
+     In 2017 IEEE 37th international conference on distributed computing         [32] Eric Jang, Shixiang Gu, and Ben Poole. 2016. Categorical Reparameter-
+     systems (ICDCS). IEEE, 276–286.                                                  ization with Gumbel-Softmax. https://doi.org/10.48550/ARXIV.1611.
+                                                                                      01144
+LUT-NN: Empower Efficient Neural Network Inference with Centroid Learning and Table Lookup ACM MobiCom ’23, October 2–6, 2023, Madrid, Spain
+
+
+[33] Herve Jegou, Matthijs Douze, and Cordelia Schmid. 2010. Product           [50] Johannes Stallkamp, Marc Schlipsing, Jan Salmen, and Christian Igel.
+     quantization for nearest neighbor search. IEEE transactions on pattern         2011. The German Traffic Sign Recognition Benchmark: A multi-class
+     analysis and machine intelligence 33, 1 (2010), 117–128.                       classification competition. In The 2011 International Joint Conference
+[34] Yang Jiao, Liang Han, and Xin Long. 2020. Hanguang 800 NPU - The               on Neural Networks. 1453–1460. https://doi.org/10.1109/IJCNN.2011.
+     Ultimate AI Inference Solution for Data Centers. In IEEE Hot Chips 32          6033395
+     Symposium, HCS 2020, Palo Alto, CA, USA, August 16-18, 2020. IEEE,        [51] Pierre Stock, Armand Joulin, Rémi Gribonval, Benjamin Graham, and
+     1–29. https://doi.org/10.1109/HCS49909.2020.9220619                            Hervé Jégou. 2020. And the Bit Goes Down: Revisiting the Quantization
+[35] Norman P. Jouppi, Doe Hyun Yoon, Matthew Ashcraft, Mark Gottscho,              of Neural Networks. In ICLR 2020-Eighth International Conference on
+     Thomas B. Jablin, George Kurian, James Laudon, Sheng Li, Peter Ma,             Learning Representations. 1–11.
+     Xiaoyu Ma, Thomas Norrie, Nishant Patil, Sushma Prasad, Cliff Young,      [52] Yaman Umuroglu, Yash Akhauri, Nicholas James Fraser, and Michaela
+     Zongwei Zhou, and David Patterson. 2021. Ten Lessons from Three                Blott. 2020. LogicNets: Co-designed neural networks and circuits for
+     Generations Shaped Google’s TPUv4i (ISCA ’21). IEEE Press, 1–14.               extreme-throughput applications. In 2020 30th International Conference
+     https://doi.org/10.1109/ISCA52012.2021.00010                                   on Field-Programmable Logic and Applications (FPL). IEEE, 291–297.
+[36] Benjamin Klein and Lior Wolf. 2017. In defense of product quantization.   [53] Alex Wang, Amanpreet Singh, Julian Michael, Felix Hill, Omer Levy,
+     arXiv preprint arXiv:1711.08589 2, 3 (2017), 4.                                and Samuel R. Bowman. 2018. GLUE: A Multi-Task Benchmark
+[37] Alex Krizhevsky. 2009. Learning multiple layers of features from tiny          and Analysis Platform for Natural Language Understanding. CoRR
+     images. Technical Report.                                                      abs/1804.07461 (2018). arXiv:1804.07461 http://arxiv.org/abs/1804.
+[38] Yun Li, Chen Zhang, Shihao Han, Li Lyna Zhang, Baoqun Yin, Yunxin              07461
+     Liu, and Mengwei Xu. 2021. Boosting mobile CNN inference through          [54] Longguang Wang, Xiaoyu Dong, Yingqian Wang, Li Liu, Wei An,
+     semantic memory. In Proceedings of the 29th ACM International Con-             and Yulan Guo. 2022. Learnable lookup table for neural network
+     ference on Multimedia. 2362–2371.                                              quantization. In Proceedings of the IEEE/CVF conference on computer
+[39] Rendong Liang, Ting Cao, Jicheng Wen, Manni Wang, Yang Wang,                   vision and pattern recognition. 12423–12433.
+     Jianhua Zou, and Yunxin Liu. 2022. Romou: Rapidly generate high-          [55] Manni Wang, Shaohua Ding, Ting Cao, Yunxin Liu, and Fengyuan
+     performance tensor kernels for mobile gpus. In Proceedings of the 28th         Xu. 2021. Asymo: scalable and efficient deep-learning inference on
+     Annual International Conference on Mobile Computing And Networking.            asymmetric mobile cpus. In Proceedings of the 27th Annual International
+     487–500.                                                                       Conference on Mobile Computing and Networking. 215–228.
+[40] Stuart P. Lloyd. 1982. Least squares quantization in PCM. IEEE Trans.     [56] Pete Warden. 2018. Speech commands: A dataset for limited-
+     Inf. Theory 28, 2 (1982), 129–136. https://doi.org/10.1109/TIT.1982.           vocabulary speech recognition. arXiv preprint arXiv:1804.03209 (2018).
+     1056489                                                                   [57] Ofri Wechsler, Michael Behar, and Bharat Daga. 2019. Spring Hill
+[41] MACE. 2020. https://github.com/XiaoMi/mace.                                    (NNP-I 1000) Intel’s Data Center Inference Chip. In 2019 IEEE Hot
+[42] Avner Magen and Anastasios Zouzias. 2011. Low rank matrix-valued               Chips 31 Symposium (HCS). 1–12. https://doi.org/10.1109/HOTCHIPS.
+     Chernoff bounds and approximate matrix multiplication. In Proceed-             2019.8875671
+     ings of the twenty-second annual ACM-SIAM symposium on Discrete           [58] Tan Yu, Junsong Yuan, Chen Fang, and Hailin Jin. 2018. Product
+     Algorithms. SIAM, 1422–1436.                                                   quantization network for fast image retrieval. In Proceedings of the
+[43] Yusuke Matsui, Yusuke Uchida, Hervé Jégou, and Shin’ichi Satoh.                European Conference on Computer Vision (ECCV). 186–201.
+     2018. A survey of product quantization. ITE Transactions on Media         [59] Cao Yue, M Long, J Wang, Zhu Han, and Q Wen. 2016. Deep quanti-
+     Technology and Applications 6, 1 (2018), 2–10.                                 zation network for efficient image retrieval. In Proc. 13th AAAI Conf.
+[44] Calvin McCarter and Nicholas Dronen. 2022. Look-ups are not (yet) all          Artif. Intell. 3457–3463.
+     you need for deep learning inference. arXiv preprint arXiv:2207.05808     [60] Zhifei Zhang, Yang Song, and Hairong Qi. 2017. Age progression/re-
+     (2022).                                                                        gression by conditional adversarial autoencoder. In Proceedings of the
+[45] Jeffrey L McKinstry, Steven K Esser, Rathinakumar Appuswamy,                   IEEE conference on computer vision and pattern recognition. 5810–5818.
+     Deepika Bablani, John V Arthur, Izzet B Yildiz, and Dharmendra S          [61] Shuchang Zhou, Zekun Ni, Xinyu Zhou, He Wen, Yuxin Wu, and
+     Modha. 2018. Discovering low-precision networks close to full-                 Yuheng Zou. 2016. DoReFa-Net: Training Low Bitwidth Convolutional
+     precision networks for efficient embedded inference. arXiv preprint            Neural Networks with Low Bitwidth Gradients. CoRR abs/1606.06160
+     arXiv:1809.04191 (2018).                                                       (2016). arXiv:1606.06160 http://arxiv.org/abs/1606.06160
+[46] Microsoft. 2019. ONNX Runtime. https://github.com/microsoft/              [62] Shuchang Zhou, Yuxin Wu, Zekun Ni, Xinyu Zhou, He Wen, and
+     onnxruntime                                                                    Yuheng Zou. 2016. Dorefa-net: Training low bitwidth convolu-
+[47] Yuval Netzer, Tao Wang, Adam Coates, Alessandro Bissacco, Bo Wu,               tional neural networks with low bitwidth gradients. arXiv preprint
+     and Andrew Y Ng. 2011. Reading digits in natural images with un-               arXiv:1606.06160 (2016).
+     supervised feature learning. In NIPS Workshop on Deep Learning and        [63] Yuhao Zhu, Anand Samajdar, Matthew Mattina, and Paul Whatmough.
+     Unsupervised Feature Learning 2011.                                            2018. Euphrates: Algorithm-SoC Co-Design for Low-Power Mobile
+[48] Ilija Radosavovic, Raj Prateek Kosaraju, Ross Girshick, Kaiming He,            Continuous Vision. In 2018 ACM/IEEE 45th Annual International Sym-
+     and Piotr Dollár. 2020. Designing network design spaces. In Proceedings        posium on Computer Architecture (ISCA). IEEE, 547–560.
+     of the IEEE/CVF conference on computer vision and pattern recognition.
+     10428–10436.
+[49] Akshay Krishna Ramanathan, Gurpreet S. Kalsi, Srivatsa Srinivasa,
+     Tarun Makesh Chandran, Kamlesh R. Pillai, Om Ji Omer, Vijaykrishnan
+     Narayanan, and Sreenivas Subramoney. 2020. Look-Up Table based
+     Energy Efficient Processing in Cache Support for Neural Network
+     Acceleration. In 53rd Annual IEEE/ACM International Symposium on
+     Microarchitecture, MICRO 2020, Athens, Greece, October 17-21, 2020.
+     IEEE, 88–101. https://doi.org/10.1109/MICRO50266.2020.00020
+

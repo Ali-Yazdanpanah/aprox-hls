@@ -1,0 +1,886 @@
+                                          TreeLUT: An Efficient Alternative to Deep Neural Networks for
+                                          Inference Acceleration Using Gradient Boosted Decision Trees
+                                                                           Alireza Khataei                                                                     Kia Bazargan
+                                                 Department of Electrical and Computer Engineering                                       Department of Electrical and Computer Engineering
+                                                             University of Minnesota                                                                 University of Minnesota
+                                                              Minneapolis, MN, USA                                                                    Minneapolis, MN, USA
+                                                                khata014@umn.edu                                                                           kia@umn.edu
+                                        Abstract                                                                                        Keywords
+                                        Accelerating machine learning inference has been an active re-                                  Machine Learning, Neural Networks, Decision Trees, Gradient
+arXiv:2501.01511v1 [cs.LG] 2 Jan 2025
+
+
+
+
+                                        search area in recent years. In this context, field-programmable                                Boosting Machines, Hardware Accelerators, FPGAs
+                                        gate arrays (FPGAs) have demonstrated compelling performance
+                                        by providing massive parallelism in deep neural networks (DNNs).                                ACM Reference Format:
+                                        Neural networks (NNs) are computationally intensive during infer-                               Alireza Khataei and Kia Bazargan. 2025. TreeLUT: An Efficient Alterna-
+                                                                                                                                        tive to Deep Neural Networks for Inference Acceleration Using Gradient
+                                        ence, as they require massive amounts of multiplication and addi-
+                                                                                                                                        Boosted Decision Trees. In Proceedings of the 2025 ACM/SIGDA Interna-
+                                        tion, which makes their implementations costly. Numerous studies
+                                                                                                                                        tional Symposium on Field Programmable Gate Arrays (FPGA ’25), February
+                                        have recently addressed this challenge to some extent using a com-                              27-March 1, 2025, Monterey, CA, USA. ACM, New York, NY, USA, 11 pages.
+                                        bination of sparsity induction, quantization, and transformation                                https://doi.org/10.1145/3706628.3708877
+                                        of neurons or sub-networks into lookup tables (LUTs) on FPGAs.
+                                        Gradient boosted decision trees (GBDTs) are a high-accuracy al-
+                                        ternative to DNNs in a wide range of regression and classification                              1   Introduction
+                                        tasks, particularly for tabular datasets. The basic building block of
+                                                                                                                                        Deep neural networks (DNNs) are powerful machine learning mod-
+                                        GBDTs is a decision tree, which resembles the structure of binary
+                                                                                                                                        els deployed in a wide range of applications such as image recog-
+                                        decision diagrams. FPGA design flows are heavily optimized to
+                                                                                                                                        nition, natural language processing, and recommender systems.
+                                        implement such a structure efficiently. In addition to decision trees,
+                                                                                                                                        However, the computational and memory demands of DNN models
+                                        GBDTs perform simple operations during inference, including com-
+                                                                                                                                        complicate their deployment in ultra-low latency and high through-
+                                        parison and addition. We present TreeLUT as an open-source tool
+                                                                                                                                        put tasks, especially on resource-constraint edge devices. Field-
+                                        for implementing GBDTs using an efficient quantization scheme,
+                                                                                                                                        programmable gate arrays (FPGAs) are a promising solution to
+                                        hardware architecture, and pipelining strategy. It primarily uti-
+                                                                                                                                        deploy DNNs in such applications by providing massive parallelism
+                                        lizes LUTs with no BRAMs or DSPs on FPGAs, resulting in high
+                                                                                                                                        and customizable architectures to accelerate them during inference.
+                                        efficiency. We show the effectiveness of TreeLUT using multiple
+                                                                                                                                           Neural networks (NNs) heavily perform multiply-accumulate
+                                        classification datasets, commonly used to evaluate ultra-low area
+                                                                                                                                        operations and nonlinear activation functions. Moreover, they typ-
+                                        and latency architectures. Using these benchmarks, we compare
+                                                                                                                                        ically need to access large amounts of data, such as weights and
+                                        our implementation results with existing DNN and GBDT methods,
+                                                                                                                                        biases. These complexities impose constraints on their hardware
+                                        such as DWN, PolyLUT-Add, NeuraLUT, LogicNets, FINN, hls4ml,
+                                                                                                                                        implementations and come at the expense of high hardware costs.
+                                        and others. Our results show that TreeLUT significantly improves
+                                                                                                                                        Numerous techniques have been proposed in the literature to ad-
+                                        hardware utilization, latency, and throughput at competitive ac-
+                                                                                                                                        dress NN implementation challenges through binarization, quanti-
+                                        curacy compared to previous works. For instance, it achieves an
+                                                                                                                                        zation, and transformation of neurons or sub-networks into lookup
+                                        accuracy of around 97% on the MNIST dataset while delivering
+                                                                                                                                        tables (LUTs). Recently, several LUT-based NN methods have been
+                                        around 4 to 101 times lower hardware cost in terms of area-delay
+                                                                                                                                        proposed as a promising solution to compress NN models for FPGA
+                                        product than recent LUT-based NNs.
+                                                                                                                                        implementations. Examples of such methods include PolyLUT-
+                                                                                                                                        Add [17], NeuraLUT [6], PolyLUT [5], LogicNets [25], LUTNet [27],
+                                        CCS Concepts                                                                                    and NullaNet [21]. The intuition behind these methods is that a neu-
+                                        • Computing methodologies → Machine learning; • Hardware                                        ron or a sub-network can be implemented as a black box mapped
+                                        → Reconfigurable logic and FPGAs.                                                               to LUTs. For example, LogicNets maps each neuron of a neural
+                                                                                                                                        network to one LUT. In other words, it fully tabulates the output
+                                        Permission to make digital or hard copies of all or part of this work for personal or
+                                        classroom use is granted without fee provided that copies are not made or distributed           values of a neuron for all possible input values. As a result, the
+                                        for profit or commercial advantage and that copies bear this notice and the full citation       multiplication, addition, and activation function of a neuron are
+                                        on the first page. Copyrights for components of this work owned by others than the              all absorbed in a LUT that directly maps its inputs to its output.
+                                        author(s) must be honored. Abstracting with credit is permitted. To copy otherwise, or
+                                        republish, to post on servers or to redistribute to lists, requires prior specific permission   These methods typically need to heavily quantize values going from
+                                        and/or a fee. Request permissions from permissions@acm.org.                                     LUTs to LUTs and exploit the sparsity of networks to fit neurons
+                                        FPGA ’25, February 27-March 1, 2025, Monterey, CA, USA                                          or sub-networks into small LUTs, which might hurt the accuracy
+                                        © 2025 Copyright held by the owner/author(s). Publication rights licensed to ACM.
+                                        ACM ISBN 979-8-4007-1396-5/25/02                                                                of the baseline NN models while not fully leveraging the unique
+                                        https://doi.org/10.1145/3706628.3708877                                                         strengths of FPGA synthesis tools. In addition, training such models,
+FPGA ’25, February 27-March 1, 2025, Monterey, CA, USA                                                                     Alireza Khataei and Kia Bazargan
+
+
+using sparsity patterns, and mapping them to LUTs are relatively                                x0        x1          x2         x3         x4
+time-consuming.
+   Recent LUT-based NN works motivated us to explore other ma-                                  2         15          4          1          5
+chine learning models to find a baseline that could easily leverage
+the unique features of FPGAs with minimal transformations. Gra-                                               Decision Tree
+dient boosted decision trees (GBDTs) are an efficient alternative to
+DNNs on FPGAs, mainly because of the following two reasons.
+                                                                        Root Node
+                                                                                                                   x2 ≤ 3                             ŷ
+• Quality: GBDTs are powerful machine learning models, used
+  in a wide range of regression and classification tasks. GBDTs                                                True        False
+                                                                                                                                                      00
+  have demonstrated competitive accuracy compared to NNs in             Decision Nodes
+                                                                                                     x3 ≤ 8                        x4 ≤ 0
+  various tasks, particularly on tabular data [19]. For example, XG-
+  Boost [10] – a scalable implementation of the GBDT algorithm –                                    True False                   True False
+  has been frequently used in machine learning challenges. At a         Leaf Nodes
+  Kaggle competition, XGBoost models were deployed in the ma-                                   1              0             1               0
+  jority of the winning solutions, whereas DNNs were the second-
+  most popular method [10].
+• Perfect Fit for FPGAs: GBDTs mostly consists of decision trees,       Figure 1: An example of a single decision tree during infer-
+  which resemble binary decision diagrams (BDDs). These BDD-            ence for a binary classification task. The leaves are discrete
+  like structures nicely map to LUTs, as FPGA design flows are          values, directly representing predicted class labels. There
+  highly optimized to implement such structures efficiently. More-      could be multiple levels of decision nodes.
+  over, these models perform simple operations during inference,
+  which makes their hardware implementations more efficient.            unrolled 3-layer architecture, making it modular, scalable, and effi-
+                                                                        cient in terms of hardware costs. Finally, it inserts pipelining stages
+   Quantization and implementation of GBDTs on FPGAs have been
+                                                                        in the architecture to achieve lower latency and higher throughput,
+studied in the literature. For example, [2] and [13] have proposed
+                                                                        without hindering synthesis flow from efficient optimizations of
+GBDT inference acceleration methods. However, they use complex
+                                                                        the decision trees as combinational circuits.
+memory-based architectures. On the other hand, hls4ml (Summers
+                                                                           We evaluated TreeLUT on FPGAs on the MNIST, JSC, and NID
+et al.) [24] has proposed a tool, called Conifer, to convert GBDT
+                                                                        classification datasets, that are used for the evaluation of ultra-
+models into either VHDL RTL code or C++ HLS code using a LUT-
+                                                                        low latency and area architectures [5]. These datasets have been
+based architecture. Although their HLS design benefits from more
+                                                                        widely used for architectural evaluations by recent LUT-based NNs
+efficient pipelining than their RTL design, HLS synthesis time in-
+                                                                        in terms of accuracy and hardware costs. The post-place&route
+creases significantly as the complexity of the baseline GBDT model
+                                                                        implementation results on FPGAs demonstrate that TreeLUT has
+increases [24]. This tool also applies a post-training quantization
+                                                                        outstanding performance on these datasets at competitive accuracy
+scheme using a fixed-point representation to lower hardware costs.
+                                                                        compared to previous works [1, 3, 5, 6, 8, 11, 17, 20, 22, 24–26].
+Alsharari et al.[3] have recently shown that Conifer has limited
+                                                                           The rest of the paper is structured as follows. In Section 2, the
+precision and proposed a quantization-aware training scheme to
+                                                                        background on decision trees and gradient boosting is provided.
+quantize GBDTs for integer-only inference. However, their scheme
+                                                                        Moreover, the quantization scheme, hardware architecture and
+introduces significant complexities into the training process, and
+                                                                        pipelining strategy of TreeLUT are presented. In Section 3, an
+their method still relies on Conifer and HLS tools for hardware
+                                                                        overview of the TreeLUT tool flow is outlined. Finally, the experi-
+implementations.
+                                                                        mental setup and evaluation results are provided and discussed in
+   In this paper, we present TreeLUT1 as an open-source tool for
+                                                                        Section 4.
+implementing GBDTs in hardware. To be more specific, TreeLUT
+is a Python library to quantize a GBDT model and directly con-
+vert it into Verilog hardware files without relying on HLS tools.
+                                                                        2 Methodology
+It primarily utilizes LUTs with no BRAMs or DSPs on FPGAs, re-          2.1 Background
+sulting in low area and low latency. TreeLUT uses an efficient          2.1.1 Decision Trees. Decision trees are machine learning mod-
+quantization scheme, hardware architecture, and pipelining strat-       els, used in different tasks, including regression and classification.
+egy. For the quantization, it uses a combination of pre-training        They have a binary tree structure, consisting of internal nodes and
+and post-training quantization approaches without using complex         leaf nodes. During inference, specific input features are compared
+quantization-aware training techniques, which makes the training        against fixed thresholds at the internal nodes, and different paths
+efficient and straightforward. Furthermore, it tries to quantize de-    are taken based on the outcomes of the comparisons, which fi-
+cision trees using fewer number of bits than a target bitwidth by       nally lead to a single leaf node. In classification tasks, the leaves
+reforming inference equations, which makes hardware implemen-           are typically discrete values, representing predicted class labels. In
+tations less costly. For the hardware architecture, it uses a fully     regression tasks, however, the leaves are continuous values. Dur-
+                                                                        ing training, the decision tree is structured, the features and their
+1 The TreeLUT tool is available at https://github.com/kiabuzz/TreeLUT   corresponding thresholds are determined, and the leaf values are
+(DOI: 10.5281/zenodo.14497551).                                         assigned. Fig. 1 shows a trained decision tree during inference for
+TreeLUT: An Efficient Alternative to Deep Neural Networks for Inference Acceleration
+                                                                                                                           FPGA ’25, February 27-March 1, 2025, Monterey, CA, USA
+Using Gradient Boosted Decision Trees
+
+
+a binary classification task. As seen, the leaves are discrete values,                                                     x0        x1            x2     x3         x4
+representing the predicted class labels. In this example, the arbi-
+trary input feature vector 𝑋 = [2, 15, 4, 1, 5] is fed to the decision                                                     2         15            4       1             5
+tree, which is eventually classified as Class 0.
+2.1.2 Gradient Boosting. Using a single decision tree is inef-                                     Decision Tree 1 ( f1 )                                          Decision Tree 2 ( f2 )
+
+ficient, demonstrating poor accuracy in complex tasks. Gradient
+boosting is an ensemble method that trains a series of “weak” pre-                                               x2 ≤ 3                                                        x0 ≤ 7
+
+dictors in an additive form to build a more accurate model [12].                                          True          False                                            True       False
+GBDT is a gradient-boosting variation that uses decision trees as its                           x3 ≤ 8                          x4 ≤ 0                          x0 ≤ 2                          x1 ≤ 4
+weak predictors. It achieves state-of-the-art performance in various
+regression and classification tasks [16].                                                   True False                      True False                     True False                      True False
+
+   There are various implementations of GBDT in the literature,                           2.0            - 0.1            0.5            - 0.7          - 0.4            0.8            - 1.4            0.0
+including CatBoost [23], LightGBM [12], and XGBoost [10], each of
+which provides different benefits in terms of efficiency, scalability,
+and others. As these variations fundamentally follow a similar math-                                     f0       0.0              F = f0 + f1 + f2 = -1.1                   Sigmoid              0       ŷ
+ematical procedure during inference, our method can be applied
+to any of them. However, we designed our TreeLUT tool based on
+                                                                                       Figure 2: An example of a GBDT model during inference for
+XGBoost, as it is widely used as a high-performance and scalable
+                                                                                       a binary classification task. The leaves are continuous values,
+tool for implementing GBDT models. Throughout the paper, GBDT
+                                                                                       representing predicted scores. The final class prediction is
+refers to XGBoost, regardless of the similarities and differences
+                                                                                       performed based on the summation of the scores. There could
+among the various GBDT implementations.
+                                                                                       be more decision trees with multiple levels of decision nodes.
+   During the training of a GBDT model, a set of decision trees
+is trained iteratively, each of which is fitted to the residuals of
+the previous ones. These decision trees have continuous values on                      2.2.1 Threshold Quantization. In each decision tree during in-
+leaves for both regression and classification tasks, as they predict                   ference, a subset of input features are compared against fixed in-
+continuous scores during inference, which are accumulated to form                      ternal decision thresholds. If a GBDT model is trained on a dataset
+the final prediction value as follows.                                                 with floating-point feature values, the training algorithm obtains
+                                           𝑀                                           the thresholds in floating-point as well, and quantizing them might
+                                           ∑︁
+                           𝐹 (𝑋 ) = 𝑓0 +         𝑓𝑚 (𝑋 )                        (1)    introduce significant approximation errors. For this reason, unlike
+                                           𝑚=1                                         previous research efforts, we simply quantize the feature values be-
+where the hyperparameter 𝑀 is the number of decision trees in the                      fore training and then run the learning algorithm on the quantized
+ensemble model. In addition, the constant 𝑓0 is an initial prediction                  data. This approach helps the boosting algorithm to find optimal
+score, and 𝑓𝑚 (𝑋 ) is the prediction score returned by the 𝑚-th deci-                  quantized thresholds by itself without the need for conventional
+sion tree given input 𝑋 . In classification tasks, the summation can                   quantization-aware training or post-training quantization tech-
+be turned into probability values using activation functions.                          niques. In other words, the boosting algorithm chooses the most
+   In a binary classification task, 𝐹 (𝑥) is turned into a probability                 informative features and their corresponding thresholds, given the
+using a sigmoid function and then used for class predictions. Fig. 2                   information loss introduced by the quantization of the input fea-
+shows a trained GBDT model during inference for a binary classifi-                     tures. As a result, we use a uniform quantization scheme to quantize
+cation task. As seen, the leaves are continuous values, representing                   data as a pre-processing step. First, a min-max normalization is
+the prediction scores. In this example, the arbitrary input feature                    applied to input features to linearly scale them to the range [0, 1].
+vector 𝑋 = [2, 15, 4, 1, 5] is fed to the decision trees, and they inde-                                                                           𝑋 − 𝑚𝑖𝑛(𝑋 )
+pendently predict the scores 𝑓 1 = −0.7 and 𝑓 2 = −0.4. Then, these                                              𝑋𝑛𝑜𝑟𝑚𝑎𝑙𝑖𝑧𝑒𝑑 =
+                                                                                                                                                 𝑚𝑎𝑥 (𝑋 ) − 𝑚𝑖𝑛(𝑋 )
+values and the initial prediction score 𝑓0 = 0.0 are added together
+to form the final prediction value 𝐹 = −1.1. As the final score turns                  Then, the normalized features are quantized into 𝑤_𝑓 𝑒𝑎𝑡𝑢𝑟𝑒 bits,
+out to be a negative value in this example, it causes the output of                    where 𝑤_𝑓 𝑒𝑎𝑡𝑢𝑟𝑒 is a quantization hyperparameter.
+the sigmoid function to be less than 0.5, translated to Class 0 as the
+                                                                                            𝑋𝑞𝑢𝑎𝑛𝑡𝑖𝑧𝑒𝑑 = 𝑟𝑜𝑢𝑛𝑑 (𝑋𝑛𝑜𝑟𝑚𝑎𝑙𝑖𝑧𝑒𝑑 × (2𝑤_𝑓 𝑒𝑎𝑡𝑢𝑟𝑒 − 1))
+class prediction. In multiclass classification, however, a one-vs-all
+strategy is usually used. As a result, a separate set of 𝑀 decision                    2.2.2 Binary Classification Leaf Quantization. In binary clas-
+trees are trained for each class, which are added across the classes                   sification, a GBDT model consists of a total number of 𝑀 decision
+and then passed to a softmax function for class predictions.                           trees, where 𝑀 is a boosting hyperparameter. During inference, an
+                                                                                       input feature vector 𝑋 is fed into the decision trees, each of which
+2.2     Quantization                                                                   independently returns a prediction score in floating-point. The final
+Training a GBDT model results in independent decision trees with                       class prediction is performed as follows.
+fixed internal decision node thresholds and leaf values. In this sec-                                                                                                        𝑀
+tion, we discuss how to quantize these values for efficient hardware                                               1       𝐹 (𝑋 ) ≥ 0                 ∑︁
+                                                                                                    𝑦ˆ =                              ; 𝐹 (𝑋 ) = 𝑓0 +    𝑓𝑚 (𝑋 )                                               (2)
+implementations while preserving high accuracy.                                                                    0       𝐹 (𝑋 ) < 0
+                                                                                                                                                                             𝑚=1
+FPGA ’25, February 27-March 1, 2025, Monterey, CA, USA                                                                                      Alireza Khataei and Kia Bazargan
+
+
+where 𝐹 (𝑋 ) denotes the final prediction value, 𝑓0 is an initial pre-                  still a negative value and typically fits in more than 𝑤_𝑡𝑟𝑒𝑒 bits.4
+diction score, and 𝑓𝑚 (𝑋 ) denotes the prediction score, i.e. the leaf                  As seen, we use the local minimum values and the global maximum
+value, returned by the 𝑚-th decision tree given the input 𝑋 . For                       value for shifting and scaling the leaves, respectively. This approach
+the leaf quantization, we subtract the minimum leaf value of each                       ensures that the minimum leaf value in each quantized decision tree
+decision tree from all their leaves and rewrite the equation of 𝐹 (𝑋 )                  is 0. In addition, the maximum leaf values in many of the quantized
+as follows.                                                                             decision trees fit in fewer than 𝑤_𝑡𝑟𝑒𝑒 bits, as we apply the global
+              ∀𝑚 ∈ {1, · · · 𝑀 },        𝑚𝑖𝑛𝐿𝑒𝑎𝑓𝑚 = min (𝑓𝑚 (𝑋 ))                       maximum value for the scaling.5 Had we used the global minimum
+                                                              𝑋                         value for shifting, that would have created offsets in each quantized
+where min𝑋 (𝑓𝑚 (𝑋 )) is the minimum leaf value in the decision                          decision tree, which could have increased their bitwidths and made
+tree 𝑓𝑚 .                                                                               the hardware implementations more costly. Putting everything
+                        𝑀
+                        ∑︁                                                              together, we can use the following equation instead of Eq. 2 to
+        𝐹 (𝑋 ) = 𝑓0 +         𝑓𝑚 (𝑋 )                                                   approximately predict the classes in binary classification.
+                        𝑚=1
+                                                                                                                                           𝑀
+                         𝑀                                     𝑀                                        1 𝑄𝐹 (𝑋 ) ≥ 0                      ∑︁
+                                                                                                𝑦ˆ ≈                     ; 𝑄𝐹 (𝑋 ) = 𝑞𝑏 +      𝑞𝑓 𝑚 (𝑋 )    (7)
+                        ∑︁                                     ∑︁
+               = 𝑓0 +         [ 𝑓𝑚 (𝑋 ) − 𝑚𝑖𝑛𝐿𝑒𝑎𝑓𝑚 ] +              𝑚𝑖𝑛𝐿𝑒𝑎𝑓𝑚                            0 𝑄𝐹 (𝑋 ) < 0
+                        𝑚=1                                   𝑚=1                                                                                    𝑚=1
+                                                                                  (3)
+                         𝑀
+                         ∑︁                        𝑀
+                                                   ∑︁                                   In Eq. 2, 5, and 7, the threshold 0 equals to the typical classification
+               = [ 𝑓0 +        𝑚𝑖𝑛𝐿𝑒𝑎𝑓𝑚 ] +              [ 𝑓𝑚 (𝑋 ) − 𝑚𝑖𝑛𝐿𝑒𝑎𝑓𝑚 ]         threshold 0.5 in the sigmoid function, and it can be adjusted in
+                         𝑚=1                       𝑚=1
+                        𝑀
+                                                                                        case of class imbalance. Any adjusted thresholds can be combined
+                                                                                        with the bias 𝑏 and quantized as a single 𝑞𝑏. The XGBoost library,
+                        ∑︁
+        𝐹 (𝑋 ) = 𝑏 +         𝑓𝑚′ (𝑋 )
+                       𝑚=1                                                              however, supports a hyperparameter, which automatically adjusts
+ In this equation, 𝑓𝑚′ (𝑋 ) returns a non-negative value as opposed to                  the prediction scores to address the class imbalance. Table 1 shows
+𝑓𝑚 (𝑋 ), as we shifted the range of each decision tree into a positive                  the leaf quantization for the example GBDT model in Fig. 2. The
+range. The constant 𝑏, called a “bias”, is often a negative value, as it                leaf values are quantized into 3 bits in this example.
+is the summation of the initial prediction score and the minimum
+values of the leaves.2 If it turns out to be positive, it means that the                            Table 1: Numeric example of equations 3 - 6.
+classifier classifies any inputs as Class 1, according to Eq. 2. In the
+next step, we scale 𝐹 (𝑥) by a positive scaling factor as follows.3                          Step        Bias           Decision Tree 1              Decision Tree 2
+
+                                                 2𝑤_𝑡𝑟𝑒𝑒 − 1                              Original       0.00    2.00     -0.10   0.50   -0.70   -0.40   0.80   -1.40    0.00
+                        𝑏𝑖𝑛𝑎𝑟𝑦𝑆𝑐𝑎𝑙𝑒 =
+                                                max𝑖,𝑋 (𝑓𝑖′ (𝑋 ))                         After Eq. 3   -2.10    2.70     0.60    1.20    0.00   1.00    2.20   0.00     1.40
+
+where 𝑤_𝑡𝑟𝑒𝑒 is a quantization hyperparameter, and max𝑖,𝑋 (𝑓𝑖′ (𝑋 ))                      After Eq. 4   -5.44    7.00     1.56    3.11    0.00   2.59    5.70   0.00     3.63
+is the maximum leaf value across all the decision trees 𝑓 ′ .                             After Eq. 6      -5       7        2      3       0       3      6         0     4
+          𝐹 ′ (𝑋 ) = 𝐹 (𝑋 ) × 𝑏𝑖𝑛𝑎𝑟𝑦𝑆𝑐𝑎𝑙𝑒
+                                                    𝑀
+                                                    ∑︁                                  2.2.3 Multiclass Classification Leaf Quantization. In multi-
+                   = 𝑏 × 𝑏𝑖𝑛𝑎𝑟𝑦𝑆𝑐𝑎𝑙𝑒 +                    𝑓𝑚′ × 𝑏𝑖𝑛𝑎𝑟𝑦𝑆𝑐𝑎𝑙𝑒             class classification, a GBDT model consists of an 𝑁 × 𝑀 array of
+                                                   𝑚=1                            (4)   decision trees, where 𝑁 is the number of classes, and 𝑀 is the num-
+                              𝑀
+                              ∑︁                                                        ber of decision trees per class. During inference, an input feature
+          𝐹 ′ (𝑋 ) = 𝑏 ′ +          𝑓𝑚′′ (𝑋 )                                           vector 𝑋 is fed into the decision trees, each of which independently
+                              𝑚=1                                                       returns a prediction score in floating-point. The final class predic-
+As the scaling factor is positive, we can use 𝐹 ′ (𝑋 ) instead of 𝐹 (𝑋 )                tion is performed as follows.
+in Eq. 2 without introducing any approximation errors.                                                                                             𝑀
+                                                                                                                                                   ∑︁
+                                                                                                    𝑦ˆ = 𝑎𝑟𝑔𝑚𝑎𝑥𝑛 (𝐹𝑛 (𝑋 )); 𝐹𝑛 (𝑋 ) = 𝑓0 +               𝑓𝑛,𝑚 (𝑋 )          (8)
+                                          1 𝐹 ′ (𝑋 ) ≥ 0
+                                      
+                   1 𝐹 (𝑋 ) ≥ 0
+            𝑦ˆ =                    =                                (5)
+                                          0 𝐹 ′ (𝑋 ) < 0
+                                                                                                                                                   𝑚=1
+                   0 𝐹 (𝑋 ) < 0
+                                                                                        where 𝐹𝑛 (𝑋 ) denotes the final prediction value of the 𝑛-th class,
+For the quantization of the bias and leaf values, we use the rounding
+                                                                                        𝑓0 is an initial prediction score, and 𝑓𝑛,𝑚 (𝑋 ) denotes the leaf value
+function to approximately write 𝐹 ′ (𝑋 ) as follows.
+                                                                                        returned by the 𝑚-th decision tree in the 𝑛-th class given input 𝑋 .
+                                                         𝑀
+                                                         ∑︁                             As seen, there are 𝑁 separate final prediction values in multiclass
+          𝐹 ′ (𝑋 ) ≈ 𝑄𝐹 (𝑋 ) = 𝑟𝑜𝑢𝑛𝑑 (𝑏 ′ ) +                 𝑟𝑜𝑢𝑛𝑑 (𝑓𝑚′′ (𝑋 ))
+                                                                                        classification. Using a similar approach, we quantize each 𝐹𝑛 (𝑋 ) by
+                               𝑀
+                               ∑︁                       𝑚=1                       (6)   shifting the leaves with respect to their local minimum values and
+          𝑄𝐹 (𝑋 ) = 𝑞𝑏 +             𝑞𝑓 𝑚 (𝑋 )                                          scale them by a single factor using the global maximum value across
+                               𝑚=1                                                      the decision trees in all the classes, which results in a separate bias
+where 𝑞𝑓 𝑚 is the quantized decision tree, whose leaf values are                        for each class. As a result, we rewrite 𝐹𝑛 (𝑋 ) as follows.
+quantized into 𝑤_𝑡𝑟𝑒𝑒 bits, and 𝑞𝑏 is the quantized bias, which is
+                                                                                        4 Table 1 (last row) shows the changes after rounding.
+2 Table 1 (second row) shows the changes in the leaf values of Fig. 2.                  5 In practice, a large number of decision trees might use one or two fewer bits than
+3 Table 1 (third row) shows the changes after scaling by 𝑏𝑖𝑛𝑎𝑟 𝑦𝑆𝑐𝑎𝑙𝑒 = 7/2.7 = 2.59.   𝑤 _𝑡𝑟𝑒𝑒 , because their leaf values use only half or a quarter of the maximum range of
+Here, 𝑤 _𝑡𝑟𝑒𝑒 = 3 and max𝑖,𝑋 (𝑓𝑖′ (𝑋 ) ) = 2.7.                                         all the leaves from all decision trees.
+TreeLUT: An Efficient Alternative to Deep Neural Networks for Inference Acceleration
+                                                                                                                            FPGA ’25, February 27-March 1, 2025, Monterey, CA, USA
+Using Gradient Boosted Decision Trees
+
+
+                                                                                              x0            x1        x2            x3     ...         xd-1         xd
+
+  ∀𝑚 ∈ {1, · · · 𝑀 }, 𝑛 ∈ {1, · · · 𝑁 },          𝑚𝑖𝑛𝐿𝑒𝑎𝑓𝑛,𝑚 = min (𝑓𝑛,𝑚 (𝑋 ))
+                                                                       𝑋
+                                                                                                                           Key Generator
+where min𝑋 (𝑓𝑛,𝑚 (𝑋 )) is the minimum leaf value in the decision
+tree 𝑓𝑛,𝑚 .
+                    𝑀                                                                                qf1                   qf2                                qfM          qb
+                    ∑︁
+  𝐹𝑛 (𝑋 ) = 𝑓0 +          𝑓𝑛,𝑚 (𝑋 )                                                                                                        ...
+                    𝑚=1                                                                                                                                                    +          QF
+                     𝑀
+                    ∑︁                                         𝑀
+                                                               ∑︁
+           = 𝑓0 +         [ 𝑓𝑛,𝑚 (𝑋 ) − 𝑚𝑖𝑛𝐿𝑒𝑎𝑓𝑛,𝑚 ] +              𝑚𝑖𝑛𝐿𝑒𝑎𝑓𝑛,𝑚
+                    𝑚=1                                       𝑚=1
+                                                                                     (9)
+                     𝑀                            𝑀
+                                                                                           Figure 3: The overall TreeLUT architecture for binary classi-
+                     ∑︁                           ∑︁
+           = [ 𝑓0 +         𝑚𝑖𝑛𝐿𝑒𝑎𝑓𝑛,𝑚 ] +             [ 𝑓𝑛,𝑚 (𝑋 ) − 𝑚𝑖𝑛𝐿𝑒𝑎𝑓𝑛,𝑚 ]
+                      𝑚=1                      𝑚=1                                         fication tasks.
+                      𝑀
+                      ∑︁
+                              ′
+  𝐹𝑛 (𝑋 ) = 𝑏𝑛 +            𝑓𝑛,𝑚 (𝑋 )
+                      𝑚=1                                                                       x0               x1    x2            x3          ...    xd-1          xd
+ In the equation above, the constant 𝑏𝑛 is typically a negative value.
+However, as we use the argmax function in multiclass classification,                                                        Key Generator
+we can add a constant value to all the biases to make them positive.
+In the next step, we scale all the 𝐹𝑛 (𝑋 ) by a single positive factor
+as follows.                                                                                           qf1,1                 qf1,2                             qf1,M         qb1
+                                    2𝑤_𝑡𝑟𝑒𝑒 − 1                                                                                                  ...
+                  𝑚𝑢𝑙𝑡𝑖𝑆𝑐𝑎𝑙𝑒 =               ′ (𝑋 ))
+                                 max𝑖,𝑗,𝑋 (𝑓𝑖,𝑗                                                                                                                                 +     QF1
+                  ′ (𝑋 )) is the maximum value across all the deci-
+where max𝑖,𝑗,𝑋 (𝑓𝑖,𝑗
+            ′
+sion trees 𝑓 in all the classes.
+          𝐹𝑛′ (𝑋 ) = 𝐹𝑛 (𝑋 ) × 𝑚𝑢𝑙𝑡𝑖𝑆𝑐𝑎𝑙𝑒                                                             qf2,1                 qf2,2                             qf2,M         qb2
+
+                                                  𝑀
+                                                  ∑︁                                                                                             ...
+                    = 𝑏𝑛 × 𝑚𝑢𝑙𝑡𝑖𝑆𝑐𝑎𝑙𝑒 +                  𝑓𝑛,𝑚 × 𝑚𝑢𝑙𝑡𝑖𝑆𝑐𝑎𝑙𝑒                                                                                                      +     QF2
+                                                  𝑚=1                               (10)
+                               𝑀
+                               ∑︁
+          𝐹𝑛′ (𝑋 ) = 𝑏𝑛′ +              ′′
+                                      𝑓𝑛,𝑚 (𝑋 )
+                                                                                                           ...
+
+
+
+
+                                                                                                                              ...
+
+
+
+
+                                                                                                                                                                                       ...
+                                                                                                                                                                ...
+
+
+
+
+                                                                                                                                                                                ...
+                               𝑚=1
+As the scaling factor is positive and constant across the classes, we                                qfN,1                  qfN,2                             qfN,M         qbN
+can use 𝐹 ′ (𝑋 ) instead of 𝐹 (𝑋 ) in Eq. 2 without introducing any                                                                              ...
+approximation errors.                                                                                                                                                           +     QFN
+
+               𝑦ˆ = 𝑎𝑟𝑔𝑚𝑎𝑥𝑛 (𝐹𝑛 (𝑋 )) = 𝑎𝑟𝑔𝑚𝑎𝑥𝑛 (𝐹𝑛′ (𝑋 ))
+Next, we use the rounding function to quantize the bias and leaves
+as follows.                                                                                Figure 4: The overall TreeLUT architecture for multiclass
+                                                        𝑀
+                                                        ∑︁                                 classification tasks.
+        𝐹𝑛′ (𝑋 ) ≈ 𝑄𝐹𝑛 (𝑋 ) = 𝑟𝑜𝑢𝑛𝑑 (𝑏𝑛′ ) +                           ′′
+                                                              𝑟𝑜𝑢𝑛𝑑 (𝑓𝑛,𝑚 (𝑋 ))
+                                𝑀                       𝑚=1
+                                ∑︁
+        𝑄𝐹𝑛 (𝑋 ) = 𝑞𝑏𝑛 +                𝑞𝑓 𝑛,𝑚 (𝑋 )                                        are added together using adder trees. Fig. 3 and Fig. 4 show the over-
+                                𝑚=1                                                        all architecture of TreeLUT for binary and multiclass classification,
+Finally, we can use the following equation instead of Eq. 8 to ap-                         respectively. Hardware implementation of tree-based models is not
+proximately predict the classes in the multiclass classification task.                     a complex task. Regardless of quantization schemes and particular
+                                                                                           types of tree-based models, there are similarities between our ar-
+                                                                𝑀
+                                                                ∑︁                         chitecture and previous works on the hardware implementations
+    𝑦ˆ ≈ 𝑎𝑟𝑔𝑚𝑎𝑥𝑛 (𝑄𝐹𝑛 (𝑋 )); 𝑄𝐹𝑛 (𝑋 ) = 𝑞𝑏𝑛 +                        𝑞𝑓 𝑛,𝑚 (𝑋 )    (11)   of such tree-based models [4, 9, 14, 15, 18, 24, 28].
+                                                               𝑚=1
+                                                                                           2.3.1 Key Generator Architecture. The key generator is the first
+2.3     Hardware Architecture                                                              layer in the architecture. It generates a set of unique keys, which are
+TreeLUT consists of three layers: key generator, decision trees,                           used by decision nodes in the decision trees later. In our software
+and adder trees. At the first level, decision nodes are compared to                        tool, we traverse through all the decision trees and extract the
+threshold values. At the second level, quantized decision trees are                        features and their corresponding thresholds of the decision nodes
+implemented. In the last layer, the values of quantized decision trees                     within the whole GBDT model. In hardware, these comparisons
+FPGA ’25, February 27-March 1, 2025, Monterey, CA, USA                                                                       Alireza Khataei and Kia Bazargan
+
+
+
+             x0                 x1           x2          x3       x4                           k5                     (k5 & ~ k12) | (~ k5 & k24)
+
+                                                                                            True False                                    k5 & k12
+ 2            7             4           3            8        0                                                          3        '0'
+                                                                                      k12           k24
+                                                                                                                                              '0'
+      k0           k1           k2           k3          k4       k5                                                     1        '1'
+                                                                                 True False          True False                                        qf
+                                                                                                                                              '1'
+Figure 5: The key generator layer for the example GBDT                       0          1                1        3      0
+model in Fig. 2. The triangles are comparators.
+                                                                                              (a)                                       (b)
+are performed in parallel in the key generator layer using fully
+unrolled comparators. As a result, the inputs of this layer are a set                Figure 6: The architecture of a decision tree.
+of input features, each of which are 𝑤_𝑓 𝑒𝑎𝑡𝑢𝑟𝑒 bits. The outputs are
+a bundle of wires corresponding to the results of the comparators,
+each of which is one bit and denoted as 𝑘𝑖 . It should be noted that     the leaf values returned by all decision trees plus the bias 𝑞𝑏. How-
+only a set of unique keys is generated, and multiple instances of an     ever, since the final accumulation value is going to be compared
+input feature with the same threshold are generated as a single key.     against a threshold of zero to determine the binary label (negative
+Fig. 5 shows the corresponding key generator layer for the example       accumulated value would mean Class 0, and positive accumulated
+GBDT model in Fig. 2. Note that in some instances, an input feature      value would mean Class 1), we can avoid adding the bias 𝑞𝑏 in
+might be used in multiple comparisons (e.g., 𝑥 0 in Fig. 5), and in      the adder architecture, and instead use it on the other side of the
+some instances, there could be features that are not involved in any     inequality as the classification threshold in the binary classification.
+comparisons.                                                             In a multiclass classification task, however, there are 𝑁 separate
+                                                                         adder modules that add the leaf values returned by the decision
+2.3.2 Decision Tree Architecture. Quantized decision trees are
+                                                                         trees of each class in parallel, plus their corresponding bias 𝑞𝑏𝑛 .
+the second layer of the architecture. In a binary classification task,
+                                                                         We use an adder tree structure within each adder module due to its
+there are 𝑀 decision trees in total, whereas there are 𝑁 ×𝑀 decision
+                                                                         efficiency and simplicity for implementing and pipelining.
+trees in a multiclass classification task, where 𝑁 is the number of
+classes and 𝑀 is the number of decision trees per class. In our
+architecture, all decision trees are implemented fully unrolled and      2.4      Pipelining
+evaluated in parallel. The structure of a single quantized decision      The architecture of TreeLUT already exhibits a small delay, as it
+tree is depicted in Fig. 6 (a). As shown in the figure, a decision       uses a modular architecture with a few layers. However, pipelining
+node uses 𝑘𝑖 as its key, which is generated in the previous layer.       can reduce the critical path delay and increase the maximum clock
+Furthermore, the leaf values are quantized into 𝑤_𝑡𝑟𝑒𝑒 bits. The         frequency. Pipelining stages are inserted in our architecture such
+decision trees are implemented using a cascade of multiplexers that      that an ideal initial interval (II) of 1 clock cycle is achieved. For
+route the 𝑞𝑓 value from a set of unique quantized leaf values. The       this purpose, we consider three different locations for the regis-
+select lines of the multiplexer are fed by the boolean expressions       ters, which can be controlled by the pipelining hyperparameters
+derived from each decision tree’s structure. Fig. 6 (b) shows the        [𝑝 0, 𝑝 1, 𝑝 2 ]. Here, 𝑝 0 and 𝑝 1 show if there are any pipelining stages
+hardware architecture of the decision tree of Fig. 6 (a). It can be      after the key generator and decision tree modules, respectively. In
+seen that there are three unique leaf values in this decision tree:      addition, 𝑝 2 shows the number of pipelining stages in each adder
+0, 1, and 3. In our software tool, the combination of all paths that     tree module. As it implies, we do not put registers after each level
+lead to each of these unique values is expressed as a single boolean     in the adder trees, but the registers are evenly placed in a few levels
+function to feed the select line of the corresponding multiplexer. For   based on the value of 𝑝 2 . For example, if the depth of an adder tree is
+example, two paths lead to the leaf value 1, and the corresponding       6, and the value of 𝑝 2 is 1, only a single pipelining stage is inserted
+boolean expression is (𝑘 5 & ∼ 𝑘 12 )|(∼ 𝑘 5 &𝑘 24 ).                    after the adders at the 3rd level. It is worth mentioning that we do
+   Encoding the paths and using multiplexers for decision trees          not put any registers within the decision trees, as it would hinder
+is not a novel idea, as it is a straightforward way of implement-        the FPGA design flow from efficiently mapping them into LUTs.
+ing them. As discussed in Sec. 2.4, our modular architecture and            Our experiments indicate that the critical path delay is frequently
+pipelining strategy allow FPGA design flows to optimize decision         due to adder trees needing to sum many operands. As a result,
+trees as BDD-like structures efficiently. In addition, as discussed      putting a single pipelining stage after the decision trees (𝑝 1 = 1)
+in Sec. 2.2.2, our quantization scheme ensures that the minimum          or within the adder trees (𝑝 2 = 1) usually results in a significant
+leaf value of each decision tree is 0 without any offsets, and the       reduction in the critical path delay.
+maximum leaf value of many decision trees fit into fewer number
+of bits than the target bitwidth 𝑤_𝑓 𝑒𝑎𝑡𝑢𝑟𝑒. These considerations        3       Tool Flow
+during the quantization reduce the bitwidths of many decision trees
+                                                                         We developed the TreeLUT tool as a Python library that can directly
+and compress them further, resulting in lower hardware costs.
+                                                                         convert an XGBoost classifier model into RTL files in Verilog, given
+2.3.3 Adder Architecture. Adders are the last layer of the ar-           the quantization and pipelining parameters. The TreeLUT tool flow
+chitecture. In a binary classification task, an adder module adds        is shown in Fig. 7.
+TreeLUT: An Efficient Alternative to Deep Neural Networks for Inference Acceleration
+                                                                                                            FPGA ’25, February 27-March 1, 2025, Monterey, CA, USA
+Using Gradient Boosted Decision Trees
+
+
+                                                                                       datasets, which are commonly used to evaluate ultra-low latency
+       Dataset                                                                         and area architectures [5]. We used the same JSC dataset as used
+                                                                                       by [3, 11, 24] and the same NID dataset as used by [5, 17, 25]. The
+                                                                                       specifications of each dataset are provided in Table 4.
+      Feature            Boosting                Quantization                             In what follows, we discuss the training, quantization, and hard-
+    Quantization        Parameters               Parameters
+                                                                                       ware implementation of the TreeLUT models in detail and provide
+                                                                                       the evaluation results. Finally, we discuss the results and compare
+                 XGBoost                                   TreeLUT
+                                                                                       our method to the mentioned previous works.
+
+             Model Training                           Model Quantization               4.1    Model Training and Quantization
+                                                                                       As discussed in Section 3, the TreeLUT tool is built on top of XG-
+                                                 Model Evaluation
+                                                                                       Boost [10] as a scalable machine learning library for GBDTs. Al-
+                   Vivado                                                              though it supports a wide range of hyperparameters, we considered
+                                                                                       tuning the following ones for the evaluation of TreeLUT.
+       Place & Route        Synthesis                   RTL Generation                 • n_estimators: The number of decision trees. It uses n_estimators
+                                                                                         decision trees per class in multiclass classification but uses
+                                                                                         n_estimators decision trees in total in binary classification.
+                                                  Pipelining                           • max_depth: The maximum depth of each decision tree.
+         Bitstream
+                                                  Parameters                           • eta: Shrinking weights in update to prevent overfitting.
+                                                                                       • scale_pos_weight: Controlling the balance of weights in binary
+       Figure 7: The overview of the TreeLUT tool flow.                                  classification with class imbalance.
+                                                                                           Besides the aforementioned XGBoost boosting parameters, the
+                                                                                       TreeLUT quantization parameters w_feature and w_tree need
+   As seen in the figure, the input features of the data are quantized                 to be tuned to ensure our target accuracy. We performed a grid
+(into 𝑤_𝑓 𝑒𝑎𝑡𝑢𝑟𝑒 bits), and the quantized dataset is fed into XGBoost                  search on a subset of values for each parameter to reach the desired
+for training a GBDT model, given the boosting parameters. Next,                        target accuracy. As different parameters end up getting different
+the leaves of the trained model are quantized (into 𝑤_𝑡𝑟𝑒𝑒 bits)                       accuracy levels and model complexities, we considered two target
+based on the TreeLUT quantization scheme. Finally, the quantized                       accuracy values for each dataset to show the scalability of our
+model and pipelining parameters are used to generate RTL files                         method. These two designs are labeled as TreeLUT (I) and TreeLUT
+based on the TreeLUT architecture. In the TreeLUT Python library,                      (II). The boosting and quantization parameters for each case are
+we efficiently implemented the prediction function that can make                       summarized in Table 2. In addition, Table 3 shows the accuracy
+predictions on validation and test sets given the quantization error                   of GBDTs before and after quantization of thresholds and leaves.
+introduced by the quantization parameters, and it models the exact                     These accuracy values are based on the chosen hyperparameter
+behavior of hardware implementations in terms of accuracy.                             values, and higher accuracy may be achieved by tuning additional
+   Quantization parameters can be obtained in the same way as                          hyperparameters and expanding the search space while considering
+boosting parameters are found during training. For example, one                        the trade-off between training time, accuracy, and hardware costs.
+may perform a grid or random search to tune boosting and quanti-
+zation parameters simultaneously and evaluate them through our                         4.2    Hardware Implementation
+prediction function using a k-fold cross-validation algorithm or                       After training and quantizing the GBDT models using the XGBoost
+other evaluation techniques. Once the boosting and quantization                        and TreeLUT libraries, our tool generates RTL files in Verilog. All
+parameters are tuned to satisfy the target accuracy, pipelining pa-                    designs were synthesized and placed & routed using Vivado 2023.1.
+rameters can be set to maximize throughput and clock frequency.                        For consistency with previous works [5, 6, 17, 25], we used the
+These parameters simply specify the boundaries of pipelining stages                    xcvu9p-flgb2104-2-i FPGA part with the Flow_PerfOptimized_high
+in the architecture based on the TreeLUT pipelining strategy. As                       settings in the Out-of-Context (OOC) synthesis mode. It is worth
+we consider pipelining stages in a few positions in the architecture,                  noting that the TreeLUT tool took a few seconds to quantize a given
+the pipelining parameters create a very small design space, and                        XGBoost model, test it for accuracy, and convert it into RTL code.
+users can tune them manually to obtain an efficient design given                       In comparison, some LUT-based NN tools, such as PolyLUT-Add
+their target throughput and latency.                                                   and PolyLUT, might take hours to generate RTL code [17].
+                                                                                          As discussed in Section 3, TreeLUT can pipeline designs given
+4    Evaluation                                                                        pipelining parameters with an II (initial interval) of 1 clock cycle.
+We evaluated the efficiency of our TreeLUT method against previ-                       The pipelining parameters that we used for each design are sum-
+ous works on the implementations of neural networks and decision                       marized in Table 2. The parameters are formatted as [𝑝0, 𝑝1, 𝑝2], as
+trees on FPGAs, including DWN [8], POLYBiNN [1], PolyLUT-                              described in Sec. 2.4. In our implementations, the pipelining param-
+Add [17], NeuraLUT [6], PolyLUT [5], FINN [26], hls4ml [11, 22, 24],                   eters were set to minimize the area-delay product. However, one
+Alsharari et al. [3], Murovic et al. [20], and LogicNets [25]. As in                   could use more pipelining stages to increase the clock frequency
+previous works, we evaluated TreeLUT on the MNIST, JSC, and NID                        and throughput further at the possible expense of higher latency.
+FPGA ’25, February 27-March 1, 2025, Monterey, CA, USA                                                                         Alireza Khataei and Kia Bazargan
+
+
+             Table 2: The boosting, quantization, and pipelining parameters used for the TreeLUT implementations.
+
+                                                              Boosting Parameters                      Quantization Parameters
+  Dataset      Method        Accuracy                                                                                              Pipelining Parameters
+                                             n_estimators     max_depth       eta   scale_pos_weight   w_feature      w_tree
+
+             TreeLUT (I)        96.6%             30                5         0.8           —              4             3                 [0, 1, 1]
+  MNIST
+             TreeLUT (II)       95.6%             30                4         0.8           —              4             3                 [0, 1, 1]
+
+             TreeLUT (I)        75.6%             13                5         0.8           —              8             4                 [0, 1, 1]
+    JSC
+             TreeLUT (II)       74.6%             10                5         0.3           —              8             2                 [0, 1, 0]
+
+             TreeLUT (I)        92.7%             40                3         0.6           0.3            1             5                 [0, 0, 1]
+    NID
+             TreeLUT (II)       91.5%             10                3         0.8           0.2            1             5                 [0, 0, 1]
+
+
+Table 3: Accuracy of pre-quantization floating-point GBDTs                            we quoted the results from their original papers. If multiple im-
+and post-quantization TreeLUT GBDTs.                                                  plementations were present for a single dataset, we reported the
+                                                                                      results of the most comparable one. In other words, we chose those
+                                                Accuracy                              implementations that had closer accuracy values to our TreeLUT
+  Dataset      Method
+                            Before Quantization          After Quantization           implementations to ensure a fair comparison of hardware costs. We
+                                                                                      similarly reported their post-place&route implementation results if
+             TreeLUT (I)             96.9%                     96.6%
+  MNIST                                                                               available. Otherwise, the post-synthesis results were reported.
+             TreeLUT (II)            96.5%                     95.6%
+                                                                                      4.3       Discussion
+             TreeLUT (I)             75.7%                     75.6%
+    JSC                                                                               As seen in Table 5 and Fig. 8, there are two TreeLUT implementa-
+             TreeLUT (II)            74.8%                     74.6%                  tions for each dataset, which are labeled as TreeLUT (I) and TreeLUT
+             TreeLUT (I)             92.0%                     92.7%                  (II). The table shows that TreeLUT outperforms the listed previous
+    NID                                                                               works in terms of area, throughput, and latency at the same or
+             TreeLUT (II)            91.7%                     91.5%
+                                                                                      higher accuracy on each dataset. The comparison of TreeLUT with
+                                                                                      DWN will be discussed later in a separate table. In what follows,
+     Table 4: Specifications of the classification datasets.                          we compare our implementation results against the state-of-the-art
+                                                                                      results on each dataset at comparable accuracy values.
+   Dataset       Number of Input Features              Number of Classes                  On the MNIST dataset, TreeLUT (I) achieves an accuracy of
+                                                                                      around 97%, similar to POLYBiNN (I) and higher than the other
+   MNIST                      784                              10                     previous works in Table 5. In comparison to POLYBiNN (I), TreeLUT
+     JSC                       16                               5                     (I) delivers 7.9× higher maximum frequency with 36× lower latency,
+                                                                                      utilizing 24.5× fewer LUTs, which results in a 881.5× reduction in
+     NID                      593                               2
+                                                                                      area-delay product. To perform an apples-to-apples comparison
+                                                                                      to the rest of the previous works, we relaxed the accuracy target
+                                                                                      of TreeLUT to approximately match the accuracy of other works,
+In Vivado, we set the target clock period to be in the range of 1                     resulting in the TreeLUT (II) architecture. PolyLUT-Add – a recent
+to 1.5 ns and input/output delay with the range of 0.05 to 0.1 ns,                    LUT-based NN method – has the lowest area-delay product among
+considering the complexity of each design.                                            the previous methods. Compared to PolyLUT-Add, TreeLUT (II)
+   Table 5 shows evaluation results of TreeLUT and previous works                     delivers 1.4× higher maximum frequency with 4.3× lower latency,
+in terms of accuracy and hardware costs. In the table, Area × Delay                   utilizing 4.2× fewer LUTs, which results in an 18.4× reduction in
+is the multiplication of the LUT count and latency, and the last                      area-delay product.
+column shows the ratio of Area × Delay across all previous works                          On JSC, TreeLUT (I) achieves an accuracy of around 76%, and
+for the given dataset. The column labeled “Model" shows which                         TreeLUT (II) achieves an accuracy of around 75%. At similar accu-
+methods are based on NNs (neural networks) or DTs (decision trees).                   racy values, respectively, hls4ml (Fahim et al.) and Alsharari et al.
+Similarly, Fig. 8 compares TreeLUT with the previous works listed                     have the lowest area-delay product among the previous works. In
+in Table 5 in terms of area-delay product hardware cost and accu-                     comparison with hls4ml (Fahim et al.), TreeLUT (I) delivers 3.7×
+racy. The accuracy results of the TreeLUT implementations were                        higher maximum frequency with 16.7× lower latency, utilizing
+obtained from post-implementation functional simulations, and the                     28.3× fewer LUTs. In addition, hls4ml (Fahim et al.) utilizes 38 DSPs,
+hardware costs were obtained from post-place&route utilization                        whereas TreeLUT utilizes no DSPs. Setting aside DSP resources,
+and timing reports. In Table 5 and Fig. 8, the accuracy values were                   TreeLUT (I) still results in 471.9× lower area-delay product. In
+rounded to the nearest integers in percentages for consistency with                   comparison with Alsharari et al., TreeLUT (II) delivers 1.3× higher
+some previous works. However, the more precise accuracy values                        maximum frequency with 6.5× lower latency, utilizing 8.2× fewer
+of TreeLUT can be found in Table 2 and Table 3. For previous works,                   LUTs, which results in a 52.7× reduction in area-delay product.
+TreeLUT: An Efficient Alternative to Deep Neural Networks for Inference Acceleration
+                                                                                                                         FPGA ’25, February 27-March 1, 2025, Monterey, CA, USA
+Using Gradient Boosted Decision Trees
+
+
+Table 5: Comparison of TreeLUT with previous works in terms of accuracy and hardware costs. The accuracy results of the
+TreeLUT implementations were obtained from post-implementation functional simulations, and their hardware costs were
+obtained from post-place&route utilization and timing reports. For the previous works, the results were quoted directly from
+their original papers.
+
+                                                                                                                 Hardware Costs
+  Dataset               Method                Model     Accuracy                                                                                               Area × Delay
+                                                                      LUT         FF          DSP   BRAM     Fmax (MHz)        Latency (ns)    Area × Delay
+                                                                                                                                                                  Ratio
+
+             TreeLUT (I)                       DT         97%          4,478           597     0       0          791                2.5          1.12e+4         1.39e+0
+             POLYBiNN (I) [1]                  DT         97%        109,653            —      —       0          100                90           9.87e+6         1.23e+3
+             TreeLUT (II)                      DT         96%          3,499           759     0       0          874                2.3          8.05e+3         1.00e+0
+             POLYBiNN (II) [1]                 DT         96%          9,943            —      —       0          100                70           6.96e+5         8.65e+1
+  MNIST      PolyLUT-Add [17]                  NN         96%         14,810      2,609        0       0          625                10           1.48e+5         1.84e+1
+             NeuraLUT [6]                      NN         96%         54,798      3,757        0       0          431                12           6.58e+5         8.17e+1
+             PolyLUT [5]                       NN         96%         70,673      4,681        0       0          378                16           1.13e+6         1.41e+2
+             FINN [26]                         NN         96%         91,131            —      0       5          200                310          2.83e+7         3.51e+3
+             hls4ml (Ngadiuba et al.) [22]     NN         95%        260,092    165,513        0     345          200                190          4.94e+7         6.14e+3
+
+             TreeLUT (I)                       DT         76%          2,234           347     0       0          735                2.7          6.03e+3         6.89e+0
+             hls4ml (Fahim et al.) [11]        NN         76%         63,251      4,394       38       0          200                45           2.85e+6         3.25e+3
+             TreeLUT (II)                      DT         75%            796            74     0       0          887                1.1          8.76e+2         1.00e+0
+             Alsharari et al. [3]              DT         75%          6,500            —      0       0          670                7.1          4.62e+4         5.27e+1
+    JSC      PolyLUT-Add [17]                  NN         75%         36,484      1,209        0       0          315                16           5.84e+5         6.67e+2
+             NeuraLUT [6]                      NN         75%         92,357      4,885        0       0          368                14           1.29e+6         1.48e+3
+             PolyLUT [5]                       NN         75%        236,541      2,775        0       0          235                21           4.97e+6         5.67e+3
+             hls4ml (Summers et al.) [24]      DT         74%         96,148     42,802        0       0          200                60           5.77e+6         6.59e+3
+             LogicNets [25]                    NN         72%         37,900            —      0       0          384                13           4.93e+5         5.63e+2
+
+             TreeLUT (I)                       DT         93%            345            33     0       0          681                1.5          5.18e+2         5.81e+0
+             TreeLUT (II)                      DT         92%              89           19     0       0         1,047               1.0          8.90e+1         1.00e+0
+             Alsharari et al. (I) [3]          DT         92%          1,800            —      0       0          714                6.9          1.24e+4         1.40e+2
+             Alsharari et al. (II) [3]         DT         92%            170            —      0       0          724                1.4          2.38e+2         2.67e+0
+    NID
+             PolyLUT-Add [17]                  NN         92%          1,649           830     0       0          620                 8           1.32e+4         1.48e+2
+             PolyLUT [5]                       NN         92%          3,336           686     0      0           529                 9           3.00e+4         3.37e+2
+             Murovic et al. [20]               NN         92%         17,990             0     0       0           55                18           3.24e+5         3.64e+3
+             LogicNets [25]                    NN         91%         15,900            —      0       0          471                11           1.75e+5         1.97e+3
+
+
+Table 6: Comparison of TreeLUT with DWN [8] in terms of accuracy and hardware costs. For DWN, the results were quoted
+directly from its original paper [8].
+
+                                                                                                           Hardware Costs
+   Dataset       Method          Model       Accuracy                                                                                                         Area × Delay
+                                                           LUT        FF        DSP          BRAM    Fmax (MHz)           Latency (ns)     Area × Delay
+                                                                                                                                                                 Ratio
+
+                DWN [8]             NN        97.8%        2,092     1,757       0            0            873                 9.2             1.92e+4           4.02e+0
+   MNIST
+                TreeLUT             DT        96.6%        2,278       597       0            0            974                 2.1             4.78e+3           1.00e+0
+
+                TreeLUT             DT        75.6%        1,192       347       0            0            962                 2.1             2.50e+3           1.00e+0
+     JSC
+                DWN [8]             NN        75.6%        2,144     1,457       0            0            903                 8.9             1.91e+4           7.62e+0
+
+
+
+    On the NID dataset, TreeLUT (I) achieves an accuracy of around                            Alsharari et al. (II) has the lowest area-delay product among all the
+93%, higher than all the previous works. Relaxing the accuracy tar-                           previous methods. In comparison, TreeLUT (II) delivers 1.4× higher
+get, TreeLUT (II) achieves an accuracy of around 92%, which makes                             maximum frequency with 1.4× lower latency and utilizes 1.9× fewer
+it comparable with the listed previous works. At a similar accuracy,                          LUTs, which results in a 2.7× reduction in area-delay product. In
+FPGA ’25, February 27-March 1, 2025, Monterey, CA, USA                                                                                                                   Alireza Khataei and Kia Bazargan
+
+
+                                        Accuracy and Hardware Cost on MNIST                                             more scalable for complex tasks, as discussed in [24]. Apart from
+                                                                                                       99%              the efficiency, simplicity, and scalability, it is worth noting that a
+                                        Area × Delay (Log Scale)                            Accuracy
+                                                                                                                        factor that resulted in this significant difference in the hardware
+Area × Delay (Log Scale)
+
+
+
+
+                            107                                                                        98%
+                                                                                                                        costs between TreeLUT and Alsharari et al. was that Alsharari et
+                                                                                                       97%              al. used more complex GBDT models with larger number of deci-
+
+
+
+
+                                                                                                             Accuracy
+                            106
+                                                                                                                        sion trees in their JSC and NID implementations, which was either
+                                                                                                       96%              due to the limitations of their quantization scheme that possibly
+                            105
+                                                                                                                        required more decision trees to compensate for quantization error
+                                                                                                       95%
+                                                                                                                        or due to insufficient tuning of the boosting parameters.
+                            104
+                                                                                                       94%                  DWN [8] is a recent LUT-based NN work. In this method, in-
+                                   (I)  (I) (II)    (II) dd UT  UT FINN a et al.)
+                               LUT iNN UT iNN UT-A NeuraL PolyL                                                         put data is binarized using a distributive thermometer encoding
+                           Tree POLYB TreeL POLYB PolyL                 adiu
+                                                                             b
+                                                                  l (Ng                                                 scheme [7], consisting of a set of comparisons with thresholds. Al-
+                                                                               hls4m
+                                                                                                                        though TreeLUT and DWN follow different processes during train-
+                                           Accuracy and Hardware Cost on JSC                                            ing and inference, TreeLUT performs a set of threshold comparisons
+                                                                                                       78%
+                                        Area × Delay (Log Scale)                            Accuracy
+                                                                                                                        on input data as well. DWN performs the threshold comparisons
+                                                                                                       77%              as a preprocessing step offline, whereas TreeLUT performs such
+Area × Delay (Log Scale)
+
+
+
+
+                            106
+                                                                                                       76%              operations directly on FPGAs using a key generator layer. For this
+                                                                                                                        reason and to make an apples-to-apples comparison with DWN, we
+                                                                                                             Accuracy
+                                                                                                       75%
+                            105
+                                                                                                                        bypassed the key generator layers of the TreeLUT (I) designs and
+                                                                                                       74%
+                                                                                                                        provided the implementation results in Table 6. As the threshold
+                            104                                                                        73%              comparisons are assumed to be performed offline for this evaluation,
+                                                                                                       72%              we could have ignored the threshold quantization step of TreeLUT
+                            103                                                                                         and trained GBDT models from scratch using floating-point data
+                                                                                                       71%
+                                    (I) al.) (II)       al. dd UT      UT  al.)    ets
+                               LUT m et UT ari et UT-A NeuraL PolyL mers et LogicN                                      and tuned the hyperparameters accordingly to get higher accuracy
+                           Tree l (Fahi TreeL Alshar PolyL        S u m
+                           hls4m                                          l(                                            values. However, we settled for using the TreeLUT (I) designs with
+                                                                    hls4m
+                                                                                                                        the key generator layers bypassed as the only modification. On
+                                           Accuracy and Hardware Cost on NID                                            MNIST, DWN has 1.2% higher accuracy than TreeLUT (I), resulting
+                                                                                                       95%
+                                        Area × Delay (Log Scale)                            Accuracy                    in a 4× increase in area-delay product. On JSC, however, DWN
+                            105                                                                                         and TreeLUT (I) have the same accuracy, while TreeLUT (I) re-
+Area × Delay (Log Scale)
+
+
+
+
+                                                                                                       94%
+                                                                                                                        sulted in a 7.6× reduction in area-delay product. It is worth noting
+                                                                                                       93%              that the hardware architecture of DWN seems to have an argmax
+                                                                                                             Accuracy
+
+
+
+
+                            104
+                                                                                                                        layer, which is in contrast to TreeLUT and other LUT-based NN
+                                                                                                       92%              works. However, the hardware resource utilization of the argmax
+                            103                                                                                         layer is trivial compared to the overall architecture, as it can be
+                                                                                                       91%              implemented using a few simple comparators.
+                            102
+                                                                                                       90%
+                                  (I)
+                               LUT UT
+                                         (II) t al. (I) t al. (II) T-Add lyLUT ic et al. gicNets
+                                              e
+                                                                                                                        5    Conclusion
+                           Tree TreeL lsharari lsharari e PolyL
+                                                                  U     Po urov        Lo
+                                       A                                   M                                            In this work, we proposed TreeLUT as an open-source tool for im-
+                                               A
+                                                                                                                        plementing GBDTs as an alternative to DNNs using a combination
+Figure 8: Comparison of TreeLUT with previous works. The                                                                of efficient quantization scheme, hardware architecture, and pipelin-
+bar charts show the area-delay product values using a loga-                                                             ing strategy. Evaluated on multiple classification tasks, TreeLUT
+rithmic scale (the left y-axis), and the line charts show the                                                           demonstrated lower area-delay product hardware cost at competi-
+test accuracy values (the right y-axis).                                                                                tive accuracy compared to existing methods.
+
+
+terms of scalability, Alsharari et al. (I) uses an 8-bit integer precision                                              Acknowledgments
+to achieve an accuracy of 92%, whereas Alsharari et al. (II) uses a                                                     This work was supported in part by the National Science Foun-
+binary precision that results in an accuracy of 91.5%. As seen, there                                                   dation under Grant No. PFI-TT 2016390 and by the University of
+is a significant gap between these two implementations in terms of                                                      Minnesota’s Doctoral Dissertation Fellowship. We thank the anony-
+area and latency, while the improvement in accuracy is 0.5%. On the                                                     mous shepherd and all the reviewers for their valuable feedback,
+other hand, the accuracy improves from 91.5% to 92.7% when we                                                           which helped improve the quality of this work.
+switch from TreeLUT (I) to TreeLUT (II), while the hardware cost
+increase is less significant compared to Alsharari et al. In addition,                                                  References
+TreeLUT quantizes thresholds and leaves using different bitwidths                                                        [1] Ahmed M. Abdelsalam, Ahmed Elsheikh, Jean-Pierre David, and J. M. Pierre Lan-
+without using quantization-aware training techniques unlike Al-                                                              glois. 2018. POLYBiNN: A Scalable and Efficient Combinatorial Inference Engine
+                                                                                                                             for Neural Networks on FPGA. In 2018 Conference on Design and Architectures
+sharari et al. Moreover, the TreeLUT tool directly generates RTL                                                             for Signal and Image Processing (DASIP). 19–24. https://doi.org/10.1109/DASIP.
+files without relying on external tools such as HLS, which makes it                                                          2018.8596871
+TreeLUT: An Efficient Alternative to Deep Neural Networks for Inference Acceleration
+                                                                                                                   FPGA ’25, February 27-March 1, 2025, Monterey, CA, USA
+Using Gradient Boosted Decision Trees
+
+
+ [2] Adrián Alcolea and Javier Resano. 2021. FPGA Accelerator for Gradient               [16] Guolin Ke, Qi Meng, Thomas Finley, Taifeng Wang, Wei Chen, Weidong Ma,
+     Boosting Decision Trees. Electronics 10, 3 (2021). https://doi.org/10.3390/              Qiwei Ye, and Tie-Yan Liu. 2017. LightGBM: A Highly Efficient Gradient Boosting
+     electronics10030314                                                                      Decision Tree. In Advances in Neural Information Processing Systems, I. Guyon,
+ [3] Majed Alsharari, Son T. Mai, Roger Woods, and Carlos Reaño. 2024. Efficient              U. Von Luxburg, S. Bengio, H. Wallach, R. Fergus, S. Vishwanathan, and R. Garnett
+     Integer-Only-Inference of Gradient Boosting Decision Trees on Low-Power De-              (Eds.), Vol. 30. Curran Associates, Inc. https://proceedings.neurips.cc/paper_
+     vices. IEEE Transactions on Circuits and Systems I: Regular Papers (2024), 1–13.         files/paper/2017/file/6449f44a102fde848669bdd9eb6b76fa-Paper.pdf
+     https://doi.org/10.1109/TCSI.2024.3446582                                           [17] Binglei Lou, Richard Rademacher, David Boland, and Philip H.W. Leong. 2024.
+ [4] Flora Amato, Mario Barbareschi, Valentina Casola, Antonino Mazzeo, and Sara              PolyLUT-Add: FPGA-based LUT Inference with Wide Inputs. In 2024 34th Inter-
+     Romano. 2013. Towards Automatic Generation of Hardware Classifiers. In Algo-             national Conference on Field-Programmable Logic and Applications (FPL). 149–155.
+     rithms and Architectures for Parallel Processing, Rocco Aversa, Joanna Kołodziej,        https://doi.org/10.1109/FPL64840.2024.00029
+     Jun Zhang, Flora Amato, and Giancarlo Fortino (Eds.). Springer International        [18] Tomáš Martínek, Jan Kořenek, and Tomáš Čejka. 2024. LGBM2VHDL: Mapping of
+     Publishing, Cham, 125–132.                                                               LightGBM Models to FPGA. In 2024 IEEE 32nd Annual International Symposium
+ [5] Marta Andronic and George A. Constantinides. 2023. PolyLUT: Learning                     on Field-Programmable Custom Computing Machines (FCCM). 97–103. https:
+     Piecewise Polynomials for Ultra-Low Latency FPGA LUT-based Inference. In                 //doi.org/10.1109/FCCM60383.2024.00020
+     2023 International Conference on Field Programmable Technology (ICFPT). 60–68.      [19] Duncan McElfresh, Sujay Khandagale, Jonathan Valverde, Vishak Prasad C,
+     https://doi.org/10.1109/ICFPT59805.2023.00012                                            Ganesh Ramakrishnan, Micah Goldblum, and Colin White. 2023. When
+ [6] Marta Andronic and George A. Constantinides. 2024. NeuraLUT: Hiding Neural               Do Neural Nets Outperform Boosted Trees on Tabular Data?. In Advances
+     Network Density in Boolean Synthesizable Functions. In 2024 34th International           in Neural Information Processing Systems, A. Oh, T. Naumann, A. Glober-
+     Conference on Field-Programmable Logic and Applications (FPL). 140–148. https:           son, K. Saenko, M. Hardt, and S. Levine (Eds.), Vol. 36. Curran Associates,
+     //doi.org/10.1109/FPL64840.2024.00028                                                    Inc., 76336–76369. https://proceedings.neurips.cc/paper_files/paper/2023/file/
+ [7] Alan TL Bacellar, Zachary Susskind, Luis AQ Villon, Igor DS Miranda, Lean-               f06d5ebd4ff40b40dd97e30cee632123-Paper-Datasets_and_Benchmarks.pdf
+     dro Santiago de Araújo, Diego Leonel Cadette Dutra, Mauricio Breternitz Jr,         [20] Tadej Murovič and Andrej Trost. 2021. Genetically optimized massively parallel
+     Lizy K John, Priscila MV Lima, and Felipe MG França. 2022. Distributive Ther-            binary neural networks for intrusion detection systems. Computer Communica-
+     mometer: A New Unary Encoding for Weightless Neural Networks.. In ESANN.                 tions 179 (2021), 1–10. https://doi.org/10.1016/j.comcom.2021.07.015
+ [8] Alan Tendler Leibel Bacellar, Zachary Susskind, Mauricio Breternitz Jr, Eugene      [21] Mahdi Nazemi, Ghasem Pasandi, and Massoud Pedram. 2018. Nullanet: Training
+     John, Lizy Kurian John, Priscila Machado Vieira Lima, and Felipe M.G. França.            deep neural networks for reduced-memory-access inference. arXiv preprint
+     2024. Differentiable Weightless Neural Networks. In Proceedings of the 41st              arXiv:1807.08716 (2018).
+     International Conference on Machine Learning (Proceedings of Machine Learning       [22] Jennifer Ngadiuba, Vladimir Loncar, Maurizio Pierini, Sioni Summers,
+     Research, Vol. 235), Ruslan Salakhutdinov, Zico Kolter, Katherine Heller, Adrian         Giuseppe Di Guglielmo, Javier Duarte, Philip Harris, Dylan Rankin, Sergo Jindari-
+     Weller, Nuria Oliver, Jonathan Scarlett, and Felix Berkenkamp (Eds.). PMLR,              ani, Mia Liu, Kevin Pedro, Nhan Tran, Edward Kreinar, Sheila Sagear, Zhenbin Wu,
+     2277–2295. https://proceedings.mlr.press/v235/bacellar24a.html                           and Duc Hoang. 2020. Compressing deep neural networks on FPGAs to binary
+ [9] Mario Barbareschi. 2016. Implementing Hardware Decision Tree Prediction: A               and ternary precision with hls4ml. Machine Learning: Science and Technology 2,
+     Scalable Approach. In 2016 30th International Conference on Advanced Information         1 (dec 2020), 015001. https://doi.org/10.1088/2632-2153/aba042
+     Networking and Applications Workshops (WAINA). 87–92. https://doi.org/10.1109/      [23] Liudmila Prokhorenkova, Gleb Gusev, Aleksandr Vorobev, Anna Veronika Doro-
+     WAINA.2016.171                                                                           gush, and Andrey Gulin. 2018. CatBoost: unbiased boosting with categorical
+[10] Tianqi Chen and Carlos Guestrin. 2016. XGBoost: A Scalable Tree Boosting                 features. In Advances in Neural Information Processing Systems, S. Bengio, H. Wal-
+     System. In Proceedings of the 22nd ACM SIGKDD International Conference on                lach, H. Larochelle, K. Grauman, N. Cesa-Bianchi, and R. Garnett (Eds.), Vol. 31.
+     Knowledge Discovery and Data Mining (San Francisco, California, USA) (KDD                Curran Associates, Inc. https://proceedings.neurips.cc/paper_files/paper/2018/
+     ’16). Association for Computing Machinery, New York, NY, USA, 785–794. https:            file/14491b756b3a51daac41c24863285549-Paper.pdf
+     //doi.org/10.1145/2939672.2939785                                                   [24] S. Summers, G. Di Guglielmo, J. Duarte, P. Harris, D. Hoang, S. Jindariani, E.
+[11] Farah Fahim, Benjamin Hawks, Christian Herwig, James Hirschauer, Sergo Jin-              Kreinar, V. Loncar, J. Ngadiuba, M. Pierini, D. Rankin, N. Tran, and Z. Wu. 2020.
+     dariani, Nhan Tran, Luca P Carloni, Giuseppe Di Guglielmo, Philip Harris, Jeffrey        Fast inference of Boosted Decision Trees in FPGAs for particle physics. Journal
+     Krupa, et al. 2021. hls4ml: An open-source codesign workflow to empower                  of Instrumentation 15, 05 (may 2020), P05026. https://doi.org/10.1088/1748-
+     scientific low-power machine learning devices. arXiv preprint arXiv:2103.05579           0221/15/05/P05026
+     (2021).                                                                             [25] Yaman Umuroglu, Yash Akhauri, Nicholas James Fraser, and Michaela Blott. 2020.
+[12] Jerome H. Friedman. 2001. Greedy Function Approximation: A Gradient Boosting             LogicNets: Co-Designed Neural Networks and Circuits for Extreme-Throughput
+     Machine. The Annals of Statistics 29, 5 (2001), 1189–1232. http://www.jstor.org/         Applications. In 2020 30th International Conference on Field-Programmable Logic
+     stable/2699986                                                                           and Applications (FPL). 291–297. https://doi.org/10.1109/FPL50879.2020.00055
+[13] Archit Gajjar, Priyank Kashyap, Aydin Aysu, Paul Franzon, Sumon Dey, and            [26] Yaman Umuroglu, Nicholas J. Fraser, Giulio Gambardella, Michaela Blott, Philip
+     Chris Cheng. 2022. FAXID: FPGA-Accelerated XGBoost Inference for Data                    Leong, Magnus Jahre, and Kees Vissers. 2017. FINN: A Framework for Fast, Scal-
+     Centers using HLS. In 2022 IEEE 30th Annual International Symposium on Field-            able Binarized Neural Network Inference. In Proceedings of the 2017 ACM/SIGDA
+     Programmable Custom Computing Machines (FCCM). 1–9. https://doi.org/10.                  International Symposium on Field-Programmable Gate Arrays (Monterey, Cali-
+     1109/FCCM53951.2022.9786085                                                              fornia, USA) (FPGA ’17). Association for Computing Machinery, New York, NY,
+[14] Taiga Ikeda, Kento Sakurada, Atsuyoshi Nakamura, Masato Motomura, and                    USA, 65–74. https://doi.org/10.1145/3020078.3021744
+     Shinya Takamaeda-Yamazaki. 2020. Hardware/Algorithm Co-optimization for             [27] Erwei Wang, James J. Davis, Peter Y. K. Cheung, and George A. Constantinides.
+     Fully-Parallelized Compact Decision Tree Ensembles on FPGAs. In Applied Re-              2019. LUTNet: Rethinking Inference in FPGA Soft Logic. In 2019 IEEE 27th Annual
+     configurable Computing. Architectures, Tools, and Applications, Fernando Rincón,         International Symposium on Field-Programmable Custom Computing Machines
+     Jesús Barba, Hayden K. H. So, Pedro Diniz, and Julián Caba (Eds.). Springer              (FCCM). 26–34. https://doi.org/10.1109/FCCM.2019.00014
+     International Publishing, Cham, 345–357.                                            [28] Hongfei Wang, Zhanfei Wu, Xiangwei Wang, Longyun Bian, and Hai Jin. 2023.
+[15] Akira Jinguji, Shimpei Sato, and Hiroki Nakahara. 2018. An FPGA realization              HardGBM: A Framework for Accurate and Hardware-Efficient Gradient Boosting
+     of a random forest with k-means clustering using a high-level synthesis design.          Machines. IEEE Transactions on Computer-Aided Design of Integrated Circuits and
+     IEICE TRANSACTIONS on Information and Systems 101, 2 (2018), 354–362.                    Systems 42, 7 (2023), 2122–2135. https://doi.org/10.1109/TCAD.2022.3218509
+

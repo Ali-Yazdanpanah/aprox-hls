@@ -1,0 +1,807 @@
+                                               To appear at the 2023 International Joint Conference on Neural Networks (IJCNN), Queensland, Australia, June 2023.
+
+
+
+                                              SwiftTron: An Efficient Hardware Accelerator for
+                                                          Quantized Transformers
+                                         Alberto Marchisio1,* , Davide Dura2,* , Maurizio Capra2,* , Maurizio Martina2 , Guido Masera2 , Muhammad Shafique3
+                                          1
+                                              Technische Universität Wien, Vienna, Austria 2 Politecnico di Torino, Turin, Italy 3 New York University, Abu Dhabi, UAE
+                                                            Email: alberto.marchisio@tuwien.ac.at, s276493@studenti.polito.it, maurizio.capra@polito.it
+                                                                  maurizio.martina@polito.it, guido.masera@polito.it, muhammad.shafique@nyu.edu
+arXiv:2304.03986v2 [cs.LG] 25 Apr 2023
+
+
+
+
+                                                                                                                                                                             Dequantization
+                                            Abstract—Transformers’ compute-intensive operations pose
+
+
+
+
+                                                                                                                                  Quantization
+                                                                                                                                                                                                      Nonlinear
+                                         enormous challenges for their deployment in resource-                             FP32                  INT8
+                                                                                                                                                            Linear
+                                                                                                                                                                     INT32                    FP32 Operations e.g., FP32
+                                         constrained EdgeAI / tinyML devices. As an established                        X                                Operations,                                                      X’
+                                                                                                                                                                                                   GELU, Softmax,
+                                         neural network compression technique, quantization reduces the                                                 e.g., MatMul
+                                                                                                                                                                                                     LayerNorm
+                                         hardware computational and memory resources. In particular,
+                                         fixed-point quantization is desirable to ease the computations                           a) Hybrid FP-INT Quantization-Dequantization Scheme
+                                         using lightweight blocks, like adders and multipliers, of
+                                                                                                                                                    Nonlinear
+                                         the underlying hardware. However, deploying fully-quantized                              Linear
+                                                                                                                       INT8                INT32 Operations e.g., INT32                INT8
+                                         Transformers on existing general-purpose hardware, generic AI             X          Operations,
+                                                                                                                                                 GELU, Softmax,
+                                                                                                                                                                        Requantization      X’
+                                         accelerators, or specialized architectures for Transformers with                     e.g., MatMul
+                                                                                                                                                   LayerNorm
+                                         floating-point units might be infeasible and/or inefficient.
+                                                                                                                        b) INT-Only Quantization-Requantization Scheme used in This Work
+                                            Towards this, we propose SwiftTron, an efficient specialized
+                                         hardware accelerator designed for Quantized Transformers.
+                                                                                                                Fig. 1. Simplified diagrams showing the computation flows for (a) the
+                                         SwiftTron supports the execution of different types of
+                                                                                                                Quantization-Dequantization scheme of [8], and (b) the quantization-based
+                                         Transformers’ operations (like Attention, Softmax, GELU, and           scheme adopted in this work that employs Requantization blocks.
+                                         Layer Normalization) and accounts for diverse scaling factors
+                                         to perform correct computations. We synthesize the complete
+                                         SwiftTron architecture in a 65 nm CMOS technology with the             Hence, the neural accelerators need to be tailored for
+                                         ASIC design flow. Our Accelerator executes the RoBERTa-base            such unique operations involved in Transformers. Towards
+                                         model in 1.83 ns, while consuming 33.64 mW power, and                  this, some architectures have recently been proposed. For
+                                         occupying an area of 273 mm2 . To ease the reproducibility,            instance, OPTIMUS [6] optimizes the execution of matrix
+                                         the RTL of our SwiftTron architecture is released at https:
+                                         //github.com/albertomarchisio/SwiftTron.
+                                                                                                                multiplications in transformers, and A3 [7] accelerates
+                                            Index Terms—Hardware Architecture, Transformers, Machine            the execution of the Attention operation. However, these
+                                         Learning, ASIC, Quantization, Attention, Softmax, Layer                architectures only execute a certain part of a given
+                                         Normalization, GELU.                                                   Transformer, and do not provide a holistic acceleration
+                                                                                                                platform for the complete Transformer. Note that other
+                                                                  I. I NTRODUCTION                              functions like Softmax, GELU, and Layer Normalization
+                                            Among advanced Machine Learning (ML) models,                        involve nonlinear operations that cannot be easily implemented
+                                         Transformers are becoming mainstream for several                       in integer arithmetics. A common way of handling these
+                                         applications like natural language processing and computer             operations is to iteratively quantize the input to compute matrix
+                                         vision. However, they involve several compute-intensive                multiplication with integers and de-quantize the intermediate
+                                         operations like Multi-Head Self Attention and Layer                    results to calculate the nonlinear operations in floating point
+                                         Normalization with massive data streams. Hence, their                  arithmetic [8]. A simplified scheme of this method is depicted
+                                         execution is highly power-consuming when conducted on                  in Figure 1a. A similar approach is also adopted in the
+                                         general-purpose hardware. Specialized architectures would              recent Transformer Engine of the NVIDIA H100 Tensor Core
+                                         be desirable to accelerate the execution of Transformers’              GPU [9], which implements the operations in FP8 arithmetic.
+                                         operations and improve the energy-efficiency.                          However, this approach would require the design of several
+                                            Several types of ML accelerators have been recently                 floating point arithmetic logic units with significant resource
+                                         integrated with the most common chips to execute massive               overheads compared to the integer counterparts.
+                                         matrix multiplications that are typical in convolutional and              As a motivating experimental analysis comparing different
+                                         fully-connected layers [1] [2] [3] [4] [5]. However, such              arithmetics, we synthesize an INT8-adder, an INT8-multiplier,
+                                         generic architectures do not support some Transformer-                 an FP32-adder, and an FP32-multiplier [10] in a 65 nm
+                                         specific operations, such as Attention, Softmax, Gaussian              CMOS technology node with the Synopsys Design Compiler
+                                         Error Linear Unit (GELU), and Layer Normalization.                     and evaluate latency, power, and area. Figure 2 shows the
+                                                                                                                respective overhead of FP32 arithmetic operators compared
+                                           *These authors contributed equally to this work.                     to their respective INT8 implementations. These experiments
+
+
+
+                                                                                                            1
+                                                                                                                Encoder #1                         Encoder #2     Encoder #N
+                 4.98×
+                                 16.22×                                                                           Multi-Head
+                                                                                                                                  Feed Forward
+                                                                                                                 Self Attention
+                           11.91×                                                                      Inputs
+                                                                     41.58×
+                                                                                                                  Add & Norm      Add & Norm
+                         9.20×
+                                                                     41.84×
+
+                                                                                                                Decoder #1                                            Decoder #N
+                                                                                                                    Masked                                                            Linear
+                                                                                                                  Multi-Head       Multi-Head
+                                                                                                                                                   Feed Forward
+                                                                                                                 Self Attention   Self Attention
+                                                                                                     Outputs                                                                         Softmax
+Fig. 2. Latency, power, and area overhead of a single adder and a single
+                                                                                                                  Add & Norm      Add & Norm       Add & Norm                        Output
+multiplier implemented in FP32 arithmetic, compared to their respective                                                                                                            Probabilities
+INT8 implementations.
+                                                                                                     Fig. 4. Architectural model of the Transformer [12], where inputs and
+                       SwiftTron Architecture Design (Section III)          Evaluation               outputs are taken after the positional encoding operations.
+ Transformer Models
+                        Quantization and Scaling Factor Design        Hardware Synthesis of
+                                     (Section III-A)                 the Complete SwiftTron
+      Datasets                                                       Architecture (Section IV)            architecture that complies with all the desired features.
+                            Hardware Design of MatMul Block,
+Quantization Scheme          Requantization Unit, MHSA Unit,            Evaluation of Area,               (Section IV-D)
+                          Attention Unit, Softmax Unit, FFN Unit,       Power, and Latency
+                                                                       (Sections IV-B, IV-C)            • Towards encouraging fast advancements in the neural
+   Approximation          GELU Unit, Residual Connection, Layer
+    Schemes for            Normalization Unit, and Control Unit      Comparison with Related              hardware accelerator and ML community, and to ease the
+ Nonlinear Functions              (Sections III-B to III-I)            Works (Section IV-D)
+                                                                                                          reproducibility of our experiments, we open-source the
+                                                                                                          complete RTL of our SwiftTron accelerator architecture
+         Fig. 3. Overview of our novel contributions in this work.
+                                                                                                          at https://github.com/albertomarchisio/SwiftTron.
+show that the potential savings are about one order of                                                           II. BACKGROUND AND R ELATED W ORK
+magnitude.
+                                                                                                     A. Transformer Models
+   On the other hand, computing nonlinear operations with
+quantized integers without incurring significant accuracy loss                                          The Transformer network has been introduced in [12],
+is nontrivial. The state-of-the-art in this regard is represented                                    which is the reference point of the related works and
+by the I-BERT [11], a framework that implements specific                                             subsequent models. Transformers are formed of two main
+approximations to execute all the nonlinear operations of                                            blocks, the encoder and the decoder. They are composed of
+the Transformers with integer-only arithmetic. However,                                              the following layers1 :
+this work implemented the Transformers on general-purpose                                               • Multi-Head Self Attention (MHSA):
+hardware, i.e., GPU. A specialized accelerator executing all the                                            – Linear Transformation to compute Query (Q), Key
+Transformer layers, including nonlinear operations, using only                                                 (K), and Value (V ) matrices for each head.
+efficient integer arithmetic is missing, and highly required.                                               – Attention:
+                                                                                                               ∗ Q · K T multiplication, where K T denotes the
+A. Our Novel Contributions
+                                                                                                                  transposed matrix K
+  The above-discussed limitations motivate us to propose                                                       ∗ Sof tmax(Q · K T ) · V multiplication
+SwiftTron, an efficient hardware accelerator that executes                                                  – Linear Transformation after concatenating every
+quantized Transformers with integer-only operations (see                                                       head Attention output.
+Figure 1b for our integer-only arithmetic flow), while focusing
+                                                                                                        • Residual Connection & Layer Normalization in the
+on multiple different operations of a given Transformer to
+                                                                                                          MHSA
+provide a high degree of performance/energy efficiency. Our
+                                                                                                        • Feed-Forward Network (FFN):
+contributions are discussed in the following list (see Figure 3).
+                                                                                                            – Linear Transformation
+  • We design the SwiftTron hardware architecture, a
+                                                                                                            – Activation Function
+     specialized accelerator composed of several hardware
+                                                                                                            – Linear Transformation
+     units to execute different operations of the Transformers.
+                                                                                                        • Residual Connection & Layer Normalization in the FFN
+     (Section III)
+  • We design and implement a quantization scheme for                                                   When repeated multiple times, these layers form the
+     Transformers with scaling factors to correctly execute the                                      structure of the encoder and the decoder, as shown in Figure 4.
+     linear operations with INT8 and the nonlinear operations                                        Note that the typical activation functions for Transformers2
+     with INT32 arithmetics. (Section III-A)                                                         are the ReLU [13] and the GELU [14]. The baseline
+  • We synthesize the complete SwiftTron architecture in a 65                                        Transformer [12] is composed of N = 6 Encoder layers and
+     nm CMOS technology node with the Synopsys Design                                                N = 6 Decoder layers, while many different architectures
+     Compiler and conduct gate-level simulations to measure                                            1 Note that, since there is little difference between the encoder and the
+     the area and power consumption. (Section IV)                                                    decoder, the composition of their layers is very similar.
+  • We compare the key features of our accelerator with the                                            2 There exist a few other options, but these are the most commonly used
+
+     related work to highlight that our SwiftTron is the first                                       activation functions in Transformers.
+
+
+
+                                                                                                 2
+have been proposed. The work of [15] proposed a tunable                                                SwiftTron Architecture
+Transformer model where the same Encoder/Decoder layer is                                     MHSA Unit               FFN Unit
+used until the computation reaches the desired results. This                                         Attention          GELU
+                                                                                                        Unit            Unit
+design led to having only one instance of these layers and                 Memory                                                   Control
+the same parameter set for each iteration, which either can                                                                          Unit
+                                                                                                                   LayerNorm Unit
+be fixed a priori or adapted dynamically during inference.
+                                                                                                     Softmax         Square Root
+On the other hand, the BERT-like architectures [16] rely only                                          Unit             Unit
+on the Encoder part of the network, achieving state-of-the-art
+performances in several tasks.                                               Fig. 5. Top-level overview of our SwiftTron architecture.
+   The Attention is the key operation of a Transformer,
+unleashing overall better performance than other ML                   Besides several novel additions, our work also takes some
+architectures. However, due to the necessary non-linearities,         inspiration from these works regarding the column-oriented
+its compute-intensive operations challenge typical neural             computations. In fact, our data flow is designed to use one
+hardware accelerators. Moreover, Transformers’ massive sizes,         column at a time of the matrices under processing. Since
+like the OpenAI GPT-3 [17] with 96 hidden layers and                  the matrix multiplication, which is the most used operation
+175 B parameters, lead to large memory footprint, latency,            in Transformers, requires the input to be read column-by-
+and power consumption, making their hardware execution                column according to its algorithm, this data flow structure
+extremely resource-demanding.                                         enables a simple interface between blocks. The architecture
+   Some works [18] [19] proposed mathematical manipulations           proposed in [6] proposes an optimization for the hardware
+for reducing the complexity of the needed operators in                matrix multiplication in the Transformer. The work in [25]
+functions like Softmax and Layer Normalization. Other works           analyzes the network design considering the hardware latency
+inspired by compression techniques like pruning or knowledge          in the process. The work in [26] evaluates the performance of
+distillation reduce the model’s operations and parameters [20].       a floating-point implementation on CPUs and GPUs.
+Note that these approaches are orthogonal to our work.                   The main drawbacks of these related works from the
+   A potential technique that has the higher impact on                hardware execution perspective are the following:
+implementing Transformer networks onto hardware devices                  1) The Floating Point representation is employed in
+is quantization, which transforms the floating-point values,                some computations [8] [27] [28]. This is a simulated
+universally used in the Transformer models, into integer                    quantization process where almost every variable
+values while trying to minimize the consequent precision loss.              is quantized. However, the GELU, Softmax, and
+For instance, the I-BERT [11] implements the entire BERT                    LayerNorm are computed with floating-point operations.
+network [16] with integer operations. This process consists                 It not only increases the hardware complexity, but it also
+of an efficient way to have simpler operators and lighter                   requires both quantization and dequantization layers to
+number representation, helping both the resources and memory                convert data between blocks.
+constraints for an efficient accelerator design. Similarly, the          2) Complex operators like exponential and square root are
+I-ViT [21] quantizes the Vision Transformer [22] for image                  implemented with expensive LUTs [29] [30], or using
+classifiation. However, these works are deployed on GPUs,                   different approaches that involve FFTs [31].
+while our focus is on specialized hardware accelerators.                 To overcome these issues, our proposed SwiftTron
+B. AI Hardware      Accelerators    Executing   Transformers’         architecture executes all the layers and functions in
+Operations                                                            transformers using only integer computations.
+
+   Generic AI hardware accelerators are based on arrays                  III. S WIFT T RON : H ARDWARE A RCHITECTURE D ESIGN
+of Processing Elements (PEs) [23]. Adapting an existing                  This section describes each hardware block designed
+accelerator to compute the dot product between the query,             for executing the Transformers’ layers (as discussed in
+key, and value matrices in the MHSA mechanism would                   Section II-A). The layers are mainly composed of linear
+require several modifications in its architecture and would not       transformations and nonlinear functions. Since the linear layers
+be straightforward. Therefore, designing specialized hardware         are based on matrix multiplications, a MatMul block is
+architectures for Transformers is highly desirable.                   designed. On the other hand, to execute nonlinear functions,
+   Recent works proposed hardware designs for executing               namely the Softmax, GELU, and Square Root for the
+some of the Transformer’s operations efficiently. However,            Normalization, our work deploys second-order polynomial
+they primarily use floating-point representation, which is            approximations and recursive implementation, which are based
+complex and expensive in terms of hardware resources. To              on the concepts from [11]. A top-level view of our proposed
+the best of our knowledge, there are no accelerators in               SwiftTron architecture is shown in Figure 5.
+prior works implementing the entire Transformer network                  The Transformer’s main parameters are the model
+using only integer computations and simple approximations             dimension d, the number of heads k, the sentence length m,
+for nonlinear operations. Still, the work in [24] presents            and the feed-forward dimension df f (usually two or four times
+an interesting hardware architecture for MHSA and FFN.                the value of d).
+
+
+
+                                                                  3
+A. Quantization and Scaling Factor Design
+                                                                                             REG           REG       REG       REG       SEL_mux      REG
+   Before going into detail of each component, it is important                                     8             8         8         8                    32
+
+
+
+
+                                                                                             /
+
+
+                                                                                                           /
+
+
+                                                                                                                     /
+
+
+                                                                                                                               /
+
+
+
+
+                                                                                                                                                      /
+to highlight that quantized values have their corresponding                              8                                                    32               32
+                                                                                     REG /   MAC           MAC       MAC       MAC            / REG            /
+scaling factors derived during the quantization process.
+   Formally, given a a floating-point value and qa its quantized                         8
+                                                                                     REG /   MAC           MAC       MAC       MAC
+                                                                                                                                              32
+                                                                                                                                              / REG
+                                                                                                                                                               32
+                                                                                                                                                               /
+value, the scaling factor Sa is defined such that a =
+Qa Sa . Scaling factors allow the transformations from floating                          2                                                    32               32
+                                                                                     REG /   MAC           MAC       MAC       MAC            / REG            /
+point to integer and vice versa, and determine the correct
+                                                                                         8                                                    32               32
+operation between two integers. For example, two numbers                             REG /   MAC           MAC       MAC       MAC            / REG            /
+with different scaling factors cannot be directly summed
+together, but an extra component is needed for the Residual                     Fig. 6. Architectural view of a 4 × 4 MatMul block with bias.
+Connection. Furthermore, the scaling factors are fundamental
+for computing the algorithm’s coefficients, especially in the                                                  b           c
+nonlinear functions. Some constraints on the scaling factor
+values are applied to have representable coefficients and to                                           q              Right Shift        Req(q)
+limit the risk of overflow. A scaling factor is a floating-point
+number that is not directly included in the architecture to avoid                Fig. 7. Architecture details of the Requantization (Req) unit.
+FP operators, but its value is fixed for each layer at design time.
+                                                                            C. Hardware Architecture of the Requantization Unit
+Another critical aspect to consider is the data representation in
+the architecture. The matrix multiplications are conducted with                A scaling factor change is necessary to reduce the precision
+INT8 inputs and INT32 accumulators. The nonlinear functions                 from 32 bits to 8 bits. To perform this transformation, the
+operate on INT32 to avoid excessive accuracy loss. Therefore,               Dyadic Numbers concept [32] is involved. Starting from the
+a Requantization block is needed to bring the INT32 values                  32-bit representation of a value a, denoted with its quantized
+back to INT8 as input to the subsequent MatMul operations.                  value qa and its quantization scale Sa such that a = qa Sa ,
+   Dealing with the scaling factor in linear operations is                  the final representation should be o = qo So with qo on 8 bits.
+straightforward. For instance, the multiplication between to                Hence, equalling a and o since the real value must remain
+numbers (a and b) with different scaling factors is defined as              unchanged, the formula is derived in Equation (1).
+a · b = qa Sa · qb Sb = (qa · qb )(Sa · Sb ). This property holds for                                                   Sa
+matrix multiplications (MatMul), since its resulting expression                               qa Sa = qo So −→ qo = qa                    (1)
+                                                                                                                        So
+is M atM ul(Sq) = S · M atM ul(q).
+   However, transformers contain several nonlinear operations,                 Remembering that the scaling factors are not strictly integers
+such as GELU, Softmax, and Layer Normalization, for which                   but can assume any real value, this expression cannot be
+this property does not hold. For this reason, these operations              implemented directly on integer-only resources. Hence, the
+can be either approximated using a second-order polynomial,                 scaling factor ratio is represented with a dyadic number, a
+as in the case of GELU and Softmax, or computed iteratively,                rational number in the format of b/2c , where b and c are two
+like for the square root of the Layer Normalization.                        integer numbers. The final expression is shown in Equation (2).
+                                                                                                  Sa           Sa       b
+B. Hardware Architecture of the MatMul Block                                             qo = qa     = qa DN ( ) = qa ∗ c            (2)
+                                                                                                  So           So      2
+   The MatMul block is extremely important since it is                        This convention also avoids the need to use dividers, as
+used extensively in the following designs. It is formed                     the required resources are only an INT32 multiplication and
+by #rows × #columns Multiply-and-Accumulate (MAC)                           a one-bit shifting, as shown in Figure 7.
+elements that, at every iteration, receive their corresponding
+row and column input and update the accumulator. Figure 6                   D. Hardware Architecture of the MHSA Unit
+reports an example with a 4 × 4 MAC array. After all the                       The MHSA block is responsible for computing the
+inputs are scanned, they store the final output that can be                 correspondent operation in a Transformer. A single head,
+read column-by-column by tuning the selector of the output                  whose architecture is shown in Figure 8, is composed of three
+multiplexer. In the following layers, several MatMul operations             MatMul blocks with inputs connected to Query, Keys, and
+are required with different dimensions, but depending on what               Values, and an Attention operator. Figure 9 shows an example
+type of Transformer workload to execute, these components                   of the complete MHSA architecture composed of 4 heads and
+can be shared and/or reused.                                                another MatMul block that generates the outputs.
+   The bias addition for the linear transformations can be                     The choice of the number of heads to be computed in
+incorporated into the component, like in this example. The bias             parallel depends on the available hardware resources. Different
+is added when reading the output matrix. Hence, a different                 architectural configurations can be designed, from processing
+value is added to each column. For multiplications that do not              one head at a time to computing all heads concurrently.
+require bias, this process can be ignored.                                  Therefore, data can be either processed concurrently or
+
+
+
+                                                                        4
+                                            WQ (d x d/k)                                                                                                                                              KT (d/k x m)                                                                       V (m x d/k)
+
+                                        WQ row (d/k elements) Bias Q                                                                                                                              KT row (m elements)                                                              V row (d/k elements)
+
+
+
+
+                                                                                                                                                                        Q column (m elements)
+
+
+
+
+                                                                                                                                                                                                                                                           Y column (m elements)
+                                                                                                                                                                                                                                 Scale   Softmax   Req
+                H column (m elements)
+
+
+                                                                        Req
+
+
+
+
+                                                                                                                                                         Q (m x d/k)
+                                                                                                                                                                                                                                 Scale   Softmax   Req
+                                                                        Req                                                                                                                            MatMul                                                                              MatMul
+                                               MatMul
+                                                                                                                                                                                                       (m x m)                                                                            (m x d/k)
+                                              (m x d/k)                                                                                                                                                                          Scale   Softmax   Req
+                                                                        Req
+                                                                                                                                                                                                                                 Scale   Softmax   Req
+                                                                        Req
+
+                                            WK (d x d/k)                                                                                                Fig. 10. Attention architecture, composed of MatMul, Scale, Softmax, and
+                                                                                                                                                        Requantization operators.
+                                        WK row (d/k elements) Bias K
+
+                                                                                                           Q                                                                                                                    q1            q2
+                H column (m elements)
+
+
+
+
+                                                                                                                            Y column (m elements)
+                                                                        Req                                          Req
+                                                                                                                                                                                                         qe          qpe
+                                                                                                                                                        q                                                                                          Shift                                        Softmax(q)
+  H (m x d)
+
+
+
+
+                                                                        Req                                          Req
+                                               MatMul
+                                                                                                 K      Attention
+                                              (m x d/k)                                                                                                                                                                     Polynomial Approx.
+                                                                        Req                                          Req                                                                        Max
+
+                                                                                                                                                                                                                           q3                                                      Acc
+
+
+
+
+                                                                                                                                                                       MSB
+                                                                        Req                                V         Req
+
+                                            WV (d x d/k)                                                                                                                                                                   q4
+                                                                                                                                                                       Max. Search                                              Exp. Computation                             Output Gener.
+                                        WV row (d/k elements) Bias V
+
+                                                                                                                                                        Fig. 11. Architecture of the Softmax operator. According to [11],
+                H column (m elements)
+
+
+
+
+                                                                        Req                                                                                                           2 c, q = bln2/S c, and q = b−1/q c, where
+                                                                                                                                                        q1 = bb/Spe c, q2 = bc/aSpe         3           e       4            3
+                                                                        Req
+                                                                                                                                                        Se is the scaling factor of the exponential computation input (relative to qe ),
+                                               MatMul                                                                                                   Spe is the scaling factor of the polynomial approximation input (relative
+                                              (m x d/k)                                                                                                 to qpe ) and a, b, c are the coefficient of the second-order polynomial that
+                                                                        Req
+                                                                                                                                                        approximates the function, i.e., a(x + b)2 + c. Therefore, q1,2,3,4 can be
+                                                                        Req                                                                             computed at design time and provided as constant values to the SwiftTron
+                                                                                                                                                        architecture.
+Fig. 8. Architecture details of a single head in the MHSA, composed of
+three MatMul blocks, performing computations on Query (Q), Key (K ),                                                                                    F. Hardware Architecture of the Softmax Unit
+and Value (V ) matrices, and one Attention block.
+                                                                                                                                                           Since the Softmax is performed along the rows of the Q ×
+                                                                                                                                                        K T matrix, m Softmax components are instantiated and work
+                                                                                                     WO (d x d)
+                                                                                                                                                        concurrently. A single Softmax operator is shown in Figure 11.
+                                                                                               WO row (d elements) BiasWO                               Its computation requires three phases, namely maximum
+                                                  Head                                                                                                  search, exponential computation, and output generation.
+                                                                       Y column (m elements)
+
+
+
+
+                                                                                                                                                           The implementation approach of the Softmax unit (see
+                                                  Head                                                                                                  Figure 12) aims at restricting the range of values in which
+                                                                                                      MatMul
+              H (m x d)
+                                                                                                      (m x d)                                           the exponential function needs to be computed. Following
+                                                  Head                                                                                                  the property described in Equation (3), as in the Softmax
+                                                                                                                                                        inputs are limited by their maximum value, subtracting
+                                                  Head                                                                                                  the maximum value leads to dealing with non-positive real
+                                                                                                                                                        numbers, which can be decomposed [11]. Consequently, the
+Fig. 9. Architecture details of the complete MHSA unit with multiple heads.                                                                             exponential function must be computed only for the restricted
+The example in the figure contains 4 heads and another MatMul block that                                                                                range of [−ln2, 0] and can be approximated with a second-
+generates the outputs.
+                                                                                                                                                        order polynomial.
+                                                                                                                                                                                                   i −xmax )
+sequentially by reusing the head blocks. Consequently, the                                                                                                  Sof tmax(xi ) = Pkexp(x i)
+                                                                                                                                                                                 exp(x )
+                                                                                                                                                                                         = Pkexp(x
+                                                                                                                                                                                                exp(x −x
+                                                                                                                                                                                                                                                                                                       (3)
+                                                                                                                                                                                                                                          j                                          j      max )
+computations of the final MatMul can be conducted with                                                                                                                                                                  j=1                         j=1
+
+multiple batches of data. Whenever it receives as input one                                                                                                It is evident that with this approximation, only simple
+head output (coming in order), it updates its accumulators.                                                                                             operators are involved, like a comparator for the maximum,
+                                                                                                                                                        adders, and multipliers. The most complex operator is the
+E. Hardware Architecture of the Attention Unit                                                                                                          divider, whose implementation consumes relatively more
+   The Attention architecture is shown in Figure 10. It is                                                                                              resources.
+composed of two plain MatMuls with a Softmax in between.
+The Scale simply consists of a division by the model                                                                                                    G. Hardware Architecture of the Feed-Forward Network Unit
+dimension d. If the value of d is a multiple of 2, it becomes a                                                                                           This sub-layer has two linear transformations separated
+simple shift operation. The Requantization is required to keep                                                                                          by an activation function. The transformations, implemented
+the input of the second MatMul to INT8.                                                                                                                 with MatMul blocks, are the biggest of the Transformer
+
+
+
+                                                                                                                                                    5
+Quantized                                 Max                               Non-Positive                                                                                  Max=q5            q6             q7                           q8
+                                                           𝑞𝑚𝑎𝑥
+ Intput 𝑞                              Computation                 𝑞𝑒       Real Number                             𝑞𝑒 = −𝑞𝑒 𝑙𝑛2 · 𝑙𝑛2 + 𝑞𝑝𝑒
+                                                                                                                                                                                                                        Sign   qerf
+                                     𝑞𝑒 = 𝑞 − 𝑞𝑚𝑎𝑥                         Decomposition                                 𝐼𝑛𝑡𝑒𝑔𝑒𝑟                              q    Abs         Clip                                                                        GELU(q)
+                                                                                                                                                                                                                      Inverter
+                                                 Range of 𝑞:      Range of 𝑞𝑒 :          Range of 𝑞𝑝𝑒 :                                                                                    Polynomial Approx.
+                                                  −ꝏ, +ꝏ            (−ꝏ, 0]                (−𝑙𝑛2,0]
+                                                                                                                                                                                      erf Computation                                 Output Gener.
+                                           Exponent                                                                          Accurate
+            exp(𝑞𝑒 )
+                                          Breakdown        (𝑒 𝑙𝑛2 ) −𝑞𝑒 /𝑙𝑛2     ·     exp(𝑞𝑝𝑒 )                            Polynomial
+                                                           Shift: 2𝐼𝑛𝑡𝑒𝑔𝑒𝑟           Exponential in                        Approximation                Fig. 14. Architecture of the GELU operator. According to [11], q5 = −b/S ,
+                                                                                     Limited Range                          of exp(𝑞𝑝𝑒 )                q6 = bb/Sc q7 = bc/aS 2 c, and q8 = b1/Serf c, where S is the scaling
+                                                                                                                                                        factor of the GELU input (relative to q ), Serf is the scaling factor of the
+Fig. 12. Approach used for manipulating the Softmax operator to allow                                                                                   error function output (relative to qerf ) and a, b, c are the coefficient of the
+a second-order polynomial approximation of the exponential function in a                                                                                second-order polynomial that approximates the function, i.e., a(x + b)2 + c.
+restricted range of values.                                                                                                                             Therefore, q5,6,7,8 can be computed at design time and provided as constant
+                                                                                                                                                        values to the SwiftTron architecture.
+                                            W0 (d x dff)                                                                W1 (dff x d)
+                                                                                                                                                                                      q9
+                                       W0 row (dff elements)    Bias b0                                             W1 row (d elements)   Bias b1
+                                                                                                                                                                                           n                                    Square Root
+                                                                                                                                                                         Acc                        =0?     FF         z
+                                                                                                                                                          q
+             X column (m elements)
+
+
+
+
+                                                                                            Y column (m elements)
+
+
+
+                                                                          GELU        Req
+                                                                                                                                                                                                                                             Xi+1   Sqrt(n)
+                                                                                                                                                                                                                >>1
+X (m x d)
+
+
+
+
+                                                                          GELU        Req                                                                         Reg
+                                             MatMul                                                                      MatMul
+                                             (m x dff)                                                                   (m x d)                                                               X0
+                                                                          GELU        Req                                                                                                                 Reg          >=?     FF      Valid         Reg
+                                                                                                                                                                                                                 Xi
+
+                                                                          GELU        Req
+                                                                                                                                                                                                                                                              LayerNorm(q)
+
+
+Fig. 13. Architecture of the Feed-Forward Network unit, composed of
+                                                                                                                                                        Fig. 15. Layer Normalization architecture, where the Square Root unit
+MatMul, GELU, and Requantization operators.
+                                                                                                                                                        implements a recursive algorithm. The V alid and z signals are flags for
+                                                                                                                                                        assisting the control unit with the correct timing.
+architecture, as df f is usually 4× the dimension d. The FFN
+architecture is depicted in Figure 13. The activation function
+used in our architecture is the GELU [14], which despite being                                                                                          in [33], also adopted in [11]. It is a recursive algorithm
+more complex, has better performances than the ReLU.                                                                                                    that needs multiple cycles to compute the output. It includes
+                                                                                                                                                        combinatorial operators and registers to store intermediate
+H. Hardware Architecture of the GELU Unit                                                                                                               values and break the loop.
+   The GELU operator, shown in Figure 14, contains the                                                                                                     It has a constant initial value, defined as x0 . At every
+computation of the error function (erf ). This nonlinear                                                                                                iteration, the partial result xi is compared to the partial result
+function is linearized through another second-order                                                                                                     of the next iteration xi+1 that is equal to (xi + xi /n)/2. Note
+polynomial with limited input. With this approximation, the                                                                                             that the division by 2 is implemented through a simple one-
+resulting operators are only adders and multipliers, with                                                                                               position right shift. The algorithm iterates until xi+1 is larger
+some sign-handling operations that complete the execution.                                                                                              than or equal to xi . When this happens, the final result is saved
+                                                                                                                                                        into the dedicated register. Since the number of cycles needed
+I. Hardware Architecture of the Residual Connection and
+                                                                                                                                                        is unknown a priori, the V alid and z signals are flags for
+Layer Normalization Units
+                                                                                                                                                        assisting the control unit and generate the correct timing. In
+   Since the MHSA and FFN are residual blocks, their outputs                                                                                            the special case when the square root input is zero, the output
+are added to the original inputs. As we are dealing with                                                                                                goes directly to zero, and no iterations are needed.
+quantized values, the two addends need to have the same
+scaling factor before being added together. This transformation                                                                                         J. Hardware Architecture of the Control Unit
+is achieved using a Dyadic unit, already discussed in the                                                                                                  At each stage of the Transformers’ process, the control unit
+Requantization unit (recall Equation (2)), implemented with                                                                                             generates different control signals for all the components of
+a multiplication by a coefficient and a right-shifting. It is a                                                                                         the SwiftTron architecture, according to the operations needed.
+combinatorial block that is replicated by the number of rows,                                                                                           Its functionality is depicted in Figure 16. For the three major
+as it receives one column at a time coming from the previous                                                                                            operations, which are MHSA, LayerNorm, and FFN, dedicated
+sub-blocks.                                                                                                                                             Finite State Machines (FSMs) generate the respective control
+   After the residual connection, the Layer Normalization                                                                                               signals. A set of handshake signals (e.g., Start, Done, V alid)
+(LayerNorm) is required. Its architecture is depicted in                                                                                                is devised to interact between different FSMs and guarantee
+Figure 15. Similarly to the Softmax component, since                                                                                                    the correct timing of the operations in all stages of the
+the LayerNorm operation works on the row elements, d                                                                                                    Transformers’ inference.
+instantiations are needed. Moreover, it is composed of three
+                                                                                                                                                          IV. E VALUATION OF OUR S WIFT T RON A RCHITECTURE
+phases, the mean value calculation, the standard deviation
+calculation, and the output generation.                                                                                                                 A. Experimental Setup
+   The only nonlinear operation is the square root, which                                                                                                  We implement the complete design of our SwiftTron
+is implemented using an iterative algorithm as proposed                                                                                                 architecture in RTL (VHDL) and evaluate it for the
+
+
+
+                                                                                                                                                    6
+                                         Control Unit                  Outputs                                          TABLE I
+                  Clock                                                                          S UMMARY OF SYNTHESIS RESULTS OF OUR PROPOSED SwiftTron
+                                           MHSA FSM             MHSA control signals
+                                                                                                                    ARCHITECTURE .
+                                         Handshake signals
+                  Reset                 LayerNorm FSM           LayerNorm ctrl signals          Clock Frequency       143 M Hz          Technology Node       65 nm
+                                         Handshake signals                                    Power Consumption       33.64 W                 Area          273.0 mm2
+               Other Inputs
+             Operations’ types              FFN FSM             FFN control signals
+             Operations’ sizes
+                                                                                                                           TABLE II
+Fig. 16. Functionality of the control unit in our SwiftTron architecture,                      ACCURACY AND INFERENCE LATENCY FOR RO BERTA - BASE AND
+composed of dedicated Finite State Machines for MHSA, LayerNorm, and                            RO BERTA - LARGE MODELS ON THE STT-2 TASK OF THE GLUE
+FFN operations.                                                                              BENCHMARK WITH SEQUENCE LENGTH m = 256 AND FOR D EI T-S ON
+                                                                                             THE I MAGE N ET DATASET WITH RESOLUTION 224 × 224 EXECUTED ON
+                                                                                               OUR SwiftTron ARCHITECTURE . T HE LAST COLUMN REPORTS THE
+       Python              VHDL           Logic Synthesis (Synopsys           Area              SPEEDUP W. R . T. THEIR EXECUTION ON THE RTX 2080 T I GPU.
+        files               files             Design Compiler)               Reports
+                                                                                                       Model              Accuracy     Latency       Speedup w.r.t. GPU
+       Software-Level Simulation                   Gate-Level         Initial Power           RoBERTa-base on STT-2        95.2%       1.83 ms             3.81×
+        (HuggingFace + PyTorch)                     Netlist            Estimation             RoBERTa-large on STT-2       96.4%      45.70 ms             3.90×
+                                                                                                 DeiT-S on ImageNet        79.11%      1.13 ms             3.58×
+                 Software           Functional Simulation (Mentor             Power
+                                        Graphics QuestaSim)
+    Validation
+
+
+
+
+                 Prediction                                                  Reports
+                                                                                             simulated to validate its outputs compared to the software-
+                 Hardware            .saif Files         Power Simulation (Synopsys
+                 Prediction          .vcd Files              Design Compiler)
+                                                                                             level implementation of [11]. Area and power consumption
+                                                                                             have been evaluated based on the reports obtained by the
+Fig. 17. Experimental setup and tool flow for conducting the experiments.
+                                                                                             Synopsys Design Compiler tool, while the latency has been
+                                                                                             measured with a cycle-accurate simulator3 . Table I summarizes
+                                                                                             the key results obtained from the synthesis. Table II reports
+RoBERTa architecture [34] on the GLUE benchmark [35]                                         the accuracy and latency of different Transformer models
+and for the DeiT [36] on the ImageNet dataset [37]. We                                       executed on our SwiftTron architecture and the speedup of
+synthesize the SwiftTron architecture in a 65 nm CMOS                                        our accelerator compared to an Nvidia GeForce RTX 2080
+technology node using the ASIC design flow with the                                          Ti GPU with CUDA 10. Our experiments run more than 3×
+Synopsys Design Compiler. We conduct functional and                                          faster than the GPU implementations.
+timing validation through gate-level simulations using Mentor
+                                                                                             C. Area and Power Breakdown
+Graphics QuestaSim. With the synthesized netlist, we obtain
+area, power, and performance of our design. We also run the                                     The total values of the area and power consumption of the
+inference on an Nvidia GeForce RTX 2080 Ti GPU for latency                                   complete SwiftTron architecture are reported in the respective
+comparison.                                                                                  lines of Table I, while Figure 18 analyzes in detail the
+   For validation, we use the pre-trained Transformer models                                 breakdown for each component. It is evident that the MatMul
+from the HuggingFace library [38], and implement them on                                     block is responsible for the majority (55%) of the area of the
+the PyTorch framework using the quantization algorithms of                                   entire architecture. The difference between MatMul and other
+I-BERT [11]. The complete flow is shown in Figure 17, where                                  components becomes even larger for the power consumption.
+the grey boxes are the inputs, the orange boxes are the outputs,                             While the Softmax unit occupies 17% of the total area, its
+and the green boxes represent the main tools used. Note that                                 contribution to the total power is only 14%. An even more
+this hardware design and validation flow are well-adopted by                                 significant difference is noted for the LayerNorm unit, which
+the hardware design community.                                                               occupies 25% area, but its power consumption is 6%. As
+                                                                                             expected, the GELU unit is a small component with only 3%
+B. SwiftTron Synthesis Results                                                               area and 1% power consumption.
+   For evaluating the complete SwiftTron design, we evluate the                              D. Comparison with Related Works
+architecture with d = 768, k = 12, m = 256, and df f = 3072,
+                                                                                                While it is known that a specialized accelerator brings
+to efficiently execute the RoBERTa-base architecture [34].
+                                                                                             immense advantages compared to executing the same task on
+Note that these values are arbitrary parameters in our design
+                                                                                             a general-purpose hardware device, e.g., CPU or GPU, it is
+and can be tuned during design time to support the execution
+                                                                                             difficult to compare metrics like power and performance across
+of different Transformer architectures. The clock period has
+                                                                                             completely different hardware platforms of the related works,
+been set to 7 ns, which corresponds to a clock frequency
+                                                                                             which include GPUs, FPGAs, and other ASIC architectures
+of ≈ 143 M Hz. To comply with the timing requirements,
+                                                                                             synthesized for different technology nodes. Hence, we identify
+the computations of the Softmax and LayerNorm units have
+been partitioned into three pipeline stages. Each component                                    3 The simulator considers the worst-case scenario in terms of clock cycles
+
+of the SwiftTron architecture has been tested separately and                                 computed by the square root operator of the LayerNorm unit.
+
+
+
+                                                                                         7
+                                                           TABLE III
+                   S UMMARY OF COMPARISONS BETWEEN THE RELATED WORKS AND OUR PROPOSED SwiftTron ARCHITECTURE .
+
+              Work                   HW Implementation              Bit-width       Complete Architecture        Nonlinear Function Computation
+         OPTIMUS [6]                    3 ASIC 28 nm                 INT16                    7 No                             7 N/A
+             A3 [7]                     3 ASIC 40 nm                 3 INT8                   7 No                   3 Integers (approximated)
+         FTRANS [31]                    3 Xilinx FPGA                INT16                   3 Yes                      7 Integers using FFT
+          Lu et al. [24]                3 Xilinx FPGA                3 INT8                   7 No                   3 Integers (approximated)
+         EFA-Trans [29]                 3 Xilinx FPGA                3 INT8                  3 Yes                             7 LUT
+         FQ-BERT [30]                   3 Xilinx FPGA                3 INT8                  3 Yes                             7 LUT
+          Lin et al. [8]               7 TITAN V GPU                 3 INT8                  3 Yes                             7 FP32
+          I-BERT [11]                   7 Tesla T4 GPU               3 INT8                  3 Yes                   3 Integers (approximated)
+           I-ViT [21]                7 RTX 2080 Ti GPU               3 INT8                  3 Yes                   3 Integers (approximated)
+     Transformer Engine [9]    3 ASIC 4 nm (inside H100 GPU)          7 FP8                  3 Yes                         7 FP16 / FP32
+        SwiftTron (ours)                3 ASIC 65 nm                 3 INT8                   3 Yes                 3 Integers (approximated)
+
+
+
+                                                                                                          V. C ONCLUSION
+                                                                                  In this paper, we present SwiftTron, a specialized accelerator
+                                                                               for Transformers that executes all the operations, including
+                                                                               the nonlinear operations, in integer arithmetic. The correct
+                                                                               computations between integers are achieved through a
+                                                                               specialized quantization scheme that accounts for diverse
+                                                                               scaling factors. Dedicated designs implement approximated
+                                                                               versions of the nonlinear units, like Softmax, GELU, and
+                                                                               Layer Normalization. The SwiftTron architecture synthesized
+                                                                               using the ASIC design flow shows efficient area, power, and
+                      (a)                        (b)
+                                                                               performance while complying with all the desired features for
+                                                                               a Transformer accelerator. Our design and thorough analyses
+Fig. 18. (a) Area and (b) power breakdown of our SwiftTron architecture.
+                                                                               pave the way for future developments of efficient Transformer
+                                                                               architectures.
+key features of a hardware architecture for Transformers
+that push its efficiency to the upper boundary. Not only the                                           ACKNOWLEDGMENT
+hardware device on which it is implemented is important, but
+                                                                                 This work has been supported in part by the Doctoral
+also the bit-width plays a key role in determining its energy
+                                                                               College Resilient Embedded Systems, which is run jointly by
+efficiency. This is because even simple operators like adders
+                                                                               the TU Wien’s Faculty of Informatics and the UAS Technikum
+and multipliers are relatively lightweight when implemented
+                                                                               Wien. This work was also supported in parts by the NYUAD’s
+using integer arithmetic and low bit-width, like for INT8. On
+                                                                               Research Enhancement Fund (REF) Award on “eDLAuto:
+the other hand, their floating-point implementation incurs a
+                                                                               An Automated Framework for Energy-Efficient Embedded
+significant complexity overhead.
+                                                                               Deep Learning in Autonomous Systems”, and by the NYUAD
+   Table III summarizes the comparison between our SwiftTron
+                                                                               Center for Artificial Intelligence and Robotics (CAIR), funded
+architecture and the related works, considering these important
+                                                                               by Tamkeen under the NYUAD Research Institute Award
+features for a hardware architecture for Transformers. From
+                                                                               CG010.
+the table, it is clear that our work complies with all the
+requirements, while all the related works have at least one
+                                                                                                            R EFERENCES
+missing feature. Some works [8] [11] [21] implement their
+design on GPUs, other works [6] [7] [24] accelerate only                        [1] M. Shafique, T. Theocharides, C. Bouganis, M. A. Hanif, F. Khalid,
+part of a complete Transformer, and other works do not                              R. Hafiz, and S. Rehman, “An overview of next-generation
+                                                                                    architectures for machine learning: Roadmap, opportunities and
+use efficient computations for their nonlinear functions. The                       challenges in the iot era,” in 2018 Design, Automation & Test in Europe
+design proposed in [31] uses integer computations, but its                          Conference & Exhibition, (DATE), pp. 827–832, IEEE, 2018.
+complexity is high due to the presence of FFT transforms. The                   [2] A. Marchisio, M. A. Hanif, F. Khalid, G. Plastiras, C. Kyrkou,
+architectures presented in [29] [30] use LUTs for computing                         T. Theocharides, and M. Shafique, “Deep learning for edge
+                                                                                    computing: Current trends, cross-layer optimizations, and open
+some nonlinear operations, while the works in [8] [9] performs                      research challenges,” in 2019 IEEE Computer Society Annual
+the nonlinear computations using FP16 or FP32 arithmetics.                          Symposium on VLSI (ISVLSI), pp. 553–559, IEEE, 2019.
+
+
+
+                                                                           8
+ [3] M. Capra, B. Bussolino, A. Marchisio, M. Shafique, G. Masera, and              [20] W. Fedus, B. Zoph, and N. Shazeer, “Switch transformers: Scaling to
+     M. Martina, “An updated survey of efficient hardware architectures                  trillion parameter models with simple and efficient sparsity,” CoRR,
+     for accelerating deep convolutional neural networks,” Future Internet,              vol. abs/2101.03961, 2021.
+     vol. 12, no. 7, p. 113, 2020.                                                  [21] Z. Li and Q. Gu, “I-vit: Integer-only quantization for efficient vision
+ [4] M. Shafique, A. Marchisio, R. V. W. Putra, and M. A. Hanif, “Towards                transformer inference,” CoRR, vol. abs/2207.01405, 2022.
+     energy-efficient and secure edge AI: A cross-layer framework ICCAD             [22] A. Dosovitskiy, L. Beyer, A. Kolesnikov, D. Weissenborn, X. Zhai,
+     special session paper,” in IEEE/ACM International Conference On                     T. Unterthiner, M. Dehghani, M. Minderer, G. Heigold, S. Gelly,
+     Computer Aided Design, ICCAD 2021, Munich, Germany, November                        J. Uszkoreit, and N. Houlsby, “An image is worth 16x16 words:
+     1-4, 2021, pp. 1–9, IEEE, 2021.                                                     Transformers for image recognition at scale,” in 9th International
+ [5] S. Dave, A. Marchisio, M. A. Hanif, A. Guesmi, A. Shrivastava,                      Conference on Learning Representations (ICLR), 2021.
+     I. Alouani, and M. Shafique, “Special session: Towards an agile design         [23] M. Capra, B. Bussolino, A. Marchisio, G. Masera, M. Martina, and
+     methodology for efficient, reliable, and secure ML systems,” in 40th                M. Shafique, “Hardware and software optimizations for accelerating
+     IEEE VLSI Test Symposium, VTS 2022, San Diego, CA, USA, April                       deep neural networks: Survey of current trends, challenges, and the
+     25-27, 2022, pp. 1–14, IEEE, 2022.                                                  road ahead,” IEEE Access, vol. 8, pp. 225134–225180, 2020.
+ [6] J. Park, H. Yoon, D. Ahn, J. Choi, and J. Kim, “OPTIMUS:                       [24] S. Lu, M. Wang, S. Liang, J. Lin, and Z. Wang, “Hardware
+     optimized matrix multiplication structure for transformer neural                    accelerator for multi-head attention and position-wise feed-forward
+     network accelerator,” in Proceedings of Machine Learning and Systems                in the transformer,” in 33rd IEEE International System-on-Chip
+     2020 (MLSys), 2020.                                                                 Conference (SoCC), pp. 84–89, IEEE, 2020.
+ [7] T. J. Ham, S. Jung, S. Kim, Y. H. Oh, Y. Park, Y. Song, J. Park,               [25] H. Wang, Z. Wu, Z. Liu, H. Cai, L. Zhu, C. Gan, and S. Han,
+                                                                                         “HAT: hardware-aware transformers for efficient natural language
+     S. Lee, K. Park, J. W. Lee, and D. Jeong, “A3 : Accelerating
+                                                                                         processing,” in Proceedings of the 58th Annual Meeting of the
+     attention mechanisms in neural networks with approximation,” in IEEE
+                                                                                         Association for Computational Linguistics (ACL), pp. 7675–7688,
+     International Symposium on High Performance Computer Architecture
+                                                                                         2020.
+     (HPCA), pp. 328–341, 2020.
+                                                                                    [26] H. Wang et al., Efficient algorithms and hardware for natural language
+ [8] Y. Lin, Y. Li, T. Liu, T. Xiao, T. Liu, and J. Zhu, “Towards fully 8-bit            processing. PhD thesis, Massachusetts Institute of Technology, 2020.
+     integer inference for the transformer model,” in Proceedings of the            [27] A. Bhandare, V. Sripathi, D. Karkada, V. Menon, S. Choi, K. Datta, and
+     Twenty-Ninth International Joint Conference on Artificial Intelligence              V. Saletore, “Efficient 8-bit quantization of transformer neural machine
+     (IJCAI), pp. 3759–3765, 2020.                                                       language translation model,” CoRR, vol. abs/1906.00532, 2019.
+ [9] “Nvidia h100 tensor core gpu architecture whitepaper,”                         [28] G. Prato, E. Charlaix, and M. Rezagholizadeh, “Fully quantized
+     https://resources.nvidia.com/en-us-tensor-core/gtc22-whitepaper-                    transformer for machine translation,” in Findings of the Association
+     hopper.                                                                             for Computational Linguistics (EMNLP), pp. 1–14, 2020.
+[10] G. Marcus, P. Hinojosa, A. Avila, and J. Nolazco-FIores, “A fully              [29] X. Yang and T. Su, “Efa-trans: An efficient and flexible acceleration
+     synthesizable single-precision, floating-point adder/substractor and                architecture for transformers,” Electronics, vol. 11, no. 21, 2022.
+     multiplier in vhdl for general and educational use,” in Proceedings of         [30] Z. Liu, G. Li, and J. Cheng, “Hardware acceleration of fully
+     the Fifth IEEE International Caracas Conference on Devices, Circuits                quantized BERT for efficient natural language processing,” in Design,
+     and Systems, 2004., vol. 1, pp. 319–323, 2004.                                      Automation & Test in Europe Conference & Exhibition (DATE),
+[11] S. Kim, A. Gholami, Z. Yao, M. W. Mahoney, and K. Keutzer, “I-                      pp. 513–516, IEEE, 2021.
+     BERT: integer-only BERT quantization,” in Proceedings of the 38th              [31] B. Li, S. Pandey, H. Fang, Y. Lyv, J. Li, J. Chen, M. Xie, L. Wan,
+     International Conference on Machine Learning (ICML), pp. 5506–                      H. Liu, and C. Ding, “FTRANS: energy-efficient acceleration of
+     5518, 2021.                                                                         transformers using FPGA,” in ACM/IEEE International Symposium
+[12] A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N.                    on Low Power Electronics and Design (ISLPED), pp. 175–180, ACM,
+     Gomez, L. Kaiser, and I. Polosukhin, “Attention is all you need,” in                2020.
+     Advances in Neural Information Processing Systems 30 (NeurIPS),                [32] Z. Yao, Z. Dong, Z. Zheng, A. Gholami, J. Yu, E. Tan, L. Wang,
+     pp. 5998–6008, 2017.                                                                Q. Huang, Y. Wang, M. W. Mahoney, and K. Keutzer, “HAWQ-
+[13] V. Nair and G. E. Hinton, “Rectified linear units improve restricted                V3: dyadic neural network quantization,” in Proceedings of the 38th
+     boltzmann machines,” in Proceedings of the 27th International                       International Conference on Machine Learning (ICML), pp. 11875–
+     Conference on Machine Learning (ICML), pp. 807–814, 2010.                           11886, 2021.
+[14] D. Hendrycks and K. Gimpel, “Bridging nonlinearities and                       [33] C. P. Richard Crandall, Prime Numbers: A Computational Perspective,
+     stochastic regularizers with gaussian error linear units,” CoRR,                    vol. 182. Springer New York, NY, 2006.
+     vol. abs/1606.08415, 2016.                                                     [34] Y. Liu, M. Ott, N. Goyal, J. Du, M. Joshi, D. Chen, O. Levy, M. Lewis,
+[15] M. Dehghani, S. Gouws, O. Vinyals, J. Uszkoreit, and L. Kaiser,                     L. Zettlemoyer, and V. Stoyanov, “Roberta: A robustly optimized
+     “Universal transformers,” in 7th International Conference on Learning               BERT pretraining approach,” CoRR, vol. abs/1907.11692, 2019.
+     Representations (ICLR), 2019.                                                  [35] A. Wang, A. Singh, J. Michael, F. Hill, O. Levy, and S. R. Bowman,
+[16] J. Devlin, M. Chang, K. Lee, and K. Toutanova, “BERT: pre-training                  “GLUE: A multi-task benchmark and analysis platform for natural
+     of deep bidirectional transformers for language understanding,” in                  language understanding,” in 7th International Conference on Learning
+     Proceedings of the 2019 Conference of the North American Chapter                    Representations (ICLR), 2019.
+     of the Association for Computational Linguistics: Human Language               [36] H. Touvron, M. Cord, M. Douze, F. Massa, A. Sablayrolles, and
+     Technologies (NAACL-HLT), pp. 4171–4186, 2019.                                      H. Jégou, “Training data-efficient image transformers & distillation
+                                                                                         through attention,” in Proceedings of the 38th International Conference
+[17] T. B. Brown, B. Mann, N. Ryder, M. Subbiah, J. Kaplan, P. Dhariwal,
+                                                                                         on Machine Learning (ICML), pp. 10347–10357, 2021.
+     A. Neelakantan, P. Shyam, G. Sastry, A. Askell, S. Agarwal,
+                                                                                    [37] A. Krizhevsky, I. Sutskever, and G. E. Hinton, “Imagenet classification
+     A. Herbert-Voss, G. Krueger, T. Henighan, R. Child, A. Ramesh, D. M.
+                                                                                         with deep convolutional neural networks,” in Advances in Neural
+     Ziegler, J. Wu, C. Winter, C. Hesse, M. Chen, E. Sigler, M. Litwin,
+                                                                                         Information Processing Systems 25 (NeurIPS), pp. 1106–1114, 2012.
+     S. Gray, B. Chess, J. Clark, C. Berner, S. McCandlish, A. Radford,
+                                                                                    [38] T. Wolf, L. Debut, V. Sanh, J. Chaumond, C. Delangue, A. Moi,
+     I. Sutskever, and D. Amodei, “Language models are few-shot learners,”
+                                                                                         P. Cistac, T. Rault, R. Louf, M. Funtowicz, J. Davison, S. Shleifer,
+     in Advances in Neural Information Processing Systems 33 (NeurIPS),
+                                                                                         P. von Platen, C. Ma, Y. Jernite, J. Plu, C. Xu, T. L. Scao, S. Gugger,
+     2020.
+                                                                                         M. Drame, Q. Lhoest, and A. M. Rush, “Transformers: State-of-
+[18] S. Wang, B. Z. Li, M. Khabsa, H. Fang, and H. Ma, “Linformer: Self-                 the-art natural language processing,” in Proceedings of the 2020
+     attention with linear complexity,” CoRR, vol. abs/2006.04768, 2020.                 Conference on Empirical Methods in Natural Language Processing:
+[19] Z. Liu, Y. Lin, Y. Cao, H. Hu, Y. Wei, Z. Zhang, S. Lin, and                        System Demonstrations, pp. 38–45, 2020.
+     B. Guo, “Swin transformer: Hierarchical vision transformer using
+     shifted windows,” in 2021 IEEE/CVF International Conference on
+     Computer Vision (ICCV), pp. 9992–10002, IEEE, 2021.
+
+
+
+                                                                                9
+

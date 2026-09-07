@@ -1,11 +1,29 @@
 \section{Methodology}
 \label{sec:methodology}
 
-\textsc{Proteus} separates three concerns that are usually entangled: what an
+\begin{figure}[t]
+  \centering
+  \input{figures/methodology/aequitas_flow}
+  \caption{Overview of the \projectname flow. The input remains a PyTorch
+  transformer model. Inside the compiler, \projectname represents multiple
+  specialized realizations for each relevant operation, evaluates them for the
+  target FPGA, and selects a model-wide mapping that satisfies the user
+  objectives and constraints.}
+  \label{fig:aequitas-flow}
+\end{figure}
+
+\projectname separates three concerns that are usually entangled: what an
 operator means, how it may be realized, and what a realization costs on a given
 device. The first is fixed by the quantized model, the second is a finite
 enumerable space, and the third is supplied by a cost model whose provenance is
 retained. Selection is then an ordinary search over legal candidates.
+
+Figure~\ref{fig:aequitas-flow} summarizes this separation. The frontend keeps
+the input model in its original PyTorch form and derives a canonical
+representation of its transformer operations. \projectname then exposes specialized
+realization alternatives, evaluates their target-specific costs, and selects a
+compatible set of choices across the model before lowering the selected mapping
+to an FPGA implementation.
 
 \subsection{One intermediate representation, one verification}
 
@@ -72,16 +90,14 @@ A cost model maps an operation and a schedule to an estimate, or to nothing.
 That second possibility is the design's load-bearing property. An analytical
 model that always returns a number will silently rank a configuration it has
 never seen against configurations it has, and the resulting selection looks
-identical to a well-founded one. \textsc{Proteus} instead treats an absent estimate
+identical to a well-founded one. \projectname instead treats an absent estimate
 as a first-class outcome: a candidate with no estimate is reported as such, and
 never assigned an optimistic default.
 
 The concrete model used here is a recorded one, holding exact schedule to cost
 records suitable for measured or calibrated data. This is a deliberate
-restriction. Section~\ref{sec:motivation} showed that a group size measured
-under one weight residency is actively misleading under another, so
-interpolation across the schedule space is precisely the operation the data
-does not support.
+restriction: an estimate is used only when its provenance supports the mapping
+decision it informs, rather than being inferred by an optimistic interpolation.
 
 \subsection{Selection}
 

@@ -1,0 +1,808 @@
+EdgeLLM: A Highly Efficient CPU-FPGA Heterogeneous
+     Edge Accelerator for Large Language Models
+                    Mingqiang Huang, Ao Shen, Kai Li, Haoxiang Peng, Boyu Li, Yupeng Su, Hao Yu*
+
+Abstract- The rapid advancements in artificial intelligence (AI),              Since 2017, Transformer algorithm has rapidly become a
+particularly the Large Language Models (LLMs), have                        dominant force in the field of artificial intelligence in terms of
+profoundly affected our daily work and communication forms.                both NLP and CV research field [4-6]. By introducing the self-
+However, it is still a challenge to deploy LLMs on resource-               attention mechanism, Transformer altered traditional sequence
+constrained edge devices (such as robots), due to the intensive
+computation requirements, heavy memory access, diverse
+                                                                           modeling methods, no longer relying on convolutional neural
+operator types and difficulties in compilation. In this work, we           networks (CNNs) or recurrent neural networks (RNNs) for
+proposed EdgeLLM to address the above issues. Firstly, focusing            feature extraction and sequence handling. This innovation not
+on the computation, we designed mix-precision processing                   only enhanced the parallelization capabilities of models,
+element array together with group systolic architecture, that can          making the training of large-scale models possible, but also
+efficiently support both FP16*FP16 for the MHA block (Multi-               significantly improved model performance.
+Head Attention) and FP16*INT4 for the FFN layer (Feed-                         Following the success of Transformer, researchers began to
+Forward Network). Meanwhile specific optimization on log-scale             explore even larger models, which typically have billions or
+structured weight sparsity, has been used to further increase the
+                                                                           more parameters, known as 'large language models' [9-11]. For
+efficiency. Secondly, to address the compilation and deployment
+issue, we analyzed the whole operators within LLM models and               example, the GPT (Generative Pre-trained Transformer) series
+developed a universal data parallelism scheme, by which all of             of models from OpenAI, has showcased ability to understand
+the input and output features maintain the same data shape,                and generate high-quality human language [11]. Nowadays,
+enabling to process different operators without any data                   the large language models have begun integrating with other
+rearrangement. Then we proposed an end-to-end compiler to                  modalities such as vision and audio, showing capable of
+map the whole LLM model on CPU-FPGA heterogeneous system                   outstanding performance in cross-domain task. This interactive
+(AMD Xilinx VCU128 FPGA). The accelerator achieves 1.91×                   capability makes AI assistants, chatbots, and virtual agents
+higher throughput and 7.55× higher energy efficiency than the              more human-like and efficient [12-15]. In summary, large
+commercial GPU (NVIDIA A100-SXM4-80G). When compared
+                                                                           language models not only enhance AI's language processing
+with state-of-the-art FPGA accelerator of FlightLLM, it shows
+10-24% better performance in terms of HBM bandwidth                        capabilities but also advance broader technological progress in
+utilization, energy efficiency and LLM throughput.                         AI, bringing revolutionary changes to industries such as
+                                                                           education, entertainment, healthcare, and business.
+  Index Terms—Large Language Model, AI Accelerator                             Nonetheless, the prevailing trend in contemporary AI
+                                                                           accelerator architectures, especially those geared towards the
+                       I. INTRODUCTION                                     demands of large language models, predominantly relies on the
+    Artificial Intelligence has captured keen interest and                 GPU paradigm. This conventional design, while powerful,
+worldwide attention in the past ten years [1-5]. This is mainly            exhibits inherent limitations that render it less than ideal for
+associated with three pivotal advancements: First is the                   deployment on edge devices. The constraints imposed by the
+exponential escalation in computational prowess, which                     GPU architecture, such as high power consumption and
+mainly attributable to GPU; Second is the evolution of AI                  extensive computational overhead, pose significant challenges
+algorithm [4-6], especially the convolutional neural networks              to the practicality and efficiency of implementing AI
+for computer vision (CV), and the recurrent neural networks                capabilities at the network's periphery. Despite its attributes of
+for natural language processing (NLP); Third is the AI big data            high flexibility and high-performance capabilities in specific
+[7,8], which serves as the foundational support for the training           tasks, FPGA, a crucial component of heterogeneous computing,
+of AI models, fueling their precision and efficacy. These                  receives scant mention. The FPGA based implementation of
+factors have coalesced to drive a transformative era in AI.                LLM holds considerable promise for substantially enhancing
+                                                                           computational efficiency and performance [16-20]. However,
+  This work was supported by STI 2030-Major Projects (2022ZD0210600),
+                                                                           several critical challenges remain to be effectively addressed.
+National Natural Science Foundation of China (NSFC) (Grant No. 92464102,       The first challenge within LLM is the heavy computation
+62034007), Natural Science Foundation of Guangdong Province (Grant         and memory access [21, 22]. Large language models often
+2023B1515020051), Shenzhen Science and Technology Program (Grant No.       contain billions of parameters in matrix-matrix multiplication
+JCYJ20200109115210307). (Corresponding author: Hao Yu)
+  Mingqiang Huang and Ao Shen contribute equally in this work.
+                                                                           (MatMUL) or vector-matrix multiplication (VMM). We often
+  Mingqiang Huang is with Shenzhen Institute of Advanced Technology,       refer to a model as LLM-6B or LLM-7B, where 6B or 7B
+Chinese Academy of Sciences, Shenzhen 518055, China.                       denotes the number of weight parameters in the matrix
+  Ao Shen, Kai Li, Haoxiang Peng, Boyu Li, Yupeng Su and Hao Yu are        multiplications. The sheer volume of parameters translates into
+with School of Microelectronics, Southern University of Science and
+Technology, Shenzhen 518055, China.(yuh3@sustech.edu.cn)
+                                                                           extensive memory requirements, making it difficult to fit these
+    Fig. 1. (a) Architecture of the Transformer network and challenges in hardware design for Transformer-like accelerator. (b) Proposed CPU-FPGA
+ heterogeneous acceleration system for the large language model.
+
+
+
+models into the memory of standard hardware. To address such                hardware components tailored to the unique requirements of
+issue, several strategies have been developed, such as model                both sparse and INT4 quantized models. On the other hand, in
+pruning and quantization. Existing solutions typically quantize             the MHA (Multi-Head Attention) block, KVcache is
+these weight parameters to INT4 format [21]. However, to                    dynamically generated as activation data, thus the matrix
+ensure computational accuracy, the activation functions in the              multiplication involving KVcache requires FP16*FP16 format.
+model remain in FP16 format. Therefore, the system requires                 Therefore, it is highly desired to design mix-precision
+matrix multiplications using FP16*INT4 format in the                        computation elements for the acceleration of LLMs.
+FFN(Feed-Forward Neural Network) layers. Besides, despite                       Another challenge lies in the compilation system,
+its theoretical advantages, sparse representation techniques                specifically addressing the vast number of operators and
+have yet to gain widespread traction within the industry                    optimizing the linkage between them, which is crucial for
+[23,24]. As such, there exists a clear opportunity of specialized           enhancing computational speed [25]. Current AI chips grapple
+with the issue of non-uniform data formats for different             1.   We analyzed the computational requirements of FFN
+operators, particularly when dealing with deep learning models.           (Feed-Forward Network) and MHA (Multi-Head
+These models usually consist of a series of diverse operators:            Attention), and proposed high efficiency mix-precision
+CNN networks predominantly utilize linear operations such as              computation unit together with group systolic architecture.
+Matrix Multiplication, Convolution and Pooling operators [2];             Besides, log-scale structured-sparsity together with the
+while the Transformer networks heavily rely on complex                    block-level quantization method are proposed to balance
+nonlinear operations such as Layer Normalization, Multi-Head              the hardware efficiency and algorithm accuracy.
+Attention Mechanisms (MHA), Embedding Lookups and                    2.   We analyzed the compilation requirements in LLM and
+Positional Encoding [4,5]. Each operator potentially requires             devised unified and universal data format for all of the
+distinct data formats to achieve optimal computational                    operator and all of the high-dimensional tensor structures
+efficiency. For instance, convolutional layers might prefer the           within AI algorithms, enabling the system to execute the
+NHWC format (batch size, height, width, channels) or the                  operators swiftly and without any data rearrangement.
+NCHW format (batch size, channels, height, width). While in          3.   We developed end-to-end compilation scheme, in which
+Transformer-like network, the diverse operators will bring                dynamic compilation is used for different input token
+more complex data format requirements, especially for those               length, and instruction pipeline strategy is used to reduce
+operators in MHA, which requires different operations for                 latency. The scheme can dynamically compile all of the
+different Heads. The absence of a standardized data format in             operators and map the whole model on CPU-FPGA
+LLM means that when data transitions from one operator to                 heterogeneous system.
+another, it often necessitates format transformations such as        4.   Finally, the whole design has been successfully deployed
+reshaping and matrix transposition. These additional                      on AMD Xilinx VCU128 FPGA. Our result achieves
+operations not only add to the computational load and consume             1.91× higher throughput and 7.55× higher energy
+precious computational resources but also introduce extra time            efficiency than GPU, and 10~24% higher performance
+lags, thereby reducing the overall system efficiency and                  than state-of-the-art FPGA accelerator of FlightLLM.
+throughput.
+    Besides, in large language models, the operator graph,
+which defines the computation flow, can be exceedingly                        II. BACKGROUND AND RELATED WORK
+complex with hundreds/thousands of operators interconnected              In this section, we will provide a concise overview about
+in intricate ways. Ensuring that the transition from one             the algorithm of Transformers and Large Language Models,
+operator to another is seamless and efficient becomes a              along with the advancements in high-performance LLM chips
+significant challenge. Traditional compilers are designed to         and the high efficiency FPGA accelerator.
+optimize code for sequential execution, but the nature of deep
+                                                                     A. Transformers and LLMs
+learning models requires a different approach. The dataflow
+graphs of these models present opportunities for parallelism             Transformer model was first introduced in 2017 by the
+and pipelining that traditional compilers might not fully exploit.   famous paper of "Attention is All You Need"[4], which broke
+Therefore, specialized deep learning compilers and runtime           through the limitations of traditional Recurrent Neural
+systems have emerged to address these unique requirements.           Networks (RNNs) and Convolutional Neural Networks (CNNs)
+These compilers analyze the operator graph to identify               when dealing with sequential data by adopting the self-
+opportunities for optimization, such as operator fusion, which       attention mechanism. This mechanism allows the model to
+combines adjacent operators into a single, more efficient            consider information from the entire sequence while
+operation. Another critical aspect is the management of              processing any position within it, thereby theoretically
+memory access patterns. Efficiently handling the movement of         achieving superior parallel processing capabilities and
+data between different memory hierarchies can significantly          capturing long-range dependencies.
+impact performance. In summary, the compilation system for               In 2018, the GPT (Generative Pre-trained Transformer)
+large models must be sophisticated enough to handle the              series of models from OpenAI, has showcased the enormous
+complexity of the operator graph, optimize for parallelism, and      potential of language models in generation and understanding.
+manage memory access efficiently.                                    GPT-3, in particular, is noteworthy with its 175 billion
+    In this work, we develop an efficient CPU-FPGA                   parameters, demonstrating an ability to understand and
+heterogeneous acceleration system for large language model,          generate high-quality human language [11]. In 2019, a research
+where FPGA executes the core computational operators, and            team from Google introduced the Text-to-Text Transfer
+CPU executes the dynamic compilation process. When it                Transformer (T5), a unifying framework that reformulates
+comes to operational efficiency, our innovative design               virtually all natural language processing (NLP) tasks as text-to-
+proposal outperforms both conventional GPU chips and state-          text transformation problems [26]. Through pre-training and
+of-the-art FPGA systems. Such superior performance is                fine-tuning, T5 demonstrated outstanding performance across a
+achieved through a combination of optimized hardware                 spectrum of NLP tasks, further validating the flexibility and
+architecture, efficient data handling mechanisms, and advanced       robust adaptability of the Transformer architecture [27].
+dynamic compilation scheme.                                              As research progressed, the Transformer architecture began
+    The main contributions are:                                      to be applied to multi-modal tasks, such as image captioning
+                                                                     and video understanding, achieving effective integration of
+cross-modal information. The famous models include GPT
+Series [11], ChatGLM [28], PaLM [29], Sora [30] and so on.
+These large models demonstrate remarkable abilities in their
+respective fields, ranging from simple text generation to
+complex multi-modal understanding and generation,
+continuously pushing the boundaries of artificial intelligence
+technology.
+B. AI Chips for Transformers and LLMs
+    AI chips that support the operation of large language
+models typically require high computational power, high
+memory bandwidth, and an efficient parallel processing
+architecture. So far, most of current AI accelerator systems,
+particularly those for large language models, are exclusively
+based on CPU-GPU architecture, such as NVIDIA's A100
+GPU, Google's TPU [31, 32], Intel's Habana Gaudi AI training
+processor, Graphcore's Intelligent Processing Unit (IPU), and
+AMD's Instinct MI200 series GPU. These AI chips usually
+provide abundant computational resources (> 100 TOP/s), high         Fig.2. Overall architecture of the accelerator proposed in this work, in which
+                                                                     "feat." and "kv cache" represent the on-line generated activation data (FP16),
+memory bandwidth (>1 TB/s), and high power (>200W) to                "wt." represents the pre-trained weight parameters (INT4).
+support the training and inference of large-scale models. To
+catalyze the pervasive integration of AI across societal and
+industrial landscapes, a critical imperative emerges: the                                  III. HARDWARE DESIGN
+necessity for AI's seamless deployment on a diverse spectrum            In this section, we overview the basic architecture of our
+of edge-side hardware, transcending the confines of cloud-           accelerator and discuss the mix-precision computation unit
+based accessibility. FPGA implementation offers flexibility in       together with the sparse strategies.
+design, allowing for customization and optimization of the
+model for specific applications, thus is particularly suitable for   A. Overall Architecture
+the edge application. Currently, there have been several                 Fig. 2 provides the basic architectural diagram of the
+advances in such fields.                                             proposed CPU-FPGA Heterogeneous accelerator. The whole
+    The work of [33] maps a 172 GFLOP Neural Machine                 system contains four elements: the Central Processing Unit
+Translation model with mixed-precision representation to a           (CPU), High Bandwidth Memory (HBM), DDR memory and
+single FPGA board, which is the first work on implementation         the LLM Accelerator. The CPU acts as the brain of the system,
+a real-life end-to-end NMT model to FPGA. But this work is           interfacing with the remaining components via the Peripheral
+operated on low frequency of 100MHz and shows relative low           Component Interconnect Express (PCIe) bus. It wields direct
+throughput. [34] proposes the ViA, a novel vision Transformer        access privileges over DDR and HBM through the AXI-full
+accelerator architecture based on FPGA, to execute the               protocol, enabling both read and write operations. Furthermore,
+transformer application efficiently. They obtained nearly 309.6      it leverages the AXI lite protocol to interact with the
+GOP/s computing performance in the peek on FP16 data type.           accelerator IP's internal register array, thereby exercising
+[20] propose an integer-only accelerator for Transformer, and        control over the accelerator's operational dynamics.
+the average throughput reaches as high as 762.7 GOPs,                    Within the accelerator IP, various LLM operators have
+demonstrating       significant     acceleration     performance     been meticulously incorporated, including MatMUL operator,
+improvement when compared with previous state-of-the-art             MHA operator, LayerNorm operator and so on. Among these,
+accelerators. But the integer model is not suitable for the large    MatMUL and MHA operators are connected with HBM (red
+language model.                                                      regions in Fig. 2) due to the extremely high speed memory
+    FlightLLM [16] is the first FPGA based high performance          access requirements for weight parameters and KVcaches.
+LLM accelerator. By introducing configurable sparse digital          When accelerating the MatMUL operators, all of the weight
+signal processor (DSP) chain for various sparsity patterns, and      parameters will be pre-processed and stored in HBM, whereas
+always-on-chip decode scheme with mixed-precision support            the dynamically generated activation data will be written back
+to enhance memory bandwidth utilization, the FlightLLM               to DDR. For the KVcache, a special write Direct Memory
+achieves 6.0× higher energy efficiency and 1.8× better cost          Access (DMA) path is constructed to transfer the online
+efficiency than the NVIDIA V100S GPU for Llama2-7B                   generated KVcache into HBM (red lines in Fig. 2). Therefore
+models, with 1.2× higher throughput than the NVIDIA A100             the MHA operator can also take full use of the high bandwidth
+GPU during decoding, showing great potential for the FPGA            memory. The other operators, such as the LayerNorm,
+based LLM acceleration system. However, the bandwidth                RMSNorm, Rotary embedding, and nonlinear-activation
+utilization is 65.9%, indicating a relative long pipeline bubbles    operators, are connected to the DDR memory with different
+between data transmission and computation and can be further         custom-designed direct memory access (DMA) strategies.
+improved.
+                                                                                  B. Design of Mix-Precision Computing PEs
+                                                                                      Though LLM model contains a large number of
+                                                                                  operators, >95% of the computation operations are still
+                                                                                  MatMUL or VMM. To support the above computation, various
+                                                                                  systolic arrays have been proposed. Google's TPU[31,32] is
+                                                                                  the most famous systolic array, which executes the matrix
+                                                                                  multiplication with a fine-grained pipeline. However, it
+                                                                                  requires huge numbers of registers to store the temporary data,
+                                                                                  leading to large dynamic power and circuit area. To increase
+                                                                                  the efficiency, we have developed the grouped vector systolic
+                                                                                  computing array (G-VSA)[19], which is shown in Fig. 4(a).
+                                                                                  Different from TPU-style or broadcast-style systolic array, the
+     Fig. 3. Roofline model and the designed operation point of this work. Both
+                                                                                  input features and weights in G-VSA are transferred into PE
+the FFN operator and MHA operator works at the most effective point in our        array in a row-by-row style, thus the power consumption and
+design. Note, the “ops” represents only multiplication here.                      area can both be largely decreased.
+                                                                                      On the other hand, though the existing LLMs usually
+                                                                                  quantize the weight parameters to INT4 format, the activation
+    All of the operators are specifically designed with
+                                                                                  functions in the model remain in FP16 format to ensure the
+customized DMA modules, tasked with fetching activation
+                                                                                  computational accuracy. Therefore, the system requires matrix
+data between out-chip DDR and on-chip Block Random
+                                                                                  multiplications in both FP16*INT4 format for the FFN-layers
+Access Memory (BRAM). Meanwhile only the MatMUL and
+                                                                                  and FP16*FP16 format for the MHA-blocks. Structure of the
+MHA operators are connected to HBM for the high bandwidth
+                                                                                  mix-precision computing PE has been shown in Fig. 4, in
+weight access. Fig. 3 depicts the roofline model [35] when
+                                                                                  which Tin =128 is the vector length. For the FFN layer, the
+accelerating the matrix multiplication (MatMUL) operator,
+                                                                                  module can support Tin=128 number of FP16 feature data *
+serving as a pivotal analytical tool to contrast the boundaries of
+                                                                                  INT4 weight data. While for the MHA block, we set the
+memory-limited and computation-limited domains. The
+                                                                                  parallelism to be Tin/4, therefore the module needs Tin/4=32
+operational intensity, quantified as the ratio of teraflops per
+                                                                                  number of FP16 activation data, and Tin/4=32 number of FP16
+byte (TFLOP/Bytes), spans the horizontal axis, whereas the
+                                                                                  KVcache data per clock cycle. Since both the INT4 weight
+vertical axis delineates the achievable performance, measured
+                                                                                  data and FP16 KVcache come from the HBM, the computing
+in teraflops per second (TFLOP/s). The roofline model adeptly
+                                                                                  PE requires exactly the same bandwidth in the above two cases.
+demarcates the shift from memory-bound to compute-bound
+                                                                                  Furthermore, we utilized time-division-multiplexing method
+scenarios. This visual juxtaposition offers profound insights
+                                                                                  and share DSPs during each FP16*INT4 computation. By such
+into how varying clocking strategies influence the operational
+                                                                                  design, the system can be neither limited by the memory bound
+intensity and attainable performance of MatMUL, thereby
+                                                                                  nor the computation bound. Finally, to align with the
+elucidating the intricate interplay between memory bandwidth
+                                                                                  computational requirements of the block-level INT4
+and computational throughput.
+                                                                                  quantization algorithm, the unit also supports the multiplicator
+    To harness the high-speed communication capability of
+                                                                                  of Scale value (in FP16 data format) to adjust the final output.
+HBM, we have engineered a computation array that aligns
+                                                                                      The detailed dataflow in the computation unit has been
+impeccably with the roofline model. In the specific task of
+                                                                                  described in Fig. 4(b). The whole computation can be divided
+LLM operating with a KVcache framework, the MatMUL task
+                                                                                  into four steps. Stage-0 is to process all of the inputs.
+can be simplified into vector-matrix multiplication (VMM).
+                                                                                  Generally, the FP16 will be split into sign bit (S), exponent bit
+Here, the HBM's bandwidth is 8192 bits per cycle (32 AXI
+                                                                                  (E), and mantissa bit (M), while INT4 data will be split into
+ports, and each port transmits 256 bits per cycle). To fully
+                                                                                  sign bit (S) and mantissa bit (M). Specially in case of MODE-0,
+utilize such high bandwidth, we set the system to consume a
+                                                                                  each FP16 KVcache data consists of four adjacent INT4 data.
+corresponding 8192 bits of weight parameters per cycle, which
+                                                                                      In Stage-1, an exclusive-or (XOR) operation is performed
+means a system computational parallelism of 2048 (under
+                                                                                  between the sign bits of each FP16 DAT and the INT4 WT.
+INT4 quantization scheme in FFN). To further increase the
+                                                                                  Concurrently, the exponent bits of FP16 data are analyzed by
+computation intensity, we have doubled the computation
+                                                                                  the exponent comparison module, which identifies the highest
+parallelism, thus the HBM-AXI communication module and
+                                                                                  values among all FP16 inputs. The module computes the
+DMA module should be operated at a twice higher frequency
+                                                                                  exponent distance between each input and the maximum one.
+than that of the computational module. Specifically, we set the
+                                                                                  Meanwhile, the mantissa bits of FP16 and INT4 will be sent to
+computation parallelism to be 4096 in FP16*INT4 based FFN
+                                                                                  the multiplier array for a multiplication operation. Within the
+layers (FFN weight consumes 4096*4=16384 bits/cycle), and
+                                                                                  multipliers, a deliberate design choice has been to preserve the
+the parallelism is 1024 in the FP16*FP16 based MHA blocks
+                                                                                  entirety of the mantissa components. This meticulous approach
+(MHA KVcache consumes 1024*16==16384 bits/cycle),
+                                                                                  serves to significantly retain the precision of our computational
+meanwhile the HBM provides 16384 bits/cycle. In such cases,
+                                                                                  outcomes, ensuring that no fractional detail is lost in the
+the system can neither be limited by the memory bound nor by
+                                                                                  arithmetic processes.
+the computation bound.
+     Fig. 4. (a) Group vector systolic array. (b) Architecture of the fully customized mix-precision vector multiplier for MatMUL operator, which can support
+ both FP16*INT4 computation for FFN layers and FP16*FP16 computation for MHA layers.
+
+
+
+
+    In Stage-2, the exponent distances and the multiplication                           To validate the efficiency of our proposed scheme, we
+results obtained in Stage-1 will be fed into the alignment                          design two additional sets of control experiments. In these
+shifter module for aligning the decimal points. Then the shifted                    experiments, a standard pairwise addition-based adder tree was
+mantissa results will be sent into the adder tree module for                        employed; however, the precision of intermediate calculations
+accumulation. Recognizing that the preliminary shifting                             varied. In baseline-1 case, we configured the intermediate
+operations, the input data width will be increased. To avoid                        temporary results to be represented in the FP16 format.
+excessive resource consumption, we have specified the bit-                          Conversely, in baseline-2 case, a customized FP20 data format
+width of the adder tree as 19 bits, resulting a balance between                     (S1-E6-M13) is used to avoid overflows during computing,
+resource utilization and computational accuracy.                                    meanwhile maintaining high accuracy due to the large bit
+    In Stage-3, the multiplication result and maximum                               width of mantissa.
+exponent obtained from the previous layers will be converted                            Performance comparison of the different computing unit
+into specification FP16 data through LZA (Leading Zero                              design methods have been listed in Table-I. The proposed
+Anticipate) module and exponent adjustment module. Then                             mix-precision module exhibits significantly higher efficiency
+they will be multiplied with the initial input of Scale value and                   and lower computational errors when compared with the two
+get the final result using floating point multiplication. Finally                   baseline schemes. Under 100,000 random input tests, our
+the result will be input into the integration module to be                          methodology manifests a mere 0.047% error rate on
+adjusted to FP16 for output.                                                        FP16*INT4 mode, and 0.0044% error rate on FP16*FP16
+                                                                                    mode. While the baseline method incurs large error rates.
+        TABLE I. Performance Comparison of the
+ Mix-Precision Computing Unit using Different Methods
+
+
+
+
+    Besides, our design exhibits the highest comprehensive
+performance in terms of Power, Performance, and Area (PPA).
+Firstly, the total area of our design is only 71664 m2, while
+baseline-1 (with FP16 based adder-tree) is 80,675 + 26,762=
+107,437 m2, and that of baseline-2 (with FP20 based adder-
+tree) is 140,677m2, showing 33.2% area reductions when
+compared with baseline 1 and 49.1%-decrease with baseline 2.
+Secondly, our module outperforms competitors in clock
+frequency, achieving a peak of 1.11GHz on a 28nm CMOS,                  Fig.5. Customized weight parameters package method and analysis of the
+                                                                   effective weight bit-width and performance enhancement at different log-scale
+which is good enough for the practical application. Lastly,        mix sparsity.
+concerning power consumption, baseline-1, due to its
+inherently lower computational complexity in FP16 operations,
+naturally incurs the least power draw (35.03 + 14.66 = 49.69           Density bound block (DBB) based structured sparsity has
+mW). Nevertheless, our scheme exhibits only 2% increment in        proven to be an effective method, but it is still an open
+power consumption (40.34mW for FP16*INT4, and 10.39mW              question to explore which kind of structure sparse is the best.
+for FP16*FP16), demonstrating excellent efficiency. When           Previous work [36] focused on the linear distribution of
+compared with the baseline-2, our method shows much less           sparsity (namely 1/8, 2/8, 3/8...), but the hardware utilization is
+consumption power and circuit area. These attributes confirm       usually low, resulting in low efficiency. The GPU [37] based
+our approach as the optimal PPA performance.                       fix sparsity (2/4 weight sparsity) shows 2× higher efficiency in
+                                                                   computation, but its memory access overhead has hardly been
+C. Further Optimization with Log-scale Sparsity                    reduced. To overcome the above challenges, this paper resents
+                                                                   log-scale structured-sparse (namely 1/2, 1/4, 1/8...) accelerator.
+    Large language models often contain billions of parameters.    With the help of time-unrolled micro-architecture, the
+This massive size presents significant challenges in terms of      hardware utilization can reach 100% in a wide range of
+storage, memory, and computational efficiency, especially          sparsity, and more importantly, the memory access overhead
+when deploying these models on devices with limited                can be largely decreased.
+resources or when attempting to scale up distributed training          We utilize structural sparsity into the weight parameters in
+processes. INT4 quantization, which represents weights using       the matrix multiplication operator. During the execution of
+4-bit integers instead of the typical 32-bit or 16-bit floating-   matrix multiplication, a broader range of activation data is
+point numbers, offers several advantages: higher memory            initially fed into the system. Subsequently, the necessary
+efficiency, higher computation speed and better bandwidth          activation data is selectively picked out based on the mask
+optimization, thus has been widely used in the inference of        within the weight parameters. Finally, both the selected
+LLM. Furthermore, structured sparsity offers significant           activation data and the weight data are jointly directed into the
+advantages. It boosts computational speed by skipping zero         computational array for processing. An efficient sparse DMA
+weights, reduces storage needs for large models, saves energy,     has been designed for the feature data.
+and enables complex models to run on devices with limited              For the weight data, block quantization [21,22] and hybrid
+resources, all while maintaining accuracy.                         sparsity schemes are used, wherein 128 adjacent parameters
+are symmetrically quantized and share the same quantization            TABLE II. Comparison of Different Sparse Strategies
+scale parameter. The log-scale mix sparsity is defined as that
+every group of eight adjacent data blocks must contain at least
+N zeros, meanwhile the others are non-zeros. For example,
+when the sparsity is 75%, it means each eight adjacent data
+blocks must contain at least 6 zeros and at most 2 non-zeros.
+Based on these analyses, the parameters can be categorized
+into three types: quantization scales, masks, and the weights
+themselves, all of which will be stored in HBM. Given that the
+single HBM AXI-port in this FPGA has a bit width of 256 bits,
+and each quantization scale is of FP16 data type, the group size
+will be 256/16 * 128 = 2048 input channel groups (CHin).
+    Fig. 5 illustrates the classic weight data shape. Firstly, we
+pack together all weight parameters belonging to the same
+CHout. For example, all data with CHout indices 0, 32, 64 will
+be sequentially placed in HBM-AXI-port00, and all data with
+CHout indices 1, 33, 65 will be sequentially placed in HBM-
+AXI-port01, and so on. Then, for each weight package, it is
+divided into CHin/2048 portions, and any portion with fewer
+than 2048 channels will be padded to 2048. Each portion is
+arranged in the order of scale, mask, and wt.
+    Case-1: when the model is dense, the 2048 CHin groups
+contain 2048 * 4 = 8192 bits of INT4 weights, and contains               Table II shows the GLM-6B algorithm performance under
+(2048/128) * 16 = 256bits of FP16 scale. Therefore the total         different sparse strategies. After simplification through mixed-
+                                                                     sparsity, the total amount of weight parameters (along with
+ratio of scale-to-mask-to-wt will be 256 : 0 : 8192 = 1 : 0 : 32.
+                                                                     positional encoding parameters) can be significantly reduced,
+    Case-2: when layer sparsity of the model is 50%, the 2048
+                                                                     while the algorithm's accuracy remains at a high level [21].
+CHin groups contain 2048 * 4 * 50% = 4096 bits of INT4
+                                                                     Compared with previous work, our main innovation is that the
+weights. Here we use one-hot encoding scheme for the non-
+zero mask, such that the 2048 CHin groups contain 2048 bits of       hardware support mixed-sparsity, allowing us to select
+mask. And the total ratio of scale-to-mask-to-wt will be 256 :       different sparsity levels for different operator layers. For
+                                                                     example, the QKVO layer can be 50% sparsity, while the h-to-
+2048 : 4096 = 1 : 8 : 16. Note, if the address-in-block scheme
+                                                                     4h layer can be 75% sparsity and so on. Most critically, due to
+(this encoding scheme directly indicates the offset address of
+                                                                     both M and N are powers of two in our design, the hardware
+each weight) was used, each 2048 CHin group will contain
+                                                                     computing units can always achieve 100% computational
+4096 bits for the mask, which is not efficient here.
+    Case-3: when the layer sparsity is 75%, the one-hot              efficiency across different sparsity. Besides, our sparse blocks
+encoding mask requires 2048 bits, while the weight data will         are larger; for instance, for the same 50% sparsity, GPU uses
+                                                                     2:4, whereas we can use 4:8, 8:16, or 32:64. Although this
+be 2048*25%*4 = 2048 bits. Consequently, the total ratio of
+                                                                     increases hardware costs, it results in better performance at the
+scale-to-mask-to-wt will be 256 : 2048 : 2048 = 1 : 8 : 8. If
+                                                                     algorithmic level. Furthermore, we proposed hybrid encoding
+address-in-block method was used, the mask would need
+                                                                     scheme to record the position of non-zero weight, in which
+1536bits, therefore the total ratio of scale-to-mask-to-wt will
+be 256 : 1536 : 2048 = 1 : 6 : 8.                                    both one-hot encoding scheme (in low sparsity) and address-
+    Case-4: when the layer sparsity of the model is 87.5%, the       in-block scheme (in high sparsity) were used to further
+                                                                     improve the efficiency.
+one-hot encoding mask requires 2048 bits, and the weight data
+will be 2048*12.5%*4 = 1024 bits. Therefore, the total ratio of
+scale-to-mask-to-wt will be 256 : 2048 : 1024 = 1 : 8 : 4. When                        IV. SOFTWARE DESIGN
+the sparsity is very high, the cost of the address-in-block
+method is more efficient. As shown in Fig. 5, the 2048 CHin             In this section, we will introduce the compilation strategies
+groups contain only 1024 bits of mask. Therefore, the total cost     aimed at optimally executing the hardware operators.
+is 2304 bits, and the performance enhancement ratio reaches as       A. Unified Data Format based LLM Operator Graph
+high as 3.66× at 87.5% sparsity.
+                                                                         When executing an artificial intelligence model, the
+    According to the above analysis, the effective weight bit-
+                                                                     compilation process of the system relies on the operator graph
+width is 4.125bit, 3.125bit, 1.875bit, and 1.125bit, respectively.
+                                                                     to achieve coherence and efficiency. Fig. 6 depicts the case of
+And the performance enhancement ratio will be 1.32×, 2.2×,
+                                                                     ChatGLM-6B, in which one block will be fused into 17
+3.67× at different sparsity. In summary, the structured log-
+                                                                     hardware steps. The key feature is that each operator's inputs
+scale sparse offers several advantages: higher memory
+                                                                     and outputs maintain a consistent data structure to achieving
+efficiency, higher computation speed and better bandwidth
+                                                                     optimal execution speed. This consistency allows for smooth
+optimization.
+                                                                     transitions from one operator to the next.
+                                                                                  framework remains versatile. Take the ChatGLM model as an
+                                                                                  example. The shape of the input is (token, 4096), and weight
+                                                                                  matrix of Wq is (4096, 4096), of Wk and Wv is (4096, 256).
+                                                                                  After the matrix multiplication, we will get the three matrixes
+                                                                                  of Query-Key-Value in (token, 4096), (token, 256), (token,
+                                                                                  256), respectively. The Query-Key-Value matrix will be
+                                                                                  further embedded and reshaped according to the head numbers,
+                                                                                  generating a three-dimensional matrix of (head, token,
+                                                                                  4096/head). Next, the context information will be calculated by
+                                                                                  Q*KT, in which Q is the Query matrix, KT is the transpose of
+                                                                                  Key matrix. Then the attention matrix will be performed by
+                                                                                  Softmax and finally multiplied by the Value matrix.
+                                                                                      It should be noted that K and V are generated by the former
+                                                                                  MatMUL of K=input*Wk and V=input*Wv, respectively.
+                                                                                  Therefore, both KT and V can not be pre-treated during the
+                                                                                  inference process. Besides, the transpose operation breaks the
+     Fig. 6. Optimized operator graph, in which the light green boxes represent
+FP16*INT4 MatMUL, light blue boxes represent HBM-KVcache, and light               data access pattern for the V matrix, hampering the continuity
+yellow boxes represent FP16*FP16 MatMUL operators related to KVcache.             needed for fine-grained pipelines and necessitating coarse-
+                                                                                  grained pipelines. Remarkably, the universal data structure
+                                                                                  introduced in this work is well-suited to solve such problem.
+                                                                                  Since all of the activation data can be formed in shape of
+                                                                                  [CH/Tout, token, Tout], there naturally exists two dimensions of
+                                                                                  data, namely [token, Tout] in a contiguous block of addresses.
+                                                                                  Using this data structure, we can design a segmented
+                                                                                  continuous execution of the transpose operation, thus
+                                                                                  eliminating the need to change the data format.
+                                                                                      Another advantage lies in the maximization of efficiency in
+                                                                                  leveraging AXI burst transfers, which refers to the ability of
+                                                                                  transferring multiple consecutive data in a single transaction,
+                                                                                  rather than initiating new transactions. In our design, the data-
+                                                                                  width in both AXI write-mode and AXI read-mode is fixed at
+                                                                                  Tout*16, which is just the same as the smallest data package in
+                                                                                  [Batch, CH/Tout, H, W, Tout]. Therefore, the incremental
+  Fig. 7. The data packaging method in the accelerator, which ensures all         address in AXI burst transfer will exactly be the width-
+input and output features maintain the same data shape, enables different         dimension or token-dimension in the tensor. This allows for
+operators to process the data without any rearrangement.
+                                                                                  efficient sequential data access, making it particularly useful
+                                                                                  for reading or writing blocks of data in memory.
+    To maintain a consistent data structure, we developed a
+universal data parallelism scheme for LLM operators. The                          B. Software Architecture and LLM Inference Systems
+scheme is generic and can be adapted to any type of AI
+                                                                                      In addition to the hardware operator design, this work also
+algorithm. The text-type input/output activation data innately
+embodies a two-dimensional structure of (tokens, channels).                       focuses on software and optimization on the deployment of
+The data can be easily transformed into three-dimensional                         LLM. Fig. 8 shows the compilation and deployment of LLM
+tensor representation, namely [CH/Tout, token, Tout]. Here, Tout                  on VCU128 FPGA platform. After sparse and quantized, the
+represents the parallelism degree in data channel direction.                      LLM will be imported into the compiler, and the compiler will
+Similarly, the image-type input/output activation data, which is                  do special optimization including dynamic control and KV-
+originally characterized by height (H), width (W), and                            cache, and finally generate instructions, pre-processing weights
+channels (CH) can be transformed into four-dimensional tensor                     and runtime control code according to the characteristics of the
+representation of [CH/Tout, H, W, Tout]. It can be seen that, the                 accelerator to facilitate model deployment. According to the
+text-type and image-type data are sharing with the same                           compiled model, we designed a set of LLM inference
+tensorization scheme. Such unification not only streamlines                       framework based on LAN (local area network). It uses FPGA
+data handling but also underscores the inherent compatibility                     and the deployed LLM as the server side, which is responsible
+of tensor representations across diverse data modalities.                         for the actual inference of the LLM. Python is used to act as
+    Moreover, in scenarios where multi-head attention                             the client to encode and decode the token ids, and conducting
+mechanisms introduce an additional head dimension, or batch                       direct interaction with users. Furthermore, the appropriate
+dimension, the data dimensions can be expanded analogously                        configuration data for the operator registers needs to be
+as [head or Batch, CH/Tout, H, W, Tout], ensuring the                             meticulously prepared, ensuring that all components are
+                                                                                  correctly initialized for the upcoming testing phase.
+  Fig. 8. Compilation and deployment of LLM on VCU128 FPGA platform.
+
+
+
+
+                                                                           Fig. 10. Experimental setup for the CPU-FPGA heterogeneous system.
+                                                                         The sub paragraph shows the decode speed and zero-shot accuracy on four
+                                                                         benchmarks: Arc-C, Arc-E, BoolQ, and Winogrande.(see TABLE-II)
+
+
+                                                                        number of valid operators, etc. The accelerator will then
+              Fig. 9. Latency hiding in the inference stage.            complete the rapid start and continuous operation of the
+                                                                        serialization instructions. After the accelerator reads the
+                                                                        instructions, the host has additional time to perform other
+     In the LLM inference stage, first of all, in order to simplify
+                                                                        calculations before completing the accelerator calculation. As
+the dynamic addresses for all operators, the compiler                   is shown in Fig. 9, the delay required for dynamic control
+introduces the MAX Token attribute from RTL Macro Define.               instruction updates can be hidden in the time waiting for
+It replaces the dynamic token in the calculation of the memory
+                                                                        accelerator calculations to complete. Then, in practical
+space size and address of dynamic data to make the address
+                                                                        inference, we only need to update the complete instruction
+static, reducing additional computation at runtime. Secondly,
+                                                                        before the first model inference, and subsequent instruction
+hardware instructions also need to adapt to dynamic token.
+                                                                        updates will be hidden in the last model inference.
+When the compiler evaluates the hardware instructions for the
+corresponding operator, the token is involved as a Variable and
+the parameters are recorded as numeric expressions in the form                           V. EXPERIMENTAL RESULTS
+of Directed Acyclic Graph (DAG). If this parameter can be
+                                                                           In this section, we show the experiment results on
+evaluated directly, the compiler returns the result of this
+                                                                        accelerating LLM modes using AMD Xilinx VCU128 board.
+instruction, otherwise it is embedded in the runtime code in the
+form of a simplified code expression for real-time updates. In          A. Experiment Setup
+this approach, the hardware instructions require very little
+                                                                            The proposed accelerator has been synthesized and
+space, making the inference space of KVcache very sufficient.
+                                                                        implemented using Vivado 2023.1 on AMD Xilinx VCU128
+     In addition, since the effective data of all operators after the
+                                                                        board with 1303K logic elements (LUT), 2607K FF, 9024
+last attention structure is only on the vector of the last token,
+                                                                        DSP blocks, and 2016 Block RAMs on chip. Besides, the
+the compiler makes additional optimization on this, and gives
+                                                                        FPGA is equipped with 8GB HBM with 460GB/s bandwidth,
+the actual data offset according to the token parameter. The
+                                                                        which is well-suited for the acceleration of GB-level large
+data of the last token is removed for subsequent calculations to
+                                                                        language models. Fig. 10 depicts the experimental setup for
+minimize the amount of computation.
+                                                                        the system. The host computer (CPU) controls the DDR and
+     Lastly, our design provides pre-configured register mode
+                                                                        HBM via the Peripheral Component Interconnect Express
+with auxiliary path to realize the mode operation of instruction
+                                                                        (PCIe) bus. And it leverages the AXI lite protocol to interact
+pipeline, the compiler can provide the optimization of delay
+                                                                        with the accelerator IP's internal register array, thereby
+hiding in the inference stage (Fig. 9). The accelerator auxiliary
+                                                                        exercising control over the accelerator's operational dynamics.
+mode can encode multiple serialized operator instructions
+                                                                            The matrix multiplication operator, due to its extremely
+directly from the on-chip DDR to the buffer via the AXI bus.
+                                                                        high demand for handling vast quantities of parameters, is
+In the host control of the accelerator, only the configuration
+                                                                        connected with HBM in high frequency of 280MHz. While the
+information of the given serialization instruction needs to be
+                                                                        other parts and operators work in 140MHz. The operation
+written to the register, such as the address information, the
+                                                                        frequency can be further increased due to timing optimization.
+     Fig. 11. Acceleration performance on the dense GLM-6B model.        Fig. 12. Acceleration performance on the sparse GLM-6B model.
+
+
+    The sub-paragraph in Fig. 10 exhibits the experiment                Fig. 11 shows the performance on the acceleration of
+results on the acceleration GLM-6B, in which different sparse       GLM-6B model. The decode speed remains relatively stable
+strategies have been considered. For the original model             (~90 token/s) when the decoding token is less than 512. Fig.
+provided by the official source [38], our chip computation has      11(b) shows the detailed latency breakdown. The whole model
+almost no accuracy loss. After sparsity optimization, the           can be divided into three parts, namely multi-head attention
+accuracy has been slightly decreased, but the model's speed         (MHA), feed forward networks (FFN), and the others. The
+has increased by approximately 63%. Besides, we have also           runtime of FFN is independent to the decode length, but the
+measured the Qwen-7B LLM model [39]. The Qwen decoding              runtime of MHA has a quadratic relationship with input token
+speed (42.5 token/s ~ 69.4 token/s) is slower than that of GLM,     length. With the token increasing, the MHA latency will
+which is not only because of the less FFN parameters, but also      gradually dominate the system. Fig. 11(c) and Fig. 11(d)
+comes from the highly shared weight-heads in MHA blocks.            shows the prefill runtime, respectively. Due to the increase of
+                                                                    token length in prefill, the corresponding computation latency
+B. Analysis on the Hardware Efficiency                              will increase proportionally. In such cases, the bottleneck of
+     Efficiency of HBM bandwidth utilization is a key point in      the system will be the computation throughput, rather than the
+AI chips. The efficiency can be calculated by the division of       data access. Fig. 12 shows the performance on the acceleration
+real_operation_time and ideal_operation_time. Take the GLM          of sparse GLM model, the first decode delay is only 10.8 ms,
+model as an example, the shape of input is (token, 4096), and       corresponding a peak speed about 85.8 token/s at a power of
+weight matrix of Wq is (4096, 4096). In the decode stage, the       56.86W, showing 1.91× higher throughput and 7.55× higher
+input token will always be 1, so the ideal_operation_time will      energy efficiency than GPU [38].
+be 4096*4096*4bit / (8192 bit/cycle) * 3.571ns = 29.25s.               We also measured the Qwen-7B model[39], and all results
+Meanwhile the real_operation_time can be directly measured          are quite similar to that of GLM-6B. In Qwen-7B model, the
+to be 38.5s, therefore the HBM bandwidth utilization is            decoding speed using sparse strategy-3 is 69.4token/s, which is
+29.25s/38.5s = 75.97%. Similarly, we can calculate the            slower than GLM-6B due to the larger number of VMM
+utilization of each MatMUL layer and finally observe that they      parameters (7B vs. 6B), and more KV heads (4 vs. 2) in MHA
+all lie between 70% and 80%, and the average is about 75%.          block with longer latency in KVcache parameters loading.
+   TABLE III. Evaluation of EdgeLLM on DDR system                   TABLE IV. Energy Consumption of Different Operators
+
+
+
+
+                                                                   TABLE V. Efficiency Comparison on Different Platforms
+
+
+
+
+                                                                       Table V shows the efficiency comparison on different
+    To demonstrate the high efficiency of our EdgeLLM
+                                                                   platforms. GPU is widely used in LLMs. When accelerating
+framework, we have done additional experiments and
+                                                                   large batch size data (typically for cloud scenarios), their
+evaluated our accelerator's performance on a non-HBM system,
+                                                                   performance and efficiency are very high. However, when the
+where DDR is used instead. In edge system, DDR is the most         batch size is 1 (typically for edge application scenarios), the
+common seen memory chips with about 60 GB/s bandwidth.             efficiency becomes typically lower than 30%. Besides, the
+As shown in the TABLE III, we present both decoding and
+                                                                   energy consumption of GPU is also very high. FlightLLM [16]
+prefill test cases. It can be observed that, in decode mode, the
+                                                                   is currently state-of-the-art FPGA accelerator, enabling
+primary bottleneck of the DDR system lies in several operators
+                                                                   efficient LLMs inference with ~66% bandwidth utilization and
+related to Matrix-Vector Multiplication. This results in the
+                                                                   6× better energy efficiency than GPU. Attributable to the
+token generation speed in decoding stage being only about          synergistic effects, our integrated solution showcases enhanced
+25% of that of the HBM system. In prefill stage, due to the        performance over the FlightLLM by 11%-higher bandwidth
+reusability of weight parameters, which reduces the system's
+                                                                   utilization and up to 24% higher energy efficiency, showing
+demand for communication bandwidth, the speed reduction is
+                                                                   great potential for the practical edge-AI application.
+relatively lower. And further experiments show that if the
+                                                                       Currently, almost all of the LLMs follow similar operator
+prefill token length was larger, the performance decrease of
+                                                                   structures: MHA+FFN. We have implemented comprehensive
+DDR system will become even smaller. Overall, though the           optimizations on the above operators such that our framework
+token generation speed in both prefill and decode stage will be    has great general applicability and can be easily to be applied
+decreased in pure DDR system, the permanence of our
+                                                                   to other types of LLMs besides GLM and Qwen. However,
+EdgeLLM is still good enough for edge applications.
+                                                                   based on our analysis, the potential limitation is the
+    TABLE IV shows the energy consumption when
+                                                                   RotaryEmbedding operator, which usually varies at different
+accelerating each single operator. Overall, the normalized
+                                                                   LLM models. To execute such operator, two methods can be
+average of the FPGA is 56.86W at 140/280MHz, in which the          used: one is the custom-designed operator for different models,
+standby power (after loading the 140/280MHz bitstream) is          and the other one is using CPU + ElementWiseOperator. The
+40.36 W. It can be seen that most of the nonlinear function
+                                                                   former one shows high hardware efficiency for specific model
+(such as LayerNorm/RMSNorm, Rotary Embedding, Softmax)
+                                                                   but can not be directly used for any other model, while the
+consumes about 41 W, corresponding to a net power to be only
+                                                                   later one shows higher general applicability but with low speed.
+~0.7W. While the matrix-multiplication based operators show
+                                                                   Besides, all operators in this proposal are executed in a
+relative higher power consumption ranges from 2W to 18W,           temporal-mode, with one operator starting only after the
+mainly due to the high bandwidth of HBM workload and               previous one has finished. Future optimizations could explore
+intensive computations.
+                                                                   the parallel execution of different operators.
+                         VI. CONCLUSION                                             individual differences, Volume 103, 2023, ISSN 1041-6080, doi:
+                                                                                    10.1016/j.lindif.2023.102274.
+    This study proposes EdgeLLM, a high-performance CPU-                       [11] OpenAI. 2023. https://chat.openai.com.chat (2023)
+FPGA heterogeneous acceleration scheme for LLM. In terms                       [12] Aakanksha Chowdhery, Sharan Narang, Jacob Devlin, Maarten Bosma,
+of hardware, we analyzed the computational requirements of                          Gaurav Mishra, Adam Roberts, Paul Barham, Hyung Won Chung,
+FFN and MHA, and proposed high efficiency mix-precision                             Charles Sutton, Sebastian Gehrmann, et al. 2022. "PaLM: Scaling
+computation unit together with group systolic architecture.                         language modeling with pathways." arXiv preprint arXiv:2204.02311
+                                                                                    (2022).
+Meanwhile specific optimization on log-scale structured
+                                                                               [13] Thirunavukarasu, A.J., Ting, D.S.J., Elangovan, K. et al. "Large
+weight sparsity was proposed, though the algorithm accuracy                         language models in medicine." Nature Med 29, 1930–1940 (2023), doi:
+has been slightly decreased, the hardware efficiency can be                         10.1038/s41591-023-02448-8.
+largely increased. In terms of software, we analyzed the whole                 [14] ZHAO, Wayne Xin, et al. "A survey of large language models." arXiv
+operator graph, and devised a unified and universal data format                     preprint arXiv:2303.18223, 2023.
+for all of the operators within AI algorithms, enabling different              [15] Demszky, D., Yang, D., Yeager, D.S. et al. "Using large language
+operators to process without any data rearrangement. Then we                        models in psychology." Nature Rev Psychol 2, 688–701 (2023), doi:
+                                                                                    10.1038/s44159-023-00241-5.
+propose end-to-end compilation scheme that can dynamically
+                                                                               [16] Zeng, Shulin, et al. "Flightllm: Efficient large language model inference
+compile all of the operators and map the whole model. This                          with a complete mapping flow on fpgas." Proceedings of the 2024
+solution has good versatility and can be adapted to multiple                        ACM/SIGDA International Symposium on Field Programmable Gate
+large model algorithms. For instance, the accelerator has been                      Arrays. 2024, pp. 223-234, doi: 10.1145/3626202.3637562.
+successfully deployed on AMD Xilinx VCU128 FPGA                                [17] Li, Zhikai, and Qingyi Gu. "I-ViT: integer-only quantization for
+platform. Our result achieves 1.91× higher throughput and                           efficient vision transformer inference." arXiv preprint arXiv:2207.01405
+                                                                                    (2022).
+7.55× higher energy efficiency than GPU NVIDIA A100-
+                                                                               [18] Li B, Pandey S, Fang H, et al. "Ftrans: energy-efficient acceleration of
+SXM4-80G, and shows about 10~24% higher performance                                 Transformers using FPGA" Proceedings of the ACM/IEEE International
+than state-of-the-art FPGA accelerator of FlightLLM. Overall,                       Symposium on Low Power Electronics and Design. 2020: 175-180, doi:
+EdgeLLM addresses the issues of intensive computational                             10.1145/3370748.3406567.
+requirements, heavy memory access, diverse operator types,                     [19] M. Huang et al., "A High Performance Multi-Bit-Width Booth Vector
+difficulties in compilation of LLMs, showing great potential                        Systolic Accelerator for NAS Optimized Deep Learning Neural
+                                                                                    Networks," in IEEE Transactions on Circuits and Systems I: Regular
+for the practical application in edge scenarios (such as robots)                    Papers, vol. 69, no. 9, pp. 3619-3631, Sept. 2022, doi:
+in the near future.                                                                 10.1109/TCSI.2022.3178474.
+                                                                               [20] M. Huang et al. "An Integer-Only and Group-Vector Systolic
+                                                                                    Accelerator for Efficiently Mapping Vision Transformer on Edge."
+                             REFERENCES                                             IEEE Transactions on Circuits and Systems I: Regular Papers, vol.70,
+[1]  Silver, D., Huang, A., Maddison, C. et al. "Mastering the game of Go           no.12, pp. 5289 - 5301, Dec. 2023, doi: 10.1109/TCSI.2023.3312775.
+     with deep neural networks and tree search." Nature 529, 484–489 (2016),   [21] Su, Yupeng, et al. "LLM-Barber: Block-Aware Rebuilder for Sparsity
+     doi: 10.1038/nature16961.                                                      Mask in One-Shot for Large Language Models." arxiv preprint
+[2] Simonyan, Karen, and Andrew Zisserman. "Very deep convolutional                 arxiv:2408.10631 (2024).
+     networks for large-scale image recognition." arXiv preprint               [22] LIN, Ji, et al. "AWQ: Activation-aware Weight Quantization for On-
+     arXiv:1409.1556 (2014).                                                        Device LLM Compression and Acceleration," Proceedings of Machine
+[3] K. He, X. Zhang, S. Ren, and J. Sun, "Deep residual learning for image          Learning and Systems, vol.7, pp.87-100, 2024
+     recognition," in Proceedings of the IEEE conference on computer vision    [23] LIU, Zichang, Wang Jue, Tri Dao, et al. "Deja Vu: contextual sparsity
+     and pattern recognition, 2016, pp. 770-778, doi: 10.1109/CVPR.2016.90.         for efficient LLMs at inference time," In: International Conference on
+[4] Vaswani, Ashish, et al. "Attention is all you need." Advances in Neural         Machine Learning (ICML'23). PMLR, 2023. p. 22137-22176, doi:
+     Information Processing Systems. Long Beach, CA, USA: 30th Annual               10.5555/3618408.3619327.
+     Conference, 5998–6008.                                                    [24] Elias Frantar and Dan Alistarh. "SparseGPT: massive language models
+[5] Devlin, Jacob, et al. "Bert: Pre-training of deep bidirectional                 can be accurately pruned in one-shot," In: International Conference on
+     Transformers for language understanding." arXiv preprint                       Machine Learning (ICML'23), Vol. 202. JMLR.org, Article 414, 2023. p.
+     arXiv:1810.04805 (2018).                                                       10323-10337, doi: 10.5555/3618408.3618822.
+[6] Dosovitskiy, Alexey, et al. "An image is worth 16x16 words:                [25] LIU, Zichang, et al. "Scissorhands: Exploiting the persistence of
+     Transformers for image recognition at scale." arXiv preprint                   importance hypothesis for llm KVcache compression at test time,"
+     arXiv:2010.11929 (2020).                                                       Advances in Neural Information Processing Systems (NeurIPS 2023),
+                                                                                    vol.36, 2023, pp. 52342-52364.
+[7] J. Deng, W. Dong, R. Socher, L. -J. Li, Kai Li and Li Fei-Fei,
+     "ImageNet: A large-scale hierarchical image database," 2009 IEEE          [26] RAFFEL, Colin, et al. "Exploring the limits of transfer learning with a
+     Conference on Computer Vision and Pattern Recognition, Miami, FL,              unified text-to-text transformer," The Journal of Machine Learning
+     USA, 2009, pp. 248-255, doi: 10.1109/CVPR.2009.5206848.                        Research, vol.21, 2020, doi: 10.5555/3455716.3455856.
+[8] Lin, TY. et al. (2014). "Microsoft COCO: Common Objects in Context.        [27] XUE, Linting, et al. "mT5: A massively multilingual pre-trained text-to-
+     " Computer Vision – ECCV 2014. ECCV 2014. Lecture Notes in                     text transformer," arXiv preprint arXiv:2010.11934, 2020.
+     Computer Science, vol 8693. Springer, doi: 10.1007/978-3-319-10602-       [28] GLM, T., Zeng, A., Xu, B., Wang, B., Zhang, C., Yin, D., ... & Wang, Z.
+     1_48                                                                           (2024). "ChatGLM: A Family of Large Language Models from GLM-
+[9] Rishi Bommasani, Drew A Hudson, Ehsan Adeli, Russ Altman, Simran                130B to GLM-4 All Tools," arXiv preprint arXiv:2406.12793.
+     Arora, Sydney von Arx, Michael S Bernstein, Jeannette Bohg, Antoine       [29] ANIL, Rohan, et al. "Palm 2 technical report," arXiv preprint
+     Bosselut, Emma Brunskill, et al. 2021. "On the opportunities and risks         arXiv:2305.10403, 2023.
+     of foundation models. " arXiv preprint arXiv:2108.07258 (2021).           [30] OpenAI, "Sora: Creating video from text." https://openai.com/sora,
+[10] KASNECI, Enkelejda, et al. "ChatGPT for good? On opportunities and             2024.
+     challenges of large language models for education," Learning and
+[31] N. P. Jouppi et al., "In-datacenter performance analysis of a tensor                      HaoXiang Peng is currently the
+     processing unit," 2017 ACM/IEEE 44th Annual International
+                                                                                               postgraduate student in microelectronics
+     Symposium on Computer Architecture (ISCA), Toronto, ON, Canada,
+     2017, pp. 1-12, doi: 10.1145/3079856.3080246.                                             science and engineering with the School of
+[32] JOUPPI, Norm, et al. "Tpu v4: An optically reconfigurable                                 Microelectronics, the Southern University
+     supercomputer for machine learning with hardware support for                              of Science and Technology, Shenzhen,
+     embeddings," In: Proceedings of the 50th Annual International                             China. His research interests include deep
+     Symposium on Computer Architecture (ISCA '23). 2023. p. 1-14, doi:                        learning, digital system design, and neural
+     10.1145/3579371.3589350
+                                                                                               network acceleration.
+[33] H. Peng, S. Huang, T. Geng et al., "Accelerating Transformer-based
+     Deep Learning Models on FPGAs using Column Balanced Block
+     Pruning," 2021 22nd International Symposium on Quality Electronic
+                                                                                                Boyu Li received the B.S. degree from the
+     Design (ISQED), Santa Clara, CA, USA, 2021, pp. 142-148, doi:
+     10.1109/ISQED51717.2021.9424344.                                                           School of Microelectornics, Southern
+[34] T. Wang et al., "ViA: A Novel Vision-Transformer Accelerator Based                         University of Science and Technology,
+     on FPGA," in IEEE Transactions on Computer-Aided Design of                                 Shenzhen, China, in 2022. He is currently
+     Integrated Circuits and Systems, vol. 41, no. 11, pp. 4088-4099, Nov.
+     2022, doi: 10.1109/TCAD.2022.3197489.
+                                                                                                pursuing the Ph.D. degree with the
+[35] ZHANG, Chen, et al. "Optimizing FPGA-based accelerator design for                          Department of Electrical and Electronic
+     deep convolutional neural networks," In: Proceedings of the 2015                           Engineering, The University of Hong
+     ACM/SIGDA International Symposium on Field-Programmable Gate                               Kong, Hong Kong. His current research
+     Arrays (FPGA '15). 2015. p. 161-170, doi: 10.1145/2684746.2689060.
+                                                                                                interests include deep learning, digital
+[36] Z. -G. Liu, P. N. Whatmough, Y. Zhu and M. Mattina, "S2TA:
+     Exploiting Structured Sparsity for Energy-Efficient Mobile CNN          system design, and neural network acceleration.
+     Acceleration," 2022 IEEE International Symposium on High-
+     Performance Computer Architecture (HPCA), Seoul, Korea, Republic of,
+     2022, pp. 573-586, doi: 10.1109/HPCA53966.2022.00049.                                      Yupeng Su is a senior student from
+[37] "NVIDIA A100 Tensor Core GPU Architecture," NVIDIA White-paper.                            School of Microelectronics in Southern
+[38] https://github.com/THUDM/ChatGLM2-6B.                                                      University of Science and Technology,
+[39] https://github.com/vitanova/Qwen2
+                                                                                                Shenzhen, China. His research interests
+                                                                                                includes Efficient and Low-resource
+                                                                                                Methods for NLP, Model Deployment on
+                      Mingqiang Huang received the B.S. and                                     Edge, and AI Accelerators Design.
+                      Ph.D. degrees in physics from Huazhong
+                      University of Science and Technology,
+                      Wuhan, China, in 2013 and 2018,
+                      respectively. From 2018 to 2019, he was a                                  Hao Yu received the Ph.D. degree in
+                      Research      Fellow     with    Nanyang                                   electrical engineering from the University
+                      Technological University, Singapore. Since                                 of California, Los Angeles, USA, in 2007.
+                      November 2019, he has been with                                            He is currently with the Southern
+Shenzhen Institute of Advanced Technology, Chinese                                               University of Science and Technology,
+Academy of Sciences as a Research Associate Professor. His                                       Shenzhen, China. His research interests
+current research interests include energy-efficient computing,                                   include energy-efficient data links,
+artificial intelligence (AI) hardware accelerators.                                              sensors, and analysis. Dr. Yu has about
+                                                                             282 perreviewed IEEE/ACM publications; three best paper
+                      Ao Shen is currently pursuing the master’s             award nominations for Design Automation Conference in
+                                                                             2006, International Conference on Computer-Aided Design in
+                      degree in microelectronics science and
+                                                                             2006, and international conference on VLSI design
+                      engineering    with    the   School     of
+                                                                             automation in Asia and South Pacific region in 2012; He is an
+                      Microelectronics, Southern University of
+                                                                             Associate Editor for NatureSciReports, IEEE Transaction on
+                      Science and Technology, Shenzhen, China.
+                                                                             Biomedical Circuits and Systems, ACM Transactions on
+                      His research interests include neural
+                                                                             Embedded Computing Systems, Elsevier Microelectronics,
+                      network compiler and digital system
+                                                                             etc., and a Technical Program Committee Member for IEEE
+                      design.
+                                                                             Custom Integrated Circuits Conference, IEEE Asian Solid-
+                                                                             State Circuits Conference, ACM-DAC, ACM Design,
+                     Kai Li is currently the Ph.D candidate in               Automation and Test in Europe Conference and Exhibition,
+                     microelectronics science and engineering                etc., and of many IEEE/ACM international journals and
+                     with the School of Microelectronics, the                conferences. He is a senior member of IEEE and ACM.
+                     Southern University of Science and
+                     Technology, Shenzhen, China. His research
+                     interests include deep learning, and neural
+                     network acceleration.
+

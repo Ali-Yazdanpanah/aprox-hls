@@ -1,0 +1,692 @@
+                                                                   PolyLUT-Add: FPGA-based
+                                                                 LUT Inference with Wide Inputs
+                                                                Binglei Lou, Richard Rademacher, David Boland and Philip H.W. Leong
+                                                                                 School of Electrical and Computer Engineering
+                                                                                    The University of Sydney, Australia 2006
+                                                                Email: {binglei.lou,richard.rademacher,david.boland,philip.leong}@sydney.edu.au
+
+
+                                            Abstract—FPGAs have distinct advantages as a technology for     Instead, the batch normalization is performed after the results
+                                         deploying deep neural networks (DNNs) at the edge. Lookup          are accumulated, with the resulting activation quantized again
+arXiv:2406.04910v2 [cs.LG] 15 Sep 2024
+
+
+
+
+                                         Table (LUT) based networks, where neurons are directly modeled     if necessary.
+                                         using LUTs, help maximize this promise of offering ultra-low
+                                         latency and high area efficiency on FPGAs. Unfortunately, LUT         While the same functionality of PolyLUT-Add could be
+                                         resource usage scales exponentially with the number of inputs to   achieved with PolyLUT with a single lookup table, PolyLUT-
+                                         the LUT, restricting PolyLUT to small LUT sizes. This work         Add can make better use of the FPGA fabric. In this example,
+                                         introduces PolyLUT-Add, a technique that enhances neuron           with the input word length, β = 2, PolyLUT-Add uses
+                                         connectivity by combining A PolyLUT sub-neurons via addition       three distinct lookup tables, each of size 26 (the number of
+                                         to improve accuracy. Moreover, we describe a novel architecture
+                                         to improve its scalability. We evaluated our implementation over   entries); the single lookup table equivalent would be of size
+                                         the MNIST, Jet Substructure classification, and Network Intru-     212 . In the general case, if we define the fan-in to be F
+                                         sion Detection benchmark and found that for similar accuracy,      of (β-bit words), for each output bit, PolyLUT requires a
+                                         PolyLUT-Add achieves a LUT reduction of 2.0 − 13.9× with a         lookup table of O(2βF A ), while PolyLUT-Add reducing it to
+                                         1.2 − 1.6× decrease in latency.                                    O(A × 2βF + 2A(β+1) ).
+                                            Index Terms—FPGA, Neural Network, Lookup Table
+                                                                                                               The contributions of this work can be summarized as:
+                                                                                                               • At the algorithmic level, we introduce PolyLUT-Add,
+                                                               I. I NTRODUCTION
+                                                                                                                  an extension of the PolyLUT framework [8], which
+                                            Deep neural networks (DNNs) have been shown to provide                incorporates A PolyLUT sub-neurons, combined via an
+                                         powerful feature extraction and regression capabilities and are          A-input adder to enable improved accuracy.
+                                         widely employed across a spectrum of applications, including          • At the computer architecture level, we propose an effi-
+                                         image classification for autonomous driving [1], data analysis           cient FPGA implementation of PolyLUT-Add.
+                                         in particle physics [2], and real-time anomaly detection [3, 4].      • To the best of our knowledge, for similar accuracy,
+                                         Field-Programmable Gate Arrays (FPGAs) provide a unique                  PolyLUT-Add produces the best-reported FPGA latency
+                                         implementation platform for deploying DNNs, with significant             and area results on the three datasets tested. The design
+                                         advantages over other technologies, particularly in real-time            has been made open source on GitHub to facilitate
+                                         inference tasks.                                                         reproducible research 1 .
+                                            Lookup Table (LUT) based neurons on FPGAs offer high
+                                                                                                               We evaluated PolyLUT-Add across three datasets with four
+                                         area efficiency and ultra-low latency. Examples of accel-
+                                                                                                            DNN models and demonstrated significant accuracy improve-
+                                         erators published using this approach include LUTNet [5],
+                                                                                                            ments. Specifically, for the same polynomial degree D and
+                                         NullaNet [6], LogicNets [7], and PolyLUT [8]. Compared
+                                                                                                            fan-in F setups, A = 2 achieves an accuracy improvement of
+                                         with Binary Neural Networks (BNNs [9]), which utilize 1-
+                                                                                                            up to 2.7%, albeit with a 2-3 fold increase in area. Latency
+                                         bit quantization to replace multipliers with simple XNOR
+                                                                                                            and clock frequency are unchanged in most cases. However,
+                                         gates, LUT-based neurons further optimize FPGA resource
+                                                                                                            we also see that when A = 2, we can choose a lower D and
+                                         utilization using LUTs as direct inference operators.
+                                                                                                            F and obtain accuracy levels comparable to those achieved
+                                            Building upon the PolyLUT framework, this work intro-           by the original PolyLUT. This reduces LUT consumption by
+                                         duces an enhancement called PolyLUT-Add, where we com-             factors of 4.8, 13.9, and 2.0 for the MNIST, Jet Substructure
+                                         bine A copies of PolyLUT sub-neurons via an A-input adder to       classification, and Network Intrusion Detection benchmarks,
+                                         increase neuron fan-in. Figure 1 highlights how our approach       respectively, with a 1.2 to 1.6 times decrease in latency.
+                                         builds from PolyLUT for a simple example where A = 2.
+                                                                                                               The remainder of this paper is organized as follows. In
+                                         The computation process of a PolyLUT neuron: weight multi-
+                                                                                                            Section II, we review previous work on LUT-based neurons.
+                                         plication, accumulation, batch normalization (BN), and quan-
+                                                                                                            In Section III, the design of PolyLUT-Add is described.
+                                         tized activation, is first shown in Figure 1(a). Our PolyLUT-
+                                                                                                            Results are presented in Section IV and conclusions drawn
+                                         Add approach, shown in Figure 1(b), restructures the neuron
+                                                                                                            in Section V.
+                                         computation. The first stage is similar to PolyLUT without
+                                         the batch normalization and is repeated for each sub-neuron.        1 PolyLUT-Add: https://github.com/bingleilou/PolyLUT-Add
+                                                                                                                                                                                                                         inpu
+
+
+
+
+                                                                               x0   − 1, 0     w0       sub-neuron 0
+
+                                                                               x1   − 1, 0     w1                    Quant
+  x0   − 1, 0    w0             neuron
+                                                                               x2   − 1, 0     w2
+  x1   − 1, 0
+                                                                                                                                                                                                                          (1
+                    w1
+                                                                                                                                      z0   , 0 
+                                                                                                                                                            adder (A=2)
+                                                                                                   b0
+  x2   − 1, 0    w2                                                                                                                                      BN
+                                                                                                                                                                          Quant
+                                                                                                                                                                                         y0   − 1, 0
+                                                              y0   − 1, 0
+                                                                                                                                                                         Activation
+                                                                                                                                     z1   , 0
+                                                  Quant
+                                                                               x3   − 1, 0
+                                         BN
+                                                 Activation                                       w3       sub-neuron 1
+  x3   − 1, 0    w3
+                                                                               x4   − 1, 0     w4           
+  x4   − 1, 0
+                                                                                                                          Quant
+                    w4                                                                                                                                                                                                   (2
+                                                                               x5   − 1, 0     w5
+  x5   − 1, 0    w5
+                       b0                                                                          b1
+                                                                                                                                            convert to
+                                        convert to
+
+                                                                               input[3 − 1, 0]     truth table       output[  , 0]           input[2(  + 1) − 1, 0]     truth table      output[  − 1, 0]
+             input[6 − 1, 0]    truth table    output[  − 1, 0]                                   size = 2    3
+                                                                                                                                                                         size = 22(  +1)
+                                size = 26 
+
+                                                                               input[3 − 1, 0]     truth table       output[  , 0]
+                                                                                                    size = 23
+
+
+
+
+                                (a) PolyLUT                                                                                       (b) PolyLUT-Add
+                                                                                                                                                                                         next
+Fig. 1: Architecture of a (a) PolyLUT and (b) PolyLUT-Add neuron. Fan-in F is 6 (each of β-bit words), andlayer
+                                                                                                             the sub-neuron
+number A is set to 2. For simplicity, the polynomial order of each PolyLUT neuron [8] is set to 1 in this example. For each                                                                                              y=
+output bit, PolyLUT requires a number of lookup table entries of 26β , while PolyLUT-Add requires (23β + 23β + 22(β+1) ).
+
+
+                                II. BACKGROUND                                                                  sparsity
+   Wang et al. introduced LUTNet, the first LUT-optimized                                          current                   next
+FPGA inference scheme [5]. Its approach was to prune a                                              layer                    layer
+residual BNN: ReBNet [10] by mapping some of the XNOR-                                                  0            x0               y0
+population count (popcount) operations directly to k−input                                              1            x1
+LUTs to take advantage of FPGA architectures. NullaNet [6]                                              2
+and LogicNets [7] and adopted a different approach by quan-                                             3            ⁝                               input                                                output
+tizing the inputs and outputs of each neuron and encapsulating                                          4
+                                                                                                                     xF −1                           wires                truth table                     wires
+                                                                                                        5
+the neuron’s transfer function (i.e., densely connected linear                                                                                        F                    2 F                          β
+and activation functions) in a lookup table. This method                                                    ⁝                     ⁝
+                                                                                                   N-1
+enumerated all possible combinations of a neuron’s inputs and
+determined the corresponding outputs based on the neuron’s                                                        (a) layer                                              (b) neuron
+weights and biases. By replacing popcount operations with
+                                                                                                  Fig. 2: Illustration of the LUT-based DNN inference scheme
+Boolean expressions, significant computational savings were
+                                                                                                  used in LogicNets [7] and PolyLUT [8].
+made. Building upon the foundations of LogicNets, Poly-
+LUT [8], proposed by Andronic et al., further enhanced accu-
+racy and reduced the number of required layers by introducing                                     and hence requires lookup table entries of 2βF . The constraint
+piecewise polynomial functions.                                                                   F ≪ N is manually applied to limit the number of the lookup
+   Figure 2 illustrates the main idea behind LogicNets and                                        table entries.
+PolyLUT approaches. Only sparse connections of maximum
+F inputs from the previous layer are supported, and these can                                                                M
+                                                                                                                             X −1
+                                                                                                                                                             !                           
+                                                                                                                                                                                          F +D
+                                                                                                                                                                                               
+be directly mapped to the output via LUTs, eliminating the                                                  y0 = σ                    wi mi (x) + b , where M =                                                 (1)
+                                                                                                                                                                                            D
+F -bit popcount operations required to form the sum for a dot                                                                 i=0
+                                                                                                                                               Feature Mask                                                        Feature M
+product operation. As an example in Figure 2(a), the current                                        The computation inside the neuron y0 can be described as
+layer has N neurons, of which only F random nodes are used                                        Eq. (1), where σ is the quantized activation function, w and b
+as inputs to each neuron in the next layer. In Figure 2(b), the                                   denote weight and bias respectively,
+                                                                                                                           poly-linear D is a polynomial degree. poly-line
+transfer function mapping an input vector [x0 , x1 , . . . , xF −1 ]                              For the LogicNets method, D is 1; PolyLUT generalizes these
+to the output node y0 can be implemented using βF inputs,                                         methods by allowing larger polynomial degrees constructed
+                                                                                                                                                 Batch Norm
+
+                                                                                                                                                     Activation
+                from multiplicative combinations of the inputs up to degree                                                          current layer                         X
+                D. For instance, if the input vector is two-dimensional and                                                                                1                               2                        A
+                D
+                 = 2, the model        construction   proceeds as follows: [x0 , x1 ] →
+
+
+
+
+                                                                                                                                                                                                             ⁝
+                                                                                                                                                                                       ⁝
+                                                                                                                                                       ⁝
+                                               
+                 1, x0 , x1 , x20 , x0 x1 , x21 . The value of M equals the number
+                of monomials m(x) of at most degree D in F variables.
+
+
+
+
+                                                                                                                                                                                                             ⁝
+                                                                                                                                                       ⁝
+
+
+
+
+                                                                                                                                                                                       ⁝
+
+                                                                                                                                                                                               ⁝
+                                                                                                                                                                                                                          Poly layer
+                   While PolyLUT enriched the representational capability of                                                                                                                             Quant
+                                                                                                                                              Quant                        Quant
+                previous solutions, this requires a lookup table of O(2βF ).
+                For instance, in the context of the MNIST handwritten digit                                                                                                    Z
+                recognition task [11], which involves classifying 28×28 pixel
+                                                                                                                                                                                             
+                images into 10 categories, PolyLUT’s architecture employs
+
+
+
+
+                                                                                                                                                                                   ⁝
+                layers with (784, 256, 100, 100, 100, 10) neurons, using
+
+
+
+
+                                                                                                                                                                                       ⁝
+                parameters β = 2 and F = 6. This means that only 6 neurons                                                                                                                                                Adder layer
+                are randomly selected from each layer to form extremely
+                                                                                                                                                                     Batch Normalization
+                sparse connectivity to neurons in the next layer. To address
+                scalability by avoiding very large table sizes, the number of                                                                                         Quant Activation
+                each neuron’s lookup table entries was capped at 212 . The
+                exponential LUT requirement of this approach precludes the                                                           next layer                                Y
+                selection of larger β and fan-in values, which can in turn limit
+                                                                                                                                         Fig. 3: A single-layer block diagram of PolyLUT-Add.
+                accuracy.
+                     ⁝
+                                                      III. D ESIGN
+                                                                                  E                                                                                                                Hyper-parameters:
+                ⁝A. DNN
+                      ⁝ architecture                                                                                                                  Dataset                       model structure, fan-in (F), word-length( ),
+                                                                                                                                                                                   degree(D), sub-neuron number for Adder (A)
+                     Figure 3 outlines our proposed DNN architecture. Compared
+                                                                ⁝                                                                       Poly-layer
+                 with Figure 2, the fan-in F to sub-neurons remains the same,
+                 but the total fan-in to the neuron is increased by a factor of A                                                                                     PyTorch                                    Python
+                 at the output. This is achieved by summing A independent
+
+
+
+
+                                                                                                                                                                                                                                        ⁝
+                                                                                                                                                                                   Neuron to LUT                  RTL file
+                 and parallel randomly connected Poly-layers. To elucidate                                                                        DNN Training
+                                                                                                                                                                                    Conversion                   generation
+                 the enhancement mechanism, we introduce the formulation
+                 detailed in Eq. (2). Adder-layer
+               Poly-layer
+                                                                                                                                             1                             2                             E
+
+                               −1                                                   −1
+                            AF                        A−1                         F
+                                                                                                                           !
+                                                                                                                                                                       Vivado                                     previous layer
+
+
+
+
+                                                                                                                                                                                                         ⁝
+                                                                                                                                                                               ⁝
+                                                                                                                                                  ⁝
+
+
+
+
+                             X                        X                           X
+                                       w i xi + b =                                               w(aF +i) x(aF +i) + ba       (2)
+                         Quant
+
+
+
+
+                                                                                                                                X                    Synthesis                     Place and Route                   Bitstream
+                                 i=0                 a=0                             i=0
+
+
+
+
+                                                                                                                                                                                                       ⁝
+                                                                                                                                                  ⁝
+
+
+
+
+                                                                                                                                                                               ⁝
+
+                                                                                                                                                                                       ⁝
+           ⁝     ⁝ During computation, the activation function, such as Recti-
+                                                            Batch Normalization
+
+
+                                                                                        Quant Activation
+
+
+
+
+                                  
+                fied linear unit (ReLU)   output bits, can be one bit less than the                                                  Fig.Quant
+                                                                                                                                          4: Tool flow for PolyLUT-Add.Quant
+                                                                                                                                                        Quant           The original open-source
+                input bits because its output is non-negative. To avoid overflow                                                     PolyLUT toolflow [8] components are shown in black, with
+                                   ⁝
+                in the Adder-layer,  we⁝ increase its internal word length by oneZ                                                   modified elements in red.
+                         Quant
+
+
+
+
+                bit (to β + 1), as seen in Figure 1(b).                                                                                                                              
+                                                                                                                                                                           ⁝
+
+
+
+
+                                                                                                                                                                                                                   current layer
+           ⁝     ⁝
+                B. System Toolflow                                                                               generated based on β and A. These input combinations are
+                                                                                     Hyper-parameters:
+                                                                                                                                                                                   ⁝
+
+
+
+
+                   Figure 4 shows the toolDataset    flow. Like PolyLUT,           training
+                                                                         model structure, fan-inis  done
+                                                                                                  (F),           subsequently
+                                                                                                       word-length(   ),          fed into their respective layers—Poly-layer and
+                offline using PyTorch [12], and then thedegree(D),        resulting     weights
+                                                                                    sub-neuron   number arefor Adder  (E)
+                                                                                                                 Adder-layer—to        generate
+                                                                                                                                    Batch Normalizationthe corresponding outputs. Finally,
+                used to create
+                           Training theparameters
+                                           LUTs that implement each neuron. These these input and output pairs form the individual values for the
+aset            tables
+                   Layer are
+                         Size, then
+                               fan-in (utilized            (  ),
+                                                    to generate
+                                       Fbase ),word-length            Register Transfer Level lookup table. Quant Activation
+                                                                PyTorch                                Python
+                           degree(D),   ensemble(E)
+                (RTL) files in Verilog, encapsulating the Boolean expressions
+                derived from the neurons.                The final Neuron
+                                                                        stage toinvolves
+                                                                                   LUT          synthe-RTL       C. Pipelining
+                                                                                                           Y files
+                                                 DNN Training                                                                           next layer
+                                                                         Conversion                    generation In our FPGA design,              we treat each layer as an independent
+                sizing the LUT-based DNN design onto hardware, using the
+                     Pytorch                                                                                     module      and  synthesize      them    separately, with the critical path
+                AMD/Xilinx Vivado tool [13].
+                   The integration
+                 Neuron   to LUT           of RTLBrevitas
+                                                       files [14] with PyTorch facilitates                       in   the  layer  with    the   largest    delay determining the system’s
+training                                                                                                         maximum        clock    frequency.       Two   implementation strategies
+                quantization-aware
+                    conversion               training    of DNNs. We modified the net-
+                                                generation        Vivado
+                work
+                Pytorchimplementation
+                          Test                     accept A, the model’s
+                                                toSynthesis                        fan-in factor asBitstream
+                                                                       Place and Route
+                                                                                                                 were     considered,   as   illustrated    in Figure 5.
+ytorch Test     a parameter.
+                     accuracy The model’s weights are transformed into lookup                                       1) Separate pipeline registers for each layer. This strat-
+                tables  following the training phase. This transformation begins
+                   comparison                                                                                             egy is best when the lookup table size (a proxy for
+                by employing the quantized states inherent in the trained                                                 critical path delay) of the Adder-layer (O(2A(β+1) )) and
+                model to ascertain each neuron’s input data range. For Poly-                                              Poly-layer (O(A2βF )) are similar. Although the latency
+                layers, we generate all possible input combinations based on β                                     If  match
+                                                                                                                          in clock cycles is doubled, this architecture maximizes
+                     Vivado
+                and F ; In contrast, for the Adder-layer, all combinations are                                            clock frequency.
+nthesis                                 Place and Route
+
+
+                                                  Bitstream
+                     registers                 registers                 registers                          3) Network Intrusion Detection: In the field of cyberse-
+            DATA                  Poly-layer               Adder-layer                                          curity, the swift detection and mitigation of network
+                                                                                             ...
+    (1)                                                                                                         threats are important for the preservation of digital
+            CLK                                                                                                 infrastructure integrity (e.g., fiber-optic throughput can
+                                                                                                                reach 940 Mbps). Prior works have used FPGAs to
+                     registers                                     registers                                    accelerate DNNs, enabling real-time Network Intrusion
+            DATA                  Poly-layer        Adder-layer                                                 Detection Systems (NIDS) with high accuracy and en-
+                                                                                   ...
+    (2)                               combinational logic                                                       abling privacy on edge devices [7, 8, 18]. The UNSW-
+            CLK
+                                                                                                                NB15 dataset [19] was used as the benchmark for our
+                                                                                                                evaluation process. It has 49 input features and binary
+                     Fig. 5: Two synthesis strategies                                                           classification (bad or normal).
+                                                                                                            Results for the JSC and NID were reported in the LogicNets
+                                                                                                          paper [7], and all datasets were used for PolyLUT [8].
+  2) Single register for combined Poly-layer and Adder-
+     layer. When the Adder-layer is much smaller than the                                                 B. Experimental Setup
+     Poly-layer, its processing time should not adversely                                                    Table I lists our neural network configurations for three
+     impact the Poly-layer’s performance, enabling a more                                                 datasets. As a foundation for our experiments and to ensure
+     efficient overall system design where latency is tightly                                             consistency in evaluation, our setup closely follows the Poly-
+     controlled.                                                                                          LUT study [8]. Our newly introduced A is set to A ∈ {2, 3}
+                                                                                                          for models (HDR and JSC-M Lite) with small truth table
+                    DATA           IV. R ESULTS                                                           (O(2βF )), and A = 2 is used for JSC-XL. Larger A (A ≥ 4)
+                            Poly-layer             Adder-layer               ...
+          (a)                                                                                             can be supported using an adder tree, which is left as future
+A. Datasets
+                    CLK                                                                                   work.
+  We evaluated the proposed PolyLUT-Add design on three                                                      The polynomial degree D = 1 and D = 2 correspond to
+commonly used
+           DATAdatasetscombinational
+                        for ultra-lowlogic latency inference:                                             linear and quadratic representations, respectively. We utilize
+                            Poly-layer             Adder-layer               ...
+       (b)
+  1) Handwritten   Digit Recognition: In timing-critical sectors                                          D ∈ {1, 2} to evaluate the performance of PolyLUT-Add.
+     such asCLKautonomous vehicles, medical imaging, and                                                  As will be seen later, to facilitate a comparison with existing
+     real-time object tracking, the demand for low-latency                                                literature and aim for enhanced accuracy, we also explore
+     image classification is paramount. These applications
+     underscore the necessity for swift and accurate decision-                                                             98            D=1                                                                                                       97.6
+     making, where even minimal delays can have significant                                                                              D=2
+                                                                                                                                                                                  96.8                                96.8
+                                                                                                                                                                                                                                     97.1
+                                                                                                                           97                                                                                                                   96.6
+     repercussions. Unfortunately, there is no public dataset                                                                                                   96.5                                                              96.5
+                                                                                                            Accuracy (%)
+
+
+
+
+                                                                                                                                                                            96.0                     96.2
+                                                                                                                           96                         95.7                                                       95.7
+     specialized for low-latency image classification tasks.                                                                         95.4
+                                                                                                                                                                                               95.1
+     The MNIST [11] is therefore utilized to benchmark our                                                                 95
+
+     work on its image classification performance, which is                                                                94     93.8
+     a dataset for handwritten digit recognition tasks with                                                                        PolyLUT               Deep(2)            Deep(3)             Wide(2)              Wide(3)           Add(2)    Add(3)
+     28 × 28 pixels as input image and 10 classes as outputs.                                                                                                                              (a) HDR
+  2) Jet Substructure Classification: Real-time decision-                                                                                                      75.4         D=1                                                75.3
+     making is often important for physics experiments such                                                                                                                 D=2
+                                                                                                                                                               75.2                          75.1                        75.1
+                                                                                                                                                Accuracy (%)
+
+
+
+
+     as the CERN Large Hadron Collider (LHC). Jet Sub-                                                                                                                                   75.0
+                                                                                                                                                               75.0       74.9                                74.9
+     structure Classification (JSC) is one of its applications                                                                                                 74.8
+                                                                                                                                                                                                        74.6
+     that requires high-throughput data processing. Prior                                                                                                      74.6 74.5
+
+     works [2, 15–17] employed neural networks on FPGA                                                                                                         74.4
+                                                                                                                                                                        PolyLUT           Deep(2)           Wide(2)           Add(2)
+     for this task to provide real-time inference capabilities.
+                                                                                                                                                                                         (b) JSC-XL
+     We also use the JSC dataset formulated from Ref. [2] to
+                                                                                                                                          D=1                                                                                                      72.6
+     evaluate our work, with the dataset having 16 substruc-                                                               72.6                                                    72.5                                                  72.5
+                                                                                                                                          D=2
+                                                                                                                           72.4                                  72.3                                                                           72.3
+     ture properties as input and 5 types of jets as outputs.
+                                                                                                           Accuracy (%)
+
+
+
+
+                                                                                                                                                                             72.2                                      72.2           72.2
+                                                                                                                           72.2                           72.1                                        72.1
+                                                                                                                                         72.0
+                                                                                                                           72.0
+                                                                                                                                                                                                71.8             71.8
+TABLE I: Model setups used to evaluate different datasets.                                                                 71.8
+                                                                                                                                   71.6
+                                                                                                                           71.6
+     Dataset         Model name           Neurons per layer         β    F               D          A                               PolyLUT                    Deep(2)           Deep(3)            Wide(2)          Wide(3)           Add(2)    Add(3)
+     MNIST                HDR        256, 100, 100, 100, 100, 10    2    6           1, 2          2, 3
+                                                                                                                                                                                   (c) JSC-M Lite
+ Jet Substructure     JSC-XL①            128, 64, 64, 64, 5         5    3           1, 2           2
+ Jet Substructure    JSC-M Lite                64, 32, 5            3    4           1, 2          2, 3   Fig. 6: Accuracy results on different models. We use
+  UNSW-NB15           NID Lite②          686, 147, 98, 49, 1        3    5               1          2     Deep(D), Wide(W) and Add(A) to denote “PolyLUT-Deeper”,
+  Remarks: ① βi = 7, Fi = 2;                     ② βi = 1, Fi = 7;                                        “PolyLUT-Wider” and “PolyLUT-Add” respectively.
+D = 3 in Section IV-D. This contrasts with PolyLUT, for                           Then D× the number of layers is applied to models in
+which higher degrees (D ∈ {4, 6}) achieve the best accuracy.                      Table I. For example, for JSC-M Lite, if D = 2, the
+We comment the case A = 1 is identical to PolyLUT, and                            hidden layer is doubled, meaning the neurons per layer
+A = 1, D = 1 corresponds to LogicNets. We also note that                          becomes (64,64,32,32,5).
+the training convergence of the UNSW dataset is sensitive                     3) PolyLUT-Wider: This examines the impact of a wider
+to the initial random seed, and hence, multiple trials were                       network model. We denote the width factor as W. Then
+necessary before a result with good accuracy was achieved.                        W× the number of neurons per layer are applied to
+As an exception, we therefore apply A = 2 and D = 1 to                            models in Table I. Once again, for JSC-M Lite, if W =
+evaluate the NID Lite model.                                                      2, the neurons per layer becomes (128,64,5).
+   Using AdamW as the optimizer [12], we trained the smaller                  Figure 6 shows the accuracy of the configurations with
+models/datasets (JSC-M Lite, NID Lite) for 1000 epochs and                  parameter settings detailed in Table I. PolyLUT-Add achieves
+used 500 epochs for (JSC-XL and HDR). The mini-batch size                   the highest accuracy against all baselines on all datasets for
+is set to 1024 and 128 for (JSC-XL, JSC-M Lite, NID-Lite)                   both the linear (D = 1) and non-linear (D = 2) cases.
+and MNIST, respectively. We inherit these configurations from
+                                                                            D. Optimizing for Accuracy
+PolyLUT [8] to ensure consistency in evaluation.
+   We used the AMD/Xilinx xcvu9p-flgb2104-2-i                                  In terms of accuracy and hardware, Table II shows that
+FPGA part for evaluation to facilitate comparisons with                     for A = 2, PolyLUT-Add achieved accuracy improvements
+PolyLUT [8] and LogicNets [7]. The designs are compiled                     of 2.7%, 0.6% and 2.3% over PolyLUT on the MNIST, Jet
+using Vivado 2020.1 with Flow_PerfOptimized_high                            Substructure classification and Network Intrusion Detection
+settings and are configured to perform synthesis in the                     benchmarks respectively. However, this required a 2-3× in-
+Out-of-Context (OOC) mode. The RTL Generation time                          crease in LUT size.
+was measured on a desktop with Intel(R) Core(TM) i7-10700F                     We also evaluate the performance of simply increasing Poly-
+@2.9GHz and 64GB memory.                                                    LUT’s fan-in, F . This has a number of lookup table entries
+                                                                            of 256-1024× for similar accuracy, showing that PolyLUT-
+C. PolyLUT-Add vs. Deeper and Wider PolyLUT (small D)                       Add can improve model accuracy without an excessive impact
+  We first present results comparing PolyLUT-Add with Poly-                 on LUT size. Furthermore, it’s noteworthy that the RTL
+LUT in configurations with the same polynomial degree. Three                Generation time cost also correlates with the number of lookup
+configurations were tested:                                                 table entries; it follows that a direct increase in fan-in would
+  1) Original PolyLUT: This serves as the baseline network.                 incur exponentially higher RTL Generation time costs.
+  2) PolyLUT-Deeper: This explores the impact of increas-                      In terms of latency, we apply single registers for combined
+      ing network depth. We denote the depth factor as D.                   Poly-layer and Adder-layer (pipeline strategy-(2) in Figure 5)
+
+       TABLE II: Comparison of accuracy and hardware results between PolyLUT and PolyLUT-Add (D = 1, W = 1)
+               Degree                     Fan-in                 lookup table        LUT                 FF         F max   Latency    RTL Gen.
+   Models                   Model                    Acc(%)↑
+                 D                       (F × A)                   entries↓      (% of 1182240)    (% of 2364480)   (MHz)   (cycles)    (hours)
+                                             6         93.8      212                  3.43              0.12         378       6         1.40
+                         PolyLUT
+                                            10         96.1      212 × 256                                  −                             −
+                 1
+                                           6×2         96.5      212 × 2 + 26         12.69             0.12         378       6         3.00
+                         PolyLUT-Add
+                                           6×3         96.6      212 × 3 + 29         20.67             0.12         378       6         4.40
+    HDR
+                                             6         95.4      212                   6.62             0.12         378       6         1.40
+                         PolyLUT
+                                            10         97.3      212 × 256                                  −                             −
+                 2
+                                           6×2         97.1      212 × 2 + 26         19.78             0.07         378       6         3.00
+                         PolyLUT-Add
+                                           6×3         97.6      212 × 3 + 29         31.36             0.07         378       6         4.50
+                                            3          74.5      215                  19.55             0.07         235       5         2.10
+                         PolyLUT
+                 1                          5          74.9      215 × 1024                                 −                             −
+                         PolyLUT-Add       3×2         75.1      215 × 2 + 212        50.10             0.07         235       5         5.17
+   JSC-XL
+                                            3          74.9      215                  37.40             0.07         235       5         2.30
+                         PolyLUT
+                 2                          5          75.2      215 × 1024                                 −                             −
+                         PolyLUT-Add       3×2         75.3      215 × 2 + 212        89.60             0.07         235       5         5.24
+                                            4          71.6      212                  0.97              0.01         646       3         0.16
+                         PolyLUT
+                                            7          72.1      212 × 512                                  −                             −
+                 1
+                                           4×2         72.2      212 × 2 + 28         2.62              0.01         488       3         0.35
+                         PolyLUT-Add
+                                           4×3         72.3      212 × 3 + 212        4.33              0.01         363       3         0.63
+  JSC-M Lite
+                                            4          72.0      212                  1.51              0.01         568       3         0.16
+                         PolyLUT
+                                            6          72.5      212 × 512                                  −                             −
+                 2
+                                           4×2         72.5      212 × 2 + 28         4.29              0.01         440       3         0.34
+                         PolyLUT-Add
+                                           4×3         72.6      212 × 3 + 212        6.57              0.01         373       3         0.64
+                                            5          89.3      215                  6.86              0.15         529       5         4.09
+                         PolyLUT
+   NID Lite      1                          8          91.0      215 × 512                                  −                             −
+                         PolyLUT-Add       5×2         91.6      215 × 2 + 28         21.41             0.15         529       5         8.76
+  −: Data for very high fan-in settings is omitted due to exceeding FPGA memory capacity limits.
+TABLE III: Comparison results with prior works. PolyLUT-Add uses smaller F and D (see Table IV), whereas PolyLUT uses
+larger D, F for accuracy. The frequency and the area are collected from the Vivado post Place & Route reports.
+          Dataset              Model                                              Accuracy↑     LUT        FF     DSP   BRAM     F max(MHz)↑     Latency(ns)↓
+                               PolyLUT-Add (HDR-Add2, D=3)                          96%        14810      2609     0      0          625              10
+                               PolyLUT (HDR, D=4) [8]                               96%        70673      4681     0      0          378              16
+       MNIST
+                               FINN [20]                                            96%        91131        -      0      5          200             310
+                               hls4ml [21]                                          95%       260092     165513    0      0          200             190
+                               PolyLUT-Add (JSC-XL-Add2, D=3)                       75%        36484       1209     0     0          315             16
+                               PolyLUT (JSC-XL, D=4) [8]                            75%       236541       2775    0      0          235             21
+  Jet Substructure
+                               Duarte et al. [2]                                    75%             88797∗        954     0          200             75
+                               Fahim et al. [17]                                    76%        63251       4394    38     0          200             45
+                               PolyLUT-Add (JSC-M Lite-Add2, D=3)                   72%        895         189     0      0          750             4
+  Jet Substructure             PolyLUT (JSC-M Lite, D=6) [8]                        72%       12436        773     0      0          646              5
+                               LogicNets [7]                                        72%       37931        810     0      0          427             13
+                               PolyLUT-Add (NID-Add2, D=1)                          92%        1649        830     0      0          620             8
+                               PolyLUT (NID-Lite D=4) [8]                           92%        3336        686     0      0          529             9
+   UNSW-NB15
+                               LogicNets [7]                                        91%       15949       1274     0      5          471             13
+                               Murovic et al. [18]                                  92%       17990         0      0      0           55             18
+   ∗: Paper reports “LUT+FF”
+
+
+ TABLE IV: Model setups for smaller F of PolyLUT-Add.                                         comparable accuracies. Optimization of these parameters may
+     Dataset                 Model name         Neurons per layer         β   F     D     A   further improve results for specific applications.
+     MNIST                   HDR-Add2       256, 100, 100, 100, 100, 10   2   4      3    2      Table III shows the results and comparisons with prior
+ Jet Substructure       JSC-XL-Add2①            128, 64, 64, 64, 5        5   2      3    2   works. Notably, PolyLUT applied D = 4 for HDR, JSC-XL
+ Jet Substructure      JSC-M Lite-Add2               64, 32, 5            3   2      3    2
+                                                                                              and NID Lite models and D = 6 for the JSC-M Lite model,
+  UNSW-NB15                  NID-Add2②          100, 100, 50, 50, 1       2   3      1    2
+                                                                                              while PolyLUT-Add used smaller D. For comparable accu-
+   Remarks: ① βi = 7, Fi = 1;                   ② βi = 1, Fi = 6, βo = 2, Fo = 7
+                                                                                              racy, the proposed PolyLUT-Add achieved a LUT reduction of
+TABLE V: Comparison of two pipeline strategies on PolyLUT-                                    4.8×, 6.5×, 13.9× and 2.0× for the MNIST, JCS-XL, JSC-M
+Add with JSC-M Lite as the case study                                                         Lite and UNSW-NB15 benchmarks respectively.
+                                                                                                 Finally, we studied latency with comparable accuracy.
+   Degree           Fan-in       Pipeline   F max                Latency Results
+     D              F ×A         Strategy   (MHz)↑       Clock Cycles↓     Latency(ns)↓       Pipeline strategy-(2) in Figure 5 was used to minimize the
+                     4×2
+                                    (1)       646              6                  9           number of clock cycles. Compared with PolyLUT, this ap-
+                                    (2)       488              3                  6
+      1
+                                    (1)       571              6                 11           proach achieved a 1.6×, 1.3×, 1.2×, and 1.2× decrease for
+                     4×3
+                                    (2)       363              3                  8           the four benchmarks, respectively. These significant reductions
+                                    (1)       568              6                 11
+                     4×2
+                                    (2)       440              3                  7           are attributed to lower polynomial degree D and lower F .
+      2
+                                    (1)       568              6                 11
+                     4×3                                                                                              V. C ONCLUSION
+                                    (2)       373              3                  8
+
+                                                                                                 We introduced PolyLUT-Add, a novel technique designed to
+                                                                                              enhance connectivity between neurons in LUT-based networks
+to models in Table II. For HDR, JSC-XL, and NID Lite,                                         to efficiently deploy DNNs at the edge. By combining base
+PolyLUT-Add achieves the same latency (with maximum                                           PolyLUT models, our approach mitigates scalability issues as-
+frequency (F max), which was constrained at 378 MHz, 235                                      sociated with conventional implementations and significantly
+MHz, and 529 MHz respectively in Ref. [8]). However, on the                                   improves efficiency. Specifically, we demonstrated that by
+JSC-M Lite model, F max is decreased. Therefore, we use                                       utilizing a configuration of A = 2, PolyLUT-Add with a lower
+the JSC-M Lite model as a case study to analyze its maximum                                   polynomial degree D and fan-in F are sufficient to achieve
+frequency and clock cycles for pipeline strategies (1) and -(2).                              comparable accuracy to PolyLUT. Over our benchmarks,
+The results are shown in Table V. As expected, the separate                                   PolyLUT-Add reduced LUT consumption by factors of 2.0-
+pipeline registers for each layer (strategy-(1)) do not affect                                13.9 with a 1.2-1.6 times decrease in latency. The PolyLUT-
+overall system performance, whereas strategy-(2) results in the                               Add architecture enhances LUT-based neural network perfor-
+lowest overall latency with lower F max. We suggest that the                                  mance in terms of area efficiency and latency.
+best choice will be dependent on specific system requirements.                                   Future work could develop a targeted optimization tech-
+   We conducted additional experiments with PolyLUT-Add                                       nique for individually adjusting F , A, and β parameters within
+using the setup in Table IV. This utilizes lower F compared                                   each layer or neuron to substantially boost network accuracy,
+with the PolyLUT setup in Table I. A = 2 is used for all                                      reduce latency, and optimize area efficiency.
+models (which are denoted as “HDR-Add2”, “JSC-XL-Add2”,
+“JSC-M Lite-Add2”, “NID-Add2”). We also reduced the layer                                                     VI. ACKNOWLEDGMENTS
+sizes in the DNN model for the UNSW-NB15 dataset. These                                         Binglei Lou gratefully acknowledges financial support from
+configurations were found to reduce area whilst maintaining                                   Spatial Computational Learning.
+                        R EFERENCES                                     web],” IEEE signal processing magazine, vol. 29, no. 6,
+ [1] S.-C. Lin, Y. Zhang, C.-H. Hsu, M. Skach, M. E. Haque,             pp. 141–142, 2012.
+     L. Tang, and J. Mars, “The architectural implications         [12] A. Paszke, S. Gross, F. Massa, A. Lerer, J. Bradbury,
+     of autonomous driving: Constraints and acceleration,”              G. Chanan, T. Killeen, Z. Lin, N. Gimelshein, L. Antiga,
+     in Proceedings of the Twenty-Third International Con-              A. Desmaison, A. Kopf, E. Yang, Z. DeVito, M. Raison,
+     ference on Architectural Support for Programming Lan-              A. Tejani, S. Chilamkurthy, B. Steiner, L. Fang, J. Bai,
+     guages and Operating Systems, pp. 751–766, 2018.                   and S. Chintala, “PyTorch: An Imperative Style, High-
+ [2] J. Duarte, S. Han, P. Harris, S. Jindariani, E. Kreinar,           Performance Deep Learning Library,” in Advances in
+     B. Kreis, J. Ngadiuba, M. Pierini, R. Rivera, N. Tran,             Neural Information Processing Systems 32, pp. 8024–
+     et al., “Fast inference of deep neural networks in FPGAs           8035, Curran Associates, Inc., 2019.
+     for particle physics,” Journal of Instrumentation, vol. 13,   [13] Xilinx Inc., “Vivado Design Suite User Guide (UG949),”
+     no. 07, p. P07027, 2018.                                           2020.
+ [3] T. Murovic and A. Trost, “Massively parallel combi-           [14] A. Pappalardo, “Xilinx/brevitas,” 2023.
+     national binary neural networks for edge processing,”         [15] J. Ngadiuba, V. Loncar, M. Pierini, S. Summers,
+     Elektrotehniski Vestnik, vol. 86, no. 1/2, pp. 47–53, 2019.        G. Di Guglielmo, J. Duarte, P. Harris, D. Rankin,
+ [4] B. Lou, D. Boland, and P. Leong, “fSEAD: A Com-                    S. Jindariani, M. Liu, et al., “Compressing deep neural
+     posable FPGA-Based Streaming Ensemble Anomaly De-                  networks on FPGAs to binary and ternary precision with
+     tection Library,” ACM Transactions on Reconfigurable               hls4ml,” Machine Learning: Science and Technology,
+     Technology and Systems, vol. 16, no. 3, pp. 1–27, 2023.            vol. 2, no. 1, p. 015001, 2020.
+ [5] E. Wang, J. J. Davis, P. Y. Cheung, and G. A. Con-            [16] C. N. Coelho, A. Kuusela, S. Li, H. Zhuang, J. Ngadiuba,
+     stantinides, “LUTNet: Rethinking inference in FPGA                 T. K. Aarrestad, V. Loncar, M. Pierini, A. A. Pol, and
+     soft logic,” in 2019 IEEE 27th Annual International                S. Summers, “Automatic heterogeneous quantization of
+     Symposium on Field-Programmable Custom Computing                   deep neural networks for low-latency inference on the
+     Machines (FCCM), pp. 26–34, IEEE, 2019.                            edge for particle detectors,” Nature Machine Intelligence,
+ [6] M. Nazemi, G. Pasandi, and M. Pedram, “Energy-                     vol. 3, no. 8, pp. 675–686, 2021.
+     efficient, low-latency realization of neural networks         [17] F. Fahim, B. Hawks, C. Herwig, J. Hirschauer, S. Jindar-
+     through boolean logic minimization,” in Proceedings                iani, N. Tran, L. P. Carloni, G. Di Guglielmo, P. Harris,
+     of the 24th Asia and South Pacific design automation               J. Krupa, et al., “hls4ml: An open-source codesign work-
+     conference, pp. 274–279, 2019.                                     flow to empower scientific low-power machine learning
+ [7] Y. Umuroglu, Y. Akhauri, N. J. Fraser, and M. Blott,               devices,” arXiv preprint arXiv:2103.05579, 2021.
+     “LogicNets: Co-designed neural networks and circuits          [18] T. Murovič and A. Trost, “Genetically optimized mas-
+     for extreme-throughput applications,” in 2020 30th Inter-          sively parallel binary neural networks for intrusion de-
+     national Conference on Field-Programmable Logic and                tection systems,” Computer Communications, vol. 179,
+     Applications (FPL), pp. 291–297, IEEE, 2020.                       pp. 1–10, 2021.
+ [8] M. Andronic and G. A. Constantinides, “PolyLUT: learn-        [19] N. Moustafa and J. Slay, “UNSW-NB15: a comprehen-
+     ing piecewise polynomials for ultra-low latency FPGA               sive data set for network intrusion detection systems
+     LUT-based inference,” in 2023 International Conference             (UNSW-NB15 network data set),” in 2015 military com-
+     on Field Programmable Technology (ICFPT), pp. 60–68,               munications and information systems conference (Mil-
+     IEEE, 2023.                                                        CIS), pp. 1–6, IEEE, 2015.
+ [9] M. M. H. Shuvo, S. K. Islam, J. Cheng, and B. I.              [20] Y. Umuroglu, N. J. Fraser, G. Gambardella, M. Blott,
+     Morshed, “Efficient acceleration of deep learning infer-           P. Leong, M. Jahre, and K. Vissers, “FINN: A framework
+     ence on resource-constrained edge devices: A review,”              for fast, scalable binarized neural network inference,”
+     Proceedings of the IEEE, vol. 111, no. 1, pp. 42–91,               in Proceedings of the 2017 ACM/SIGDA international
+     2022.                                                              symposium on field-programmable gate arrays, pp. 65–
+[10] M. Ghasemzadeh, M. Samragh, and F. Koushanfar,                     74, 2017.
+     “ReBNet: Residual binarized neural network,” in 2018          [21] J. Ngadiuba, V. Loncar, M. Pierini, S. Summers,
+     IEEE 26th annual international symposium on field-                 G. Di Guglielmo, J. Duarte, P. Harris, D. Rankin,
+     programmable custom computing machines (FCCM),                     S. Jindariani, M. Liu, et al., “Compressing deep neural
+     pp. 57–64, IEEE, 2018.                                             networks on FPGAs to binary and ternary precision with
+[11] L. Deng, “The MNIST database of handwritten digit                  hls4ml,” Machine Learning: Science and Technology,
+     images for machine learning research [best of the                  vol. 2, no. 1, p. 015001, 2020.
+

@@ -1,0 +1,934 @@
+                                                                                                                                                                                      1
+
+
+
+
+                                               An Efficient FPGA-Based Accelerator for Swin
+                                                               Transformer
+                                                                                       Zhiyang Liu1 , Zhenhua Ren1 , Pengyu Yin2
+
+
+
+
+                                            Abstract—Since introduced, Swin Transformer has achieved                   the semantic information within an image, overcoming the
+                                         remarkable results in the field of computer vision, it has sparked            limitations imposed by local perceptions. As a result, they
+                                         the need for dedicated hardware accelerators, specifically cater-             have achieved remarkable success in computer vision tasks.
+arXiv:2308.13922v1 [cs.AR] 26 Aug 2023
+
+
+
+
+                                         ing to edge computing demands. For the advantages of flexibility,
+                                         low power consumption, FPGAs have been widely employed                           Liu et al. [5] have proposed a novel visual Transformer
+                                         to accelerate the inference of convolutional neural networks                  architecture, Swin Transformer. It aims to tackle the com-
+                                         (CNNs) and show potential in Transformer-based models. Unlike                 putational and memory overhead challenges faced by tradi-
+                                         CNNs, which mainly involve multiply and accumulate (MAC)                      tional Transformers when handling large-sized images. By
+                                         operations, Transformer involve non-linear computations such as               employing sliding windows and a hierarchical structure, Swin
+                                         Layer Normalization (LN), Softmax, and GELU. These nonlinear
+                                         computations do pose challenges for accelerator design. In this               Transformer has emerged as a new backbone in the field
+                                         paper, to propose an efficient FPGA-based hardware accelerator                of computer vision. It has achieved state-of-the-art (SOTA)
+                                         for Swin Transformer, we focused on using different strategies                performance in various machine vision tasks, including image
+                                         to deal with these nonlinear calculations and efficiently handling            classification, object detection, and semantic segmentation.
+                                         MAC computations to achieve the best acceleration results. We                    For some tasks such as autonomous driving and face recog-
+                                         replaced LN with BN, Given that Batch Normalization (BN) can
+                                         be fused with linear layers during inference to optimize inference            nition, computer vision tasks need to be implemented in real-
+                                         efficiency. The modified Swin-T, Swin-S, and Swin-B respectively              time at the edge. Given the impressive performance of Swin
+                                         achieved Top-1 accuracy rates of 80.7%, 82.7%, and 82.8% in                   Transformer in computer vision tasks, designing a hardware
+                                         ImageNet. Furthermore, We employed strategies for approxi-                    accelerator tailored for Swin Transformer in edge computing
+                                         mate computation to design hardware-friendly architectures for                is indeed necessary.
+                                         Softmax and GELU computations. We also designed an efficient
+                                         Matrix Multiplication Unit to handle all linear computations in                  FPGA (Field-Programmable Gate Array) is an integrated
+                                         Swin Transformer. As a conclude, compared with CPU (AMD                       circuit that can be programmed to implement specific func-
+                                         Ryzen 5700X), our accelerator achieved 1.76x, 1.66x, and 1.25x                tions. Their characteristics such as parallel computing capabil-
+                                         speedup and achieved 20.45x, 18.60x, and 14.63x energy efficiency             ities, low power consumption and low latency make FPGAs
+                                         (FPS/power consumption) improvement on Swin-T, Swin-S, and                    highly promising as neural network accelerators for enhancing
+                                         Swin-B models, respectively. Compared to GPU (Nvidia RTX
+                                         2080 Ti), we achieved 5.05x, 4.42x, and 3.00x energy efficiency               computational performance, reducing power consumption, and
+                                         improvement respectively. As far as we know, the accelerator                  achieving low latency. Additionally, the theoretical founda-
+                                         we proposed is the fastest FPGA-based accelerator for Swin                    tions and optimization methods for designing neural network
+                                         Transformer.                                                                  accelerators like CNNs based on FPGA have become well-
+                                           Index Terms—Swin Transformer, Hardware Accelerator,                         established [6], [7], [8].
+                                         FPGA.                                                                            Unlike CNNs, the Transformer not only involves a sig-
+                                                                                                                       nificant amount of matrix multiplication but also extensively
+                                                                  I. I NTRODUCTION                                     employs nonlinear functions like Softmax and the GELU[9]
+                                                                                                                       activation function. These nonlinear functions heavily rely
+
+                                         T     RANSFORMER, proposed by Vaswani et al. in 2017[1],
+                                               is a revolutionary neural network model based on self-
+                                         attention mechanisms that achieved significant success in
+                                                                                                                       on exponential, Hyperbolic tangent (tanh) calculation, and
+                                                                                                                       division operations, which not only consume a substantial
+                                                                                                                       amount of FPGA resources such as DSP and LUT but also
+                                         the field of Natural Language Processing (NLP). Inspired
+                                                                                                                       introduce increased runtime latency. With fully studying about
+                                         by this, researchers sought to apply Transformer-like self-
+                                                                                                                       the formulas of Softmax and GELU, we can transform both
+                                         attention mechanisms to the field of computer vision, leading
+                                                                                                                       two functions above into computations involving relatively
+                                         to groundbreaking work.
+                                                                                                                       hardware-friendly base-2 exponentiation and division opera-
+                                            Some models based on the Transformer architecture, such
+                                                                                                                       tions, and design achitectures to approximate execute above
+                                         as VIT[2], TNT[3], and DeiT[4], segment images into a se-
+                                                                                                                       operations utilizing shift, add addition, multiplication opera-
+                                         quence of image patches and process them using self-attention
+                                                                                                                       tions.
+                                         mechanisms. This enables these models to better comprehend
+                                                                                                                          Besides non-linear fuctions, Swin Transformer also consist a
+                                           1 Authors are with the School of Automation Engineering, University         significant amount of complex linear computations, including
+                                         of Electronic Science and Technology of China(UESTC), Chengdu, China.         convolutions and matrix multiplications. These linear com-
+                                         {202121060140, 202221060711}@std.uestc.edu.cn;                                putations indeed constitute the vast majority of the model’s
+                                           2 Authors are with the Centre for Advanced Robotics Technology Innovation
+                                         (CARTIN), School of Electrical and Electronic Engineering, Nanyang Tech-      computational workload. In [10], [11], [12], these works do
+                                         nological University, Singapore. {pengyu001}@e.ntu.edu.sg;                    not employ a single computation engine architecture and lack
+                                                                                                                                2
+
+
+
+analysis based on the characteristics of convolutions in Swin       Section 3, as a theoretical foundation of the research mo-
+Transformer, as well as the shapes of matrices involved in       tivation, is divided into two parts. The first part elucidates
+matrix multiplications, made it hardly exploit the computition   the motivation behind our replacement of the LN scheme
+efficiency.                                                      with the BN scheme in Swin Transformer. It describes the
+   Moreover, in the case of Swin Transformer, the extensive      modifications to the Swin Transformer structure after adopting
+use of Batch Normalization(BN) [13] in CNNs has been             the BN scheme, along with the approach of fusing BN with
+replaced with Layer normalization(LN) [14] for normalization     subsequent linear operation layers during inference. The sec-
+purposes. BN can precompute running means and variances          ond part delves into the approximation computation methods
+during inference, and the fusion of BN with convolutional lay-   for Softmax and GELU functions.
+ers is a commonly employed hardware acceleration technique          Section 4 presents the architecture of the accelerator, en-
+[15]. However, LN requires real-time computation of input        compassing both the overall structure of the accelerator and
+mean and variance. The division and square root calculations     its dataflow, as well as detailing the structure and operational
+involved in LN computations are also not well-suited for         principles of its submodules.
+hardware like FPGA due to their computational complexity.           Section 5 presents the results of the experiment, including a
+   In this paper, based on the characteristics of convolu-       comparison with previous related work and a comparison with
+tions in Swin Transformer, we transform the convolution in       CPU and GPU.
+PatchEmbed into matrix multiplications, while employing a
+single computation engine architecture to compute all matrix                         II. BACKGROUND
+multiplications. Meanwhile, inspired by [16], [17], [18] we      A. Swin Transformer
+replicated and validated the scheme of using BN instead of
+LN in Swin-T, Swin-S, and Swin-B models. Ultimately, we             Swin Transformer is an image classification model based on
+achieved top-1 accuracy rates of 80.7%, 82.7%, and 82.8% on      the Transformer architecture. Its principle involves applying
+ImageNet, respectively. The decrease in accuracy compared to     the concept of self-attention to computer vision tasks. The
+using LN normalization was 0.6%, 0.3%, and 0.7%, respec-         design inspiration for the Swin Transformer derives from both
+tively, which we deemed acceptable for our purposes.             traditional attention mechanisms and hierarchical feature ex-
+   In conclusion, we proposed an efficient FPGA-based accel-     traction concepts while incorporating innovative improvements
+erator tailored for the Swin Transformer, employed strategies    at a detailed level. The structure of the Swin Transformer is
+to design hardware-friendly architectures for efficient model    shown in Fig. 1.
+inference. The main contributions of our work are summarized        Window Self-Attention is a critical concept in the Swin
+as follows:                                                      Transformer model, serving as one of its core components.
+                                                                 It decomposes attention computation into multiple local win-
+   1) We replaced LN with BN in the Swin Transformer,
+                                                                 dows, conducting self-attention calculations within each win-
+       verified the feasibility of this strategy, and fused BN
+                                                                 dow. This decomposition enables parallel computations within
+       with linear layers for efficient inference.
+                                                                 each window, thereby reducing the computational burden. This
+   2) We designed a novel efficient FPGA Matrix Multiplica-
+                                                                 design, while maintaining model performance, significantly
+       tion Unit (MMU) and related accelerator optimizations
+                                                                 decreases computational complexity and memory overhead,
+       for all Swin Transformer Linear Computing to achieve
+                                                                 making it particularly well-suited for handling high-resolution
+       the best multiply and accumulate (MAC) handle perfor-
+                                                                 images.
+       mance.
+                                                                    To facilitate improved interaction with other windows, the
+   3) We propose hardware-friendly 16-bit fixed architectures
+                                                                 Swin Transformer also introduces the shifted window op-
+       for efficiently computing Softmax and GELU functions.
+                                                                 eration. This alignment enables the local window to more
+   4) We designed accelerators based on Xilinx XCZU19EG
+                                                                 accurately capture crucial contextual information, enhancing
+       FPGA for Swin-T, Swin-S, and Swin-B respectively.
+                                                                 the model’s expressive capability. Through appropriate offset
+       These accelerators respectively achieve 1.76x, 1.66x,
+                                                                 strategies, the Shifted Window Attention can also reduce over-
+       and 1.25x speedup and 20.45x, 18.60x, and 14.63x
+                                                                 lap between local windows, further lowering computational
+       energy efficiency compared to the inferences in AMD
+                                                                 complexity and enhancing computational efficiency.
+       Ryzen 5700X CPU, also achieve 0.20x, 0.17x, and 0.12x
+                                                                    Simultaneously, the Swin Transformer employs a hierarchi-
+       speedup and 5.05x, 4.42x and 3.00x energy efficiency
+                                                                 cal design through Patch Merging downsampling layers, grad-
+       compared to a high-end GPU albeit at the expense of
+                                                                 ually expanding the receptive field. This expansion enables the
+       the inference speed.
+                                                                 attention mechanism to encompass global features, enhancing
+   The remaining sections of this paper are structured as
+                                                                 the model’s ability to capture broader context.
+follows:
+   Section 2 serves as a research background, providing an
+in-depth overview of the detailed principles and structure       B. Non-Linear Functions
+of the Swin Transformer. It also covers background about            1) Layer Normalization(LN) and Batch Normalization(BN):
+various non-linear operations, including Layer Normalization     LN and BN are two common normalization techniques in
+and Batch Normalization, Softmax, as well as the GELU            neural networks. BN [13] is a technique for normalizing inputs
+activation function. In addition, we have provided an overview   at each layer of a neural network and is widely used in vision
+of existing research on FPGA hardware accelerators.              tasks in convolutional neural networks (CNNs). It normalizes
+                                                                                                                                         3
+
+
+
+
+Fig. 1. The overall architecture of the Swin Transformer.
+
+
+
+each batch of samples to maintain relatively stable inputs for            C. FPGA-Based Accelerators
+each layer.                                                                  FPGAs (Field-Programmable Gate Arrays) have been
+   Unlike BN, LN [14] normalizes each sample’s features at                widely applied in accelerating neural networks, particularly
+each layer, rather than across batches. It is widely adopted              in the domain of CNNs. In CNN accelerators, based on the
+in NLP tasks in Transformer networks. Simultaneously, LN                  parallel computing capability and hardware customization of
+is widely employed in visual Transformer models, including                FPGAs. Researchers in [6], [7], [8] have extensively optimized
+Swin Transformer.                                                         loop methodologies and dataflow in accelerators to maximize
+   2) Softmax Function: In the Self-Attention mechanism, the              FPGA resource utilization and to get the best performance.
+Softmax operator is utilized to compute attention weights,                Furthermore, to overcome the limitations of FPGA computing
+which are then normalized into a probability distribution. This           capabilities, researchers in [19] have employed Winograd and
+normalization enables a weighted summation of inputs from                 FFT algorithms to design efficient CNN hardware accelerators.
+various positions. Such weighted summation allows the model               Their research points out the direction for the design of
+to emphasize different positions of information based on their            hardware accelerators.
+relationships in the input. The Softmax function is defined by               Due to the computational complexity and complex model
+the following equation:                                                   structures of transformers, there is a relatively limited amount
+                                                                          of work focused on FPGA hardware accelerators designed
+                          exi                                             for transformers. Furthermore, most of these accelerators [20],
+               f (xi ) = PN                (i = 1, 2, . . . , N )   (1)   [21] are predominantly applicable to the field of Natural Lan-
+                                      xj
+                              j=1 e
+                                                                          guage Processing (NLP). For visual transformer accelerators,
+                                                                          [10], [22], [23] have respectively proposed FPGA accelera-
+   3) GELU (Gaussian Error Linear Unit): GELU is an ac-
+                                                                          tors and optimization methods for Swin-T, DEiT, and TNT.
+tivation function widely employed in Transformers, including
+                                                                          However, these researches still lack hardware optimizations
+Swin Transformer. In Swin Transformer, the GELU activation
+                                                                          for non-linear functions such as LN, softmax, and GELU in
+function is typically utilized for the non-linear transformations
+                                                                          the context of visual transformer accelerators. This provides
+in the Feed-Forward Networks (FFN), used to perform non-
+                                                                          us with the motivation to delve into the development of FPGA
+linear transformations on the outputs of the self-attention
+                                                                          accelerators tailored for visual transformers.
+mechanism. In comparison to the commonly used ReLU
+activation function in CNNs, the computation of the GELU
+function involves complex operations such as multiplication,                                   III. MOTIVATION
+Hyperbolic tangent (tanh) calculation, and cubing. While                  A. Raplace Layer Normalization with Batch Normalization
+GELU performs well in enhancing model performance, its                       In the inference process of CNNs, merging BN into adjacent
+computational complexity is relatively high. This underscores             convolutional layers is a mature technique that can signif-
+the importance of optimization and design on hardware plat-               icantly enhance inference speed. However, in Swin Trans-
+forms.                                                                    former, LN requires real-time computation of the mean and
+   The various components within the architecture of Swin                 variance of the last dimension’s input. This characteristic
+Transformer utilize multiple nonlinear functions to enhance               prevents layer normalization from being seamlessly integrated
+the model’s representational capacity and learning capabilities.          into convolutional or linear computation layers, similar to BN.
+Designing FPGA accelerators to support the computation                    Moreover, LN involves division and square root operations,
+of non-linear functions such as LN, Softmax, and GELU                     which incur substantial hardware resource overhead in FPGAs
+within the model is a complex task that demands in-depth                  and can be cumbersome to implement.
+hardware design and optimization. This endeavor stands as a                  Some research studies [24], [25], [26] attempted to use
+critical aspect of deploying Transformer models onto hardware             methods such as Newton’s iterative method, Taylor series ex-
+platforms.                                                                pansion, and the CORDIC algorithm to approximate division
+                                                                                                                                                                4
+
+
+
+                                                                   ization into the preceding convolutional layer. Due to the
+                                                                   presence of the Shortcut Mechanism (residual connections)
+                                                                   in the Transformer encoder, BN cannot be directly fused
+                                                                   with the preceding layer as is done in convolutional neural
+                                                                   networks. Residual connections involve adding the output
+                                                                   of the previous layer to the subsequent layer, and BN can
+                                                                   disrupt the nature of these residual connections, making it
+                                                                   challenging to straightforwardly fuse with the previous layer.
+                                                                   As a result, in the Transformer encoder, special methods or
+                                                                   techniques are often required to handle the application of BN
+                                                                   while preserving the effectiveness of residual connections. Our
+                                                                   approach is to fuse BN into layers of linear computation.
+                                                                      During the inference process, freezed BN can be regarded
+Fig. 2. The modified transformer block structure.                  as a 1x1 convolution operation. In this perspective, the formula
+                                                                   for BN can be expressed as follows:
+and square root calculations. Although these methods are more                         
+                                                                                          q
+                                                                                               γ1
+                                                                                                2 +ϵ
+                                                                                                            0       ···                              0
+                                                                                                                                                              
+                                                                                              σ̂1
+hardware-friendly, compared to the ability to fuse BN into
+                                                                                 
+                                                                        F̂1,i,j     
+                                                                                              0       q
+                                                                                                            γ2                                                
+                                                                                                                                                              
+                                                                    F̂ 2,i,j                               2 +ϵ
+                                                                                                           σ̂2
+                                                                                                                                                              
+linear computation layers, the computation process of LN not       
+                                                                                  
+                                                                                                                                                            
+                                                                                               .
+                                                                                                                                                             
+                                                                          .      
+                                                                                  =          .                    ..
+only increases hardware resource overhead but also introduces              .
+                                                                                                                                                             
+                                                                          .       
+                                                                                              .                         .                                    
+                                                                                                                                                              
+                                                                                                                               γC−1
+additional latency. BN is faster in inference than LN due to                                                                                         0
+                                                                    F̂ C−1,i,j                                                                             
+                                                                                                                             q
+                                                                                                                                 σ̂ 2
+                                                                                                                                                             
+                                                                                                                                      +ϵ                     
+                                                                       F̂ C,i,j                                                    C−1
+the avoidance of calculating the mean and variance statistics                       
+                                                                                               0                    ...            0            q
+                                                                                                                                                     γC       
+                                                                                                                                                    σ̂ 2 +ϵ
+                                                                                                                                                      C
+during inference.                                                                                                                           µ
+                                                                                                                     β1 − γ1 q 21
+                                                                                                                                           b                 
+   Thus, we had the idea of replacing layer normalization with                                                               σ
+                                                                                                                              b 1 +ε                          
+                                                                                          
+                                                                                            F1,i,j
+                                                                                                                             µ
+batch normalization in Swin Transformer.                                                                             β2 − γ2 q 22
+                                                                                                                              b                              
+                                                                                                                                                             
+                                                                                         F2,i,j                            σ
+                                                                                                                              b 2 +ε                          
+                                                                                                                                                            
+   Shen et al. [16] investigated four statistics during training                        
+                                                                                       ×
+                                                                                             .
+                                                                                              .
+                                                                                                              
+                                                                                                             +
+                                                                                                                            .
+                                                                                                                            .
+                                                                                                                                                              
+                                                                                                                                                              
+                                                                                              .                             .
+with Batch Normalization in Transformers: batch mean and                                                      
+                                                                                                                                                             
+                                                                                                                                 µ̂C−1
+                                                                                         F                    
+                                                                                                                                                            
+                                                                                           C−1,i,j              βC−1 − γC−1 q 2
+                                                                                                                                                              
+variance, as well as the mean and variance of their gradients.
+                                                                                                                                                              
+                                                                                           FC,i,j                               σ
+                                                                                                                                 b
+                                                                                                                                   C−1
+                                                                                                                                       +ε                     
+                                                                                                                              µ                              
+The batch mean and variance remained relatively stable in                                                           βC − γC q 2C
+                                                                                                                               b
+                                                                                                                                            σ
+                                                                                                                                            b +ε
+                                                                                                                                             C
+computer vision tasks. As for the gradients’ mean and vari-                                                                                                   (2)
+ance, they exhibited minimal oscillation in computer vision           For a feature map F , the normalized result is F̂ , the BN
+tasks, and no outliers were observed after training completion.    layer’s freezed parameters noted as σ̂ 2 , µ̂, γ, β ∈ RC .
+Which demonstrates the potential of utilizing BN in Swin              Matrix multiplication is also regarded as a 1x1 convolutional
+Transformer.                                                       operation. Therefore, we can represent BN and the linear layer
+   Furthermore, [17] conducted an exhaustive validation and        as follows:
+analysis of substituting BN for LN in Transformer-based                   fˆi,j = W Linear · (W BN · fi,j + bBN ) + bLinear                                   (3)
+vision architectures. It was pointed out that directly replacing
+                                                                                              C×C                   c
+the LN in Transformer with BN can lead to non-convergence             Where W BN ∈ R      , bBN ∈ R noted as the parameter
+during training and even model instability or collapse. The        of BN, and W Linear ∈ RC×Cout , bLinear ∈ RC out noted as
+paper thoroughly analyzed the issue of model frequent crashes      the parameter of subsequent linear layer. As a result, the
+in training resulting from LN-to-BN replacement and proposed       computations of BN and the linear layer can be fused into
+a solution to address the training instability: introducing an     a single linear layer:
+additional layer of BN in between the two linear layers of                            W = W Linear · W BN
+the FFN. After making modifications to the model, the paper                                                                                                   (4)
+                                                                                       b = W Linear · bBN + bLinear
+trained the DeiT-Small, Swin-based, and SwinD-based models.
+The results indicated that all models experienced a decrease          The method of merging BN with the preceding linear layer
+in accuracy within a range of 1%.                                  is referred to as the approach in [15].
+   Based on the aforementioned research findings, we are
+prepared to replicate the accomplishments of [17]. We are          B. Approximate Calculation of Nonlinear function
+planning to undertake a thorough validation by attempting             In addition to normalization operations, the Transformer
+to replace all instances of Layer Normalization with Batch         encoder also includes two types of non-linear computations:
+Normalization in Swin-T, Swin-S, and Swin-B models, re-            Softmax and GELU.
+spectively. Additionally, we will add two additional batch            The Softmax operation involves exponential and division
+normalization layers after the two linear layers in the FFN. The   computations, both of which indeed pose challenges when de-
+modified transformer block structure is shown in Fig. 2. The       signing efficient hardware architectures on FPGA. Exponential
+revamped model has achieved promising training outcomes.           and division computations require substantial computational
+For further details, please refer to Section Five.                 resources and time, potentially leading to increased hard-
+   In CNNs, it is common practice to fuse batch normal-            ware resource consumption and computation latency. Some
+                                                                                                                                        5
+
+
+
+researchers have made contributions in this regard: [27] pro-              Next, we need to perform FPGA hardware optimization
+posed two methods using 8-bit fixed-point approximations                design for formulas (6) and (8), including specialized hardware
+based on lookup tables to compute Softmax, achieving an                 optimization for base-2 exponentiation and division operations.
+accuracy loss of less than 1%. In [28], a method utilizing              This aims to enhance the efficiency and speed of these
+lookup tables to implement a Precision-Adjustable approach              calculations while minimizing resource utilization.
+for the Softmax function was employed. In [29], a piecewise                We further optimize the computation of the base-2 expo-
+linear approach was adopted to approximate the computation              nentiation. In formulas (6) and (8) log 2 e, as the constant
+of Softmax for the design of an FPGA-based BERT processor.              coefficient of the exponent of 2log2 e·xi , can be approximately
+   GELU computation involves multiplication and hyperbolic              represented in binary as: 1.0111. Where 1.0111 can be rep-
+tangent (tanh) operations, which demand significant hardware            resented as 1 + 0.1 - 0.0001. Therefore, we can compute
+resources and time. When designing efficient hardware archi-            log 2 e × xi using two shift operations and two addition-
+tectures using FPGA, challenges arise, necessitating careful            subtraction operations.
+consideration of how to optimize these operations to achieve               In formula (8), we set s (xi ) equal to the exponent of
+high-performance and low-latency GELU computation. In                   2−2 log2 e·h(xi ) and can be represented as:
+order to achieve full quantization inference in Transformers,                                           r
+[24] proposed a method of calculating GELU using polyno-                                                  2
+                                                                                                             xi + 0.044715x3i        (9)
+                                                                                                                                
+                                                                                  s (xi ) = −2 log2 e ·
+mial approximation. In [30], the article transforms the GELU                                              π
+                                                                                                                                    q
+formula by converting the expression involving multiplication              Similarly, one of the constant coefficients −2 log2 e · π2
+and hyperbolic tangent (tanh) operations into a form that
+                                                                        in formula (9) can be approximately represented in binary
+includes division, multiplication, and base-2 exponentiation
+                                                                        as: -10.0101=-10-0.01-0.0001. Another constant coefficient of
+calculations.
+                                                                        0.044715 in formula (9) can be approximately represented
+   Our nonlinear function hardware architecture design is
+                                                                        in binary as:0.000011=0.000001+0.00001. In formula (9), the
+primarily inspired by [27] and [30]. Firstly, it involves fur-
+                                                                        multiplication computation involving two coefficients can be
+ther transforming or approximating the Softmax and GELU
+                                                                        accomplished using adders and shift operations.
+functions to optimize their computations, particularly when
+                                                                           We set v (xi ) = log2 e · xi , v (xi ) can be divided into an
+implementing them in hardware architectures like FPGA. The
+                                                                        integer part int (xi ) and a fractional part f rac (xi ).
+objectives of these transformations or approximations are
+                                                                           The calculation of 2log2 e·xi can be represented as fol-
+to reduce computational complexity and resource utilization
+                                                                        lows(Where << denotes the shift operation.):
+while maintaining a reasonable level of accuracy.
+   To prevent accuracy loss caused by potential data overflow,                      2log2 e·xi = 2v(xi ) = 2int(xi ) · 2frac(xi )
+the softmax can be represented as follows:                                                                                          (10)
+                                                                                               = 2frac (xi ) ≪ int (xi )
+                       exi −xmax                                           According to the transformation of 2log2 e·xi in formula (10),
+           f (xi ) = Pn     xj −xmax
+                                     , i = 1, 2, . . . , n        (5)
+                      j=1 e                                             we convert the calculation of 2log2 e·xi into the calculation of
+   Where x1 , x2 , . . . , xn are inputs. xmax is the maximum           2f rac(xi ) and shift operations. The input range is reduced from
+value among x1 , x2 , . . . , xn .                                      −∞ < xi < +∞ to 0 < f rac(xi ) < 1, facilitating the use
+   According to the hardware architecture of an FPGA, com-              of piecewise linear approximation to compute 2f rac(xi ) . The
+puting exponentials with base 2 is significantly easier com-            detailed FPGA hardware architecture for computing 2f rac(xi )
+pared to exponentials with base e, and exi is equal to 2log2 e·xi ,     is presented in Section IV.
+Therefore, we replace the exi in formulas B with 2log2 e·xi , and          Furthermore, we also need to optimize division calculations
+the softmax function can be transformed and represented as              in hardware. The dividend and divisor are denoted as F1 and
+follows:                                                                F2 , respectively. The dividend F1 and the divisor F2 can be
+                                                                        expressed as F1 = w1 × 2m1 , F2 = w2 × 2m2 . Where w1
+                            2log2 e(xi −xmax )                          and w2 are integers, and m1 , m2 ∈ [1, 2). w1 , w2 , m1 and
+                f (xi ) = Pn     log2 e(xj −xmax )
+                                                                  (6)   m2 can be easily obtained from LOD (introduced in Section
+                           j=1 2
+                                                                        Four). Thus, division can be represented as:
+  The GELU activation function can be represented as:
+                                                                                        F1
+                                                                                             = 2(log2 m1 +w1 )−(log2 m2 +w2 )      (11)
+                                                                                        F2
+                                r                            !!
+                                    2
+                                      xi + 0.044715x3i
+                                                       
+ g (xi ) = 0.5xi   1 + tanh                                       (7)      In [1, 2), log 2 m1 and log 2 m2 can be respectively approx-
+                                    π
+                     q                                                  imated by m1 − 1 and m2 − 1. Therefore, division can be
+   We set h (xi ) = π2 xi + 0.044715x3i . The GELU func-
+                                                                       further represented as:
+tion can be transformed as follows:
+                                                                          F1
+                                                                              ≈ 2(m1 −1+w1 )−(m2 −1+w2 ) = 2(m1 +w1 )−(m2 +w2 ) (12)
+                               eh(xi ) − e−h(xi )
+                                                 
+                                                                          F2
+          g (xi ) = 0.5xi 1 + h(x )
+                               e i + e−h(xi )                             In summary, division calculation can be transformed into
+                                                       (8)
+                   xi e h(xi )
+                                          xi                            exponentiation with base 2, along with shifting and addition
+           = h(x )             =                                        operations.
+              e i + e−h(xi )     1 + 2−2 log2 e·h(xi )
+                                                                                                                                 6
+
+
+
+
+Fig. 3. The overall architecture of the proposed accelerator.
+
+
+
+           IV. ACCELERATOR ARCHITECTURE                           Window Self-Attention (SWMSA) or Window-based Multi-
+                                                                  head Self-Attention (WMSA), Shortcut Mechanism, and com-
+   In this chapter, we will commence by providing a compre-       putations of the feedforward neural network (FFN). SWMSA
+hensive overview of the accelerator’s overarching architecture,   or WMSA is the central component of the Swin Transformer
+coupled with an in-depth exposition of the data flow intrinsic    Block. First, the MRU reads the feature map data and weight
+to the accelerator’s operations. Moving on, our focus shifts to   parameters of the partitioned windows from the external
+a detailed elucidation of each individual submodule’s structure   memory through the External Memory Interface, guided by
+and functionality.                                                the control signals from the control unit. The DSU takes the
+                                                                  feature maps from the partitioned windows in the FIB and the
+                                                                  corresponding weight parameters from the weight buffer, send-
+A. Accelerator Overall Architecture
+                                                                  ing them to the MMU for linear computations. This process
+   Fig. 3. illustrates the overall architecture of the proposed   generates the three essential feature vectors (QKV) needed
+accelerator. The accelerator consists of a memory read unit       for multi-head self-attention (Multiply the weight parameters
+(MRU), a memory write unit (MWU), a feature map input             corresponding to Q by a scaling factor to avoid performing
+buffer(FIB), a data selection unit (DSU), a matrix multipli-      a scaling operation in attention computation). Subsequently,
+cation unit (MMU), intermediate layer buffer (ILB), a GELU        the output buffer writes the computed QKV feature vectors
+computation unit (GCU), a Softmax computation unit (SCU),         from the MMU into the corresponding buffers within the
+and a control unit. It also includes additional buffers such      ILB. The DSU reads the Head-splited Q and K matrices
+as weight buffer, bias buffer, and output buffer. (Please note    from the ILB and computes the matrix multiplication of Q
+that ILB is not a single buffer, but rather a collection of       and the transposed K matrices using the MMU, resulting in
+intermediate layer buffers.)                                      attention scores. These scores are then subjected to Softmax
+   The accelerator has three operational modes, corresponding     computation within the SCU to obtain attention weights (In
+to the computations of Patch Embedding, Patch Merging,            SWMSA, we need to apply to mask of window attention).
+and the Swin Transformer Block, respectively. In the mode         Next, the DSU reads the attention weights and the V feature
+of computations of Patch Embedding, MRU is responsible            vectors and performs matrix multiplication using the MMU
+for reading data from external memory through the External        to obtain the final self-attention representation. The resulting
+Memory Interface and writing it into the FIB, DSU sending         self-attention representation is further mapped to a new feature
+input image data and weight parameters to the MMU for             space through linear transformations. Add a Shortcut Mech-
+convolutional computations. The output buffer writes the con-     anism by directly establishing an addition operation between
+volutional calculation results into the ILB, and then the MWU     the Accumulation Module within the MMU and FIB, enabling
+transfers feature image data to external memory storage. The      input and output summation. Finally, write the computed result
+dataflow of the Patch Merging computations mode is similar        into the ILB.
+to the mode Patch Embedding. We will focus on explaining             The dataflow of the FFN is relatively straightforward. The
+the dataflow of the Swin Transformer Block.                       MMU performs a linear transformation on the input, expand-
+   The FPGA accelerator we have designed is capable of            ing or scaling its feature dimensions by a factor of Mr . The
+executing the entire computation of the Swin Transformer          output from the feature dimension expansion is then processed
+Block in a single round, which includes operations like Shifted   through the GCU to compute the GELU activation function.
+                                                                                                                                          7
+
+
+
+The output from the feature dimension scaling is combined
+with the input to establish a Shortcut Mechanism, achieving an
+addition between the input and output. The computed result of
+the FFN is written into external memory through the External
+Memory Interface using the MWU.
+
+B. Matrix Multiplication Unit (MMU)
+   The proposed accelerator adopts a single matrix multiply en-
+gine architecture. As previously mentioned, in our accelerator,
+all the linear computations, including convolutions and matrix
+                                                                   Fig. 4. Tiling method for Matrix Multiplication. In the swin transformer
+multiplications, in Patch Embedding, Patch Merging, WMSA,          architecture, the number of rows in the input matrix A for all matrix
+SWMSA, and FFN utilize the same MMU. Meanwhile, In the             multiplications is equal to the square of the window size M 2 . Matrix
+process of using the Swin Transformer model for image pro-         computations are performed using blocked matrix multiplication, with each
+                                                                   block requiring CI /ci computation cycles to complete.
+cessing, over 95% of the operations are linear computations.
+These linear computations include convolution operations for
+Patch Embedding, linear transformations for Patch Merging,
+linear transformations for generating the query (Q), key (K),
+and value (V) feature vectors, dot product between query
+vector (Q) and key vector (K) to obtain similarity matrices,
+weighted summation of attention weight matrix and feature
+vectors (V), linear computations in the projection layer, and
+linear computations in the two fully connected layers of the
+FFN. The efficiency of handling these linear computations will
+directly determine the efficiency of the accelerator.
+   Inspired by [29] and [22], we propose a novel, versatile, and
+efficient FPGA MMU. This MMU is designed for computing
+convolutions in Patch Embedding, matrix multiplications in
+Swin Transformer Block, and Patch Merging. We also intro-
+                                                                   Fig. 5. Tiling and flattening method for Patch Embedding. The weight
+duce data selection methods and output accumulation methods        parameters are flattened in the same way as the input image
+for each linear computation, enabling the utilization of the
+MMU for computing all the aforementioned linear functions.
+   The core idea behind our MMU design is to employ blocked        of M 2 × CI ) is subjected to matrix multiplications with the
+matrix multiplication for computing matrix products. The           weight parameter matrices W Q, W K, and W V (all having
+MMU simultaneously takes an input A of shape M 2 × ci and          shapes of CI × CO ) respectively. This process yields corre-
+an input B of shape ci ×co . The MMU consists of 32 PEs, with      sponding Q, K, and V vectors (all with shapes of M 2 × CO ).
+each PE comprising 49 parallel multiplication units. Each PE       Matrix multiplication is performed using the loop tiling shown
+is responsible for the multiplication computation between an       in Fig. 4, where each input feature matrix X, weight parameter
+M 2 ×ci matrix and a ci ×1 vector, followed by parallel addition   matrices, and output data are segmented into tiles. Through
+in the adder tree. In FPGA, each DSP48E1 is responsible for        pipelining and loop unrolling, processing elements (PEs) can
+the multiplication of a pair of 16-bit fixed-point numbers, and    concurrently handle M 2 ×ci ×co multiplicative operations. The
+the entire MMU requires 1568 DSP compute units. The MMU            matrix (M 2 × co ) obtained from PEs’ calculations is subjected
+writes the computed result, a matrix with a shape of M 2 × co ,    to accumulation in the Accumulation module over (CI /co )
+into an accumulation buffer. Accumulation is performed based       cycles, ultimately writing the output vector into the output
+on different linear functions.                                     buffer. The aforementioned approach is applicable to all linear
+   In the Swin Transformer block, the linear computations          function computations within the Swin Transformer block.
+can all be regarded as matrix multiplications. In the Swin            However, there is an exception. In the Swin Transformer,
+Transformer Block, the query vector (Q) key vector (K), and        when performing matrix multiplication between the transposed
+value vector (V) are divided into multiple heads, each with
+a dimension of 32. Meanwhile, in other matrix multiplication
+calculations, the dimensions of the weight matrices and value                                   TABLE I
+vectors usually remain multiples of 32. This is also the reason             N OTATIONS FOR MATRIX MULTIPLICATION PROCESSING .
+why we set the dimension co as 32. However, there is an
+                                                                     Notation                          Description
+exception during the computation of attention scores, where
+the dimension of the transposed key vector (often referring to         X                              Input matrix
+                                                                       M                 Each window size for window partition
+the transposed K or a sub-matrix of K) might not be a multiple         ci        Number of dimensions for data in input channel in MMU
+of 32.                                                                 co        Number of dimensions for data in output channel in MMU
+   Taking the linear transformation for generating QKV feature         CI                      Number of input channels
+                                                                       CO                     Number of output channels
+vectors as an example, the input feature matrix X (with a shape
+                                                                                                                                                         8
+
+
+
+
+                                                                              Fig. 7. The Structure of FMU. Due to the difference in the number of elements
+                                                                              in the groups, Group 2 completes its operation faster than Group 1. Once
+                                                                              Group 2 finishes finding the maximum value, the result is compared to x48
+                                                                              in order to further reduce an additional cycle in the execution.
+
+
+
+                                                                              Adder Tree calculates the cumulative sum of the EU outputs,
+                                                                              and the DU receives the cumulative sum from the Adder Tree
+                                                                              to compute the exponent of Formula (11) along with the input
+Fig. 6. The Structure of SCU. To ensure computational efficiency, the         data. Stage Four: The EU processes the output from DU and
+parallelism of both the EU and DU is set equal to the number of input data.
+                                                                              computes the final result of the Softmax.
+                                                                                 2) The Structure of FMU (Find Max Unit): In general,
+query vector (Q) and key vector (K) after the head-splitting,                 identifying the maximum value within a set of input data can
+using the aforementioned approach is not suitable due to                      be achieved using a traversal method, which is the simplest
+the fact that the dimension of the key vector (K) is not                      and most straightforward approach. However, this method
+divisible by co (32). To address this issue, we propose a method              results in a time complexity of O(n) for the operation. After
+where, when the input cannot completely fill the buffer B.                    obtaining the similarity matrix from the QK dot product,
+We expand the K T matrix and pad the remaining elements                       the shape of the similarity matrix is 49x49. The operation
+with zeros to meet the input requirements of the MMU.                         of pairwise comparison to traverse all elements requires 48
+This approach undoubtedly leads to invalid computation and                    clock cycles. For an efficient accelerator, such processing
+wastage of FPGA resources such as DSP blocks and lookup                       speed is unacceptable. We propose an FMU that employs a
+tables (LUTs). However, invalid computations account for only                 parallelization approach for efficiently finding the maximum
+1.2% of all linear computations in Swin Transformer Block                     element within a set of vectors. The structure of the FMU is
+(specific calculations will be elaborated in section V). Given                illustrated in Fig. 7. The elements in our vector are divided
+the universality and efficiency of the MMU, this resource                     into multiple groups, where the number of elements in each
+wastage is negligible.                                                        group satisfies three conditions: 1. The number of elements in
+   In the Patch Embedding module of the Swin Transformer, a                   each group is a power of two. 2. The number of elements in
+convolutional operation with a window size of 4x4 and a stride                each group is maximized as much as possible. 3. The sum of
+of 4 is applied to segment the input image into image patches.                the element counts in all groups is equal to the total number
+Specifically, considering an input image of size 224x224, the                 of elements in the vector. As shown in Fig. 7, we categorize
+image can be divided into patches of size 4x4. Each patch is                  (x0 , x1 , . . . , x31 ) as Group One, (x32 , x33 , . . . , x47 ) as
+then flattened into a vector of length 16. These vectors are                 Group Two, and (x48 ) as Group Three. Taking Group 1 as an
+arranged in sequence to form a matrix X, with 224−4       +1 ×               example, the 32 elements in Group 1 are divided into 16 pairs,
+                                                      4
+  224−4
+         + 1  =   3136  rows and  16  columns.  Next, this matrix             with each pair containing 2 elements (x0 and x1 ), making a
+    4
+X is multiplied with a suitable weight matrix W to obtain a                   total of 16 pairs. Within a single clock cycle, comparisons
+feature matrix.                                                               are performed for each pair, resulting in 16 larger elements.
+                                                                              In the subsequent clock cycle, these 16 larger elements are
+                                                                              compared in pairs again, yielding 8 even larger elements. This
+C. The Architecture of SCU (Softmax Compute Unit)                             process continues iteratively, with the number of elements
+   1) The Overall Architecture for SCU (Softmax Compute                       halving in each clock cycle, until a single largest element
+Unit): As shown in Fig. 6, the SCU consists of several                        is eventually obtained. The same approach is employed for
+submodules, including a Find Max Unit (FMU), Exponential                      finding the maximum value in other groups as well. The time
+Unit (EU), Adder Tree, and a Division Exponent Calculation                    complexity of the proposed method for finding the maximum
+Unit (DU). The computation process of Softmax can be                          value is O (⌈log2 n⌉). In theory, finding the maximum value
+divided into four stages in its dataflow. Stage One: The FMU                  of elements in a vector of length 49 would require 6 cycles.
+receives input data and identifies the maximum value xmax                     This represents a significant improvement in speed compared
+within a set of data. Stage Two: The input data is subtracted                 to the previous 48 clock cycles.
+from the output of FMU to obtain xi − xmax , which is then                       3) The Structure of EU (Execution Unit): The structure of
+fed into the EU for exponential computation. Stage Three: The                 the EU (Execution Unit) is illustrated in Fig. 8. The input
+                                                                                                                                                  9
+
+
+
+                                                                                 stages in its dataflow. Stage one: GCU receives input xi
+                                                                                 and
+                                                                                 q completes polynomial           computation s (xi ) = −2 log2 e ·
+                                                                                    2                     3
+                                                                                                            
+                                                                                    π  x i +  0.044715x   i   . Stage two: The EU receives the
+                                                                                 output from the polynomial computation unit and calculates
+                                                                                 2−2 log2 e·h(xi ) . Stage three: The DU computes the exponent
+                                                                                 of Formula (12). Stage four: The EU processes the output
+                                                                                 from the DU and calculates the final result of the Gelu.
+Fig. 8. The Structure of EU. In stage 2, input F is multiplied by log2 e
+through addition and shift operations. In stage 4, the input does not do this.
+                                                                                            V. ANALYSIS AND EVALUATION
+
+                                                                                 A. Analysis of Invalid Computations
+                                                                                    In the preceding section, the process of computing attention
+                                                                                 scores within the scaled dot-product attention was explained.
+                                                                                 To meet the input requirements of the MMU, we expand the
+                                                                                 K T matrix and pad the remaining elements with zeros. This
+                                                                                 approach undoubtedly leads to invalid calculations and wastes
+                                                                                 resources such as DSPs and lookup tables (LUTs). We will
+                                                                                 analyze the proportion of invalid calculations caused by this
+                                                                                 method to the total linear calculation.
+Fig. 9. The Structure of DU. The structure of DU in GCU is identical to that
+in SCU. The only difference is whether DUs should add 1 to the denominator
+                                                                                    In Swin Transformer block, the computational complexity
+inputs based on the denominators of formulas (6) and (8).                        of W-MSA or SW-MSA can be represented as follows:
+
+                                                                                            Ω(W − M SA) = 4hwC 2 + 2M 2 hwC                   (13)
+control signal determines whether the input data undergoes
+exponential calculations with a base of 2 or a base of e.
+                                                                                    With the FFN expansion ratio factor Mr of 4, the compu-
+According to the formula (10), we use the 9th, 8th, and 7th
+                                                                                 tational complexity of the FFN can be expressed as follows:
+bits of f rac (xi ) as flags, and based on the values of Ki and
+Bi stored in the LUT, perform piecewise linear approximation
+to calculate 2f rac(xi ) .                                                                             Ω(F F N ) = 8hwC 2                     (14)
+   4) The structure of the DU (Division Exponent Calculation
+Unit): The DU receives two inputs. The highest position of bit                     The computational complexity of the dot product between
+1 in F is determined using an A Leading One Detector (LOD).                      Q and K can be expressed as:
+The values of m and w can be easily calculated. Finally, the
+exponent in the formula (12) is computed based on the values                                          Ω q · k T = M 2 hwC
+                                                                                                               
+                                                                                                                                              (15)
+of m1, m2, w1, and w2.
+                                                                                    After expanding the K T matrix, the computational com-
+D. The Overall Architecture of GCU(GELU Compute Unit)                            plexity of matrix multiplication can be expressed as:
+
+                                                                                                      Ω q · keT = 2co hwC
+                                                                                                               
+                                                                                                                                              (16)
+
+                                                                                   Therefore, in the linear computation of the proposed ac-
+                                                                                 celerator’s Swin Transformer block, the proportion of invalid
+                                                                                 computations to the total linear computation, represented by
+                                                                                 U, can be indicated by the formula (17):
+
+                                                                                                          2co hwC − M 2 hwC
+                                                                                                   U=                                         (17)
+                                                                                                         12hwC 2 + 2M 2 hwC
+                                                                                    In Swin-T, Swin-S, and Swin-B models, the Depth of
+Fig. 10. The Structure of GCU. According to formula (9) and the information      layer is < 2, 2, 6, 2 >, < 2, 2, 18, 2 > and < 2, 2, 18, 2 >
+provided in section B, in polynomial calculations, except for the computation
+of x3i , all other calculations are accomplished through shift and addition
+                                                                                 respectively. The input image size is 224x224, and the channel
+operations.                                                                      numbers C are 96, 96, and 128 respectively. The window size
+                                                                                 is M × M = 7 × 7. According to the formula (17), we can
+  The structure of GCU is relatively simple, consisting of                       calculate that U is 1.2%. Therefore, we can conclude that the
+a polynomial computation unit, an EU, and a GU. The                              proportion of invalid calculations and wasted DSP resources
+computation process of GCU can be divided into four                              is negligible.
+                                                                                                                                        10
+
+
+
+B. Verification of The Feasibility of Replacing LN by BN                                         TABLE III
+                                                                                   R ESOURCE U TILIZATION OF S UBMODULE
+   First, we replicated the validation of [17]’s work and as-
+sessed the feasibility of replacing Batch Normalization (BN)           Submodule         DSP            LUT          FF      BRAM
+with Layer Normalization (LN) across three scales of Swin                MMU         1568(79.7%)   198960(38.0%)   14115      14
+                                                                         SCU           49(2.5%)      41184(7.9%)   18708       4
+Transformers, namely Swin-T, Swin-S, and Swin-B. We uti-                 GCU           98(5.0%)     53482(10.2%)    5745       4
+lized the ImageNet-1K dataset as the benchmark training set.
+   During our training process, we employed the AdamW
+                                                                                                TABLE IV
+optimizer for training over 300 epochs. Within this period,                    R ESOURCE U TILIZATION OF THE ACCELERATORS
+we conducted a linear warm-up for 20 epochs and adopted a
+                                                                      Model        DSP           LUT           FF            BRAM
+cosine decay learning rate scheduler. Our chosen batch size
+                                                                      Swin-T    1727(87.8%)   434(83.1%)   271(25.9%)      244(25.2%)
+was 1024, with an initial learning rate of 0.001, and a weight        Swin-S    1727(87.8%)   434(83.1%)   271(25.9%)      244(25.2%)
+decay of 0.05 was applied. Across the three model variants,           Swin-B    1733(88.0%)   451(86.4%)   378(36.2%)      338(34.9%)
+Swin-T, Swin-S, and Swin-B, we consistently used the default
+input image resolution of 224. To ensure efficient training,
+these models were deployed on 8 Nvidia GeForce RTX 4090             D. Implementation of Accelerator
+GPUs. The training results are shown in Table II. The Baseline         In order to evaluate the proposed design, the accelerator was
+accuracy decreased by 0.6%, 0.3%, and 0.7%, respectively,           implemented on a Xilinx XCZU19EG FPGA, which includes
+compared with the LN normalization scheme. Which shows              522.7K LUTs, 1968 DSPs, and 984 BRAMs. The high-level
+an acceptable result.                                               (C/C++) based designs of the accelerator are synthesized and
+                                                                    generated using Xilinx Vitis 2022.2, and then we use Xilinx
+                              TABLE II
+   V ERIFICATION OF THE FEASIBILITY OF REPLACING LN BY BN ON
+                                                                    Vivado 2022.2 to synthesize and implement the complete
+                  I MAGE N ET-1K CLASSIFICATION .                   project on the selected FPGA.
+                                                                       1) Resource Utilization of Submodules: In Table III, we
+        Model          Baseline(LN)   [17](BN)       Ours           present the consumption of DSPs, LUTs, FFs, and BRAMs by
+   Swin-T(Top-1 acc)      81.3%        80.9%     80.7% (0.6% ↓)     submodules such as MMU, SCU, and GCU. MMU accounts
+   Swin-S(Top-1 acc)      83.0%        82.8%     82.7% (0.3% ↓)     for the majority of DSP utilization.
+   Swin-B(Top-1 acc)      85.5%        83.1%     82.8% (0.7% ↓)
+                                                                       2) Resource Utilization of the Accelerators: In Table IV,
+                                                                    we present the resource utilization of accelerators for three
+C. Quantification Methods                                           scales of Swin Transformers, namely Swin-T, Swin-S, and
+                                                                    Swin-B.
+   In [22], the authors employed techniques named POT quan-
+tization for multi-scale ViT quantization. They demonstrated
+the feasibility of using 8-bit and even 4-bit quantization          E. Comparison with CPU, GPU, and FPGA
+in ViT models. In [30] the authors proposed a high-speed
+                                                                       In this section, we will compare the performance of the pro-
+reconfigurable architecture that utilizes 16-bit fixed-point rep-
+                                                                    posed FPGA-based accelerator in terms of Relative Speedup
+resentation for running all Softmax and GELU operations.
+                                                                    and power consumption with that of CPU and GPU. We
+In the work [28], a precision-adjustable architecture for the
+                                                                    use Pytorch (v2.0.0) frameworks on the WSL2 Ubuntu 20.04
+Softmax function was developed, with all inputs and outputs
+                                                                    operating system with CUDA 11.8 to run model inference
+represented in 16-bit format, achieving both efficiency and
+                                                                    on both CPU and GPU. CPU power consumption is moni-
+adjustability. Furthermore, [27] even explored the use of 8-
+                                                                    tored by HWiNFO64 CPU Package Power, and GPU power
+bit quantization for Softmax function computations, achieving
+                                                                    consumption is monitored by MSI Afterburner. The FPGA
+minimal precision loss while working with attention mecha-
+                                                                    Power consumption is estimated by Vivado Report Power. The
+nisms in deep neural networks.
+                                                                    detailed information of CPU and CPU is listed as follows.
+   The proposed accelerator in this study adopts a full-
+quantized method, eliminating a significant number of inter-           1) CPU Baseline: AMD Ryzen 5700X with 8 physical
+mediate quantized and de-quantized operations. This approach               cores, 12 threads. Operating at 4.0HHz.
+also extends to quantizing biases, leading to an inevitable            2) GPU Baseline: Nvidia GeForce RTX 2080 Ti with 11-
+loss of a certain degree of flexibility. However, throughout               GB GDDR6 operating at 1499 MHz.
+this process, there is no involvement of float32 computations.         Each device’s relative speedup performance showed in Fig.
+This design choice enhances hardware efficiency, particularly       11, and Energy Efficiency showed in Fig. 12.
+for hardware like FPGA that may not be as well-suited to               From Fig. 11, compared to the CPU, our accelerator
+handling float operations. In order to maintain accuracy, the       achieves approximately 1.76x, 1.66x, and 1.25x speedup on
+matrix multiplication can be quantized to 16-bit fixed point        Swin-T, Swin-S, and Swin-B models respectively. Meanwhile,
+without any noticeable loss in precision.                           compared with CPU, we achieved approximately 20.45x,
+   Hence, to ensure both accuracy and efficiency, the proposed      18.60x, and 14.63x energy efficiency (FPS/power consump-
+accelerator in this paper utilizes 16-bit fixed-point computation   tion) improvement on Swin-T, Swin-S, and Swin-B models,
+for linear functions and 16-bit fixed-point calculations for        respectively. Compared to the GPU, our accelerator achieved
+Softmax and Gelu nonlinear functions.                               approximately 0.20x, 0.17x, and 0.12x speedup on Swin-T,
+                                                                                                                                                          11
+
+
+
+                                                                     TABLE V
+                                            C OMPARISON WITH R ELATED S WIN T RANSFORMER ACCELERATORS
+
+             Design           Model              Platform      Frequency (MHz)      Precision   Power     Frame Rate     Throughput     DSPs ↓
+                                                                                                (W) ↓       (FPS) ↑       (GOPS) ↑
+              [10]          Swin-T             Alveo U50               300           Float16      39           *            309.6        2420
+              [11]          Swin-T              XC7Z020                150            Fix8       0.88        8.71             *            *
+              [12]      Window Attention        ZCU102                 100            Fix8         *           *            75.17         70
+              Ours          Swin-T             XCZU19EG                200            Fix16     10.69        48.1           431.2        1727
+              Ours          Swin-S             XCZU19EG                200            Fix16     10.69        25.0           436.4        1727
+              Ours          Swin-B             XCZU19EG                200            Fix16     11.11        13.1           403.5        1733
+
+
+
+                                                                                  details shown in Table V([12] did not implement a com-
+                                                                                  plete Swin Transformer, but rather implemented a sub-module
+                                                                                  called Window Attention in Swin Transformer).
+                                                                                     Compared to [10], we not only used fewer DSP resources,
+                                                                                  but also achieved approximately 0.25x power consumption,
+                                                                                  and achieved approximately 1.40x throughput. Achieved lower
+                                                                                  power consumption as well as higher throughput. Despite [11]
+                                                                                  has proposed a more energy-efficient accelerator, compared to
+                                                                                  [11], Our accelerator achieved a higher frame rate, which is
+                                                                                  5.52x that of [11]. [12] implement Windows Attention rather
+                                                                                  than a complete Swin Transformer model on FPGA, we still
+                                                                                  achieved 5.80x throughput Compared with [12]. As far as our
+                                                                                  current knowledge goes, the accelerator we proposed is the
+                                                                                  fastest FPGA-based accelerator for Swin Transformer.
+Fig. 11. Relative speedup for CPU, GPU, and Accelerator. The accelerator’s
+speedup surpasses the performance of the CPU. Although the accelerator’s
+speedup may not match that of a GPU, our design’s power efficiency is                                    VI. CONCLUSION
+superior, making it well-suited for computationally constrained situations like
+edge computing applications.                                                         In this paper, we proposed an efficient FPGA-based accel-
+                                                                                  erator designed for the Swin Transformer. We modified the
+                                                                                  model architecture of the Swin Transformer by substituting
+                                                                                  Layer Normalization (LN) with Batch Normalization (BN),
+                                                                                  allowing the fusion of BN with linear layers for efficient
+                                                                                  inference. The modified Swin Transformer achieves a minor
+                                                                                  accuracy reduction on ImageNet-1k. We designed an effi-
+                                                                                  cient MMU with related accelerator optimizations and pro-
+                                                                                  posed hardware-friendly architecture for Softmax Function and
+                                                                                  GELU Function. Our experiments proved that our proposed
+                                                                                  accelerator respectively achieves 1.76x, 1.66x, and 1.25x
+                                                                                  speedup and 20.45x, 18.60x, and 14.63x energy efficiency
+                                                                                  compared to AMD Ryzen 5700X CPU. Compared with a
+                                                                                  far more computationally intensive middle-end GPU Nvidia
+                                                                                  GeForce RTX 2080 Ti, our design has achieved 5.05x, 4.42x,
+Fig. 12. Energy Efficiency for CPU, GPU, and Accelerator. Energy Efficiency       and 3.00x energy efficiency, which makes it a suitable choice
+represents the ratio of FPS (Frames Per Second) to power consumption.
+During inference, the approximate power consumption of the CPU is 120W,
+                                                                                  for edge computation scenarios. In the meanwhile, compared
+while the GPU consumes approximately 240W. Meanwhile, the accelerator’s           with current state-of-the-art accelerators, our accelerator has
+power consumption is only around 10W.                                             a better speedup performance and a better energy efficiency
+                                                                                  performance.
+Swin-S, and Swin-B models, respectively. Meanwhile, com-
+pared with GPU, we achieved approximately 5.05x, 4.42x,                                                       R EFERENCES
+and 3.00x energy efficiency improvement on Swin-T, Swin-S,                        [1] A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez,
+and Swin-B models, respectively.                                                      Ł. Kaiser, and I. Polosukhin, “Attention is all you need,” Advances in
+                                                                                      neural information processing systems, vol. 30, 2017.
+                                                                                  [2] A. Dosovitskiy, L. Beyer, A. Kolesnikov, D. Weissenborn, X. Zhai,
+                                                                                      T. Unterthiner, M. Dehghani, M. Minderer, G. Heigold, S. Gelly, et al.,
+F. Comparison with Related Works                                                      “An image is worth 16x16 words: Transformers for image recognition
+   To further evaluate the performance of our Swin Trans-                             at scale,” arXiv preprint arXiv:2010.11929, 2020.
+                                                                                  [3] K. Han, A. Xiao, E. Wu, J. Guo, C. Xu, and Y. Wang, “Transformer
+former accelerator, we compare our accelerator with related                           in transformer,” Advances in Neural Information Processing Systems,
+existing accelerators. The several accelerator performances of                        vol. 34, pp. 15 908–15 919, 2021.
+                                                                                                                                                             12
+
+
+
+ [4] H. Touvron, M. Cord, M. Douze, F. Massa, A. Sablayrolles, and                     and region division,” in 2021 IEEE International Midwest Symposium
+     H. Jégou, “Training data-efficient image transformers & distillation             on Circuits and Systems (MWSCAS). IEEE, 2021, pp. 774–778.
+     through attention,” in International conference on machine learning.         [26] R. Andraka, “A survey of cordic algorithms for fpga based computers,”
+     PMLR, 2021, pp. 10 347–10 357.                                                    in Proceedings of the 1998 ACM/SIGDA sixth international symposium
+ [5] Z. Liu, Y. Lin, Y. Cao, H. Hu, Y. Wei, Z. Zhang, S. Lin, and                      on Field programmable gate arrays, 1998, pp. 191–200.
+     B. Guo, “Swin transformer: Hierarchical vision transformer using shifted     [27] I. Vasyltsov and W. Chang, “Efficient softmax approximation for
+     windows,” in Proceedings of the IEEE/CVF international conference on              deep neural networks with attention mechanism,” arXiv preprint
+     computer vision, 2021, pp. 10 012–10 022.                                         arXiv:2111.10770, 2021.
+ [6] C. Zhang, P. Li, G. Sun, Y. Guan, B. Xiao, and J. Cong, “Optimizing          [28] D. Zhu, S. Lu, M. Wang, J. Lin, and Z. Wang, “Efficient precision-
+     fpga-based accelerator design for deep convolutional neural networks,”            adjustable architecture for softmax function in deep learning,” IEEE
+     in Proceedings of the 2015 ACM/SIGDA international symposium on                   Transactions on Circuits and Systems II: Express Briefs, vol. 67, no. 12,
+     field-programmable gate arrays, 2015, pp. 161–170.                                pp. 3382–3386, 2020.
+ [7] Y. Ma, Y. Cao, S. Vrudhula, and J.-s. Seo, “Optimizing loop oper-            [29] H. Khan, A. Khan, Z. Khan, L. B. Huang, K. Wang, and L. He, “Npe:
+     ation and dataflow in fpga acceleration of deep convolutional neural              an fpga-based overlay processor for natural language processing,” arXiv
+     networks,” in Proceedings of the 2017 ACM/SIGDA International Sym-                preprint arXiv:2104.06535, 2021.
+     posium on Field-Programmable Gate Arrays, 2017, pp. 45–54.                   [30] T. Li, F. Zhang, G. Xie, X. Fan, Y. Gao, and M. Sun, “A high speed
+ [8] ——, “Optimizing the convolution operation to accelerate deep neural               reconfigurable architecture for softmax and gelu in vision transformer,”
+     networks on fpga,” IEEE Transactions on Very Large Scale Integration              Electronics Letters, vol. 59, no. 5, p. e12751, 2023.
+     (VLSI) Systems, vol. 26, no. 7, pp. 1354–1367, 2018.
+ [9] D. Hendrycks and K. Gimpel, “Gaussian error linear units (gelus),” arXiv
+     preprint arXiv:1606.08415, 2016.
+[10] T. Wang, L. Gong, C. Wang, Y. Yang, Y. Gao, X. Zhou, and H. Chen,
+     “Via: A novel vision-transformer accelerator based on fpga,” IEEE
+     Transactions on Computer-Aided Design of Integrated Circuits and
+     Systems, vol. 41, no. 11, pp. 4088–4099, 2022.
+[11] S. Nag, G. Datta, S. Kundu, N. Chandrachoodan, and P. A. Beerel, “Vita:
+     A vision transformer inference accelerator for edge applications,” arXiv
+     preprint arXiv:2302.09108, 2023.
+[12] W. Hu, K. Hu, F. Liu, and J. Fan, “Hardware and software co-
+     optimization for windows attention,” in International Conference on
+     Knowledge Science, Engineering and Management. Springer, 2022,
+     pp. 656–668.
+[13] S. Ioffe and C. Szegedy, “Batch normalization: Accelerating deep
+     network training by reducing internal covariate shift,” in International
+     conference on machine learning. pmlr, 2015, pp. 448–456.
+[14] J. L. Ba, J. R. Kiros, and G. E. Hinton, “Layer normalization,” arXiv
+     preprint arXiv:1607.06450, 2016.
+[15] M. Jaderberg, A. Vedaldi, and A. Zisserman, “Speeding up convo-
+     lutional neural networks with low rank expansions,” arXiv preprint
+     arXiv:1405.3866, 2014.
+[16] S. Shen, Z. Yao, A. Gholami, M. Mahoney, and K. Keutzer, “Power-
+     norm: Rethinking batch normalization in transformers,” in International
+     Conference on Machine Learning. PMLR, 2020, pp. 8741–8751.
+[17] Z. Yao, Y. Cao, Y. Lin, Z. Liu, Z. Zhang, and H. Hu, “Leveraging batch
+     normalization for vision transformers,” in Proceedings of the IEEE/CVF
+     International Conference on Computer Vision, 2021, pp. 413–422.
+[18] X. Chen, S. Xie, and K. He, “An empirical study of training self-
+     supervised vision transformers,” 2021.
+[19] Y. Liang, L. Lu, Q. Xiao, and S. Yan, “Evaluating fast algorithms
+     for convolutional neural networks on fpgas,” IEEE Transactions on
+     Computer-Aided Design of Integrated Circuits and Systems, vol. 39,
+     no. 4, pp. 857–870, 2019.
+[20] B. Li, S. Pandey, H. Fang, Y. Lyv, J. Li, J. Chen, M. Xie, L. Wan, H. Liu,
+     and C. Ding, “Ftrans: energy-efficient acceleration of transformers using
+     fpga,” in Proceedings of the ACM/IEEE International Symposium on
+     Low Power Electronics and Design, 2020, pp. 175–180.
+[21] H. Peng, S. Huang, T. Geng, A. Li, W. Jiang, H. Liu, S. Wang, and
+     C. Ding, “Accelerating transformer-based deep learning models on fpgas
+     using column balanced block pruning,” in 2021 22nd International
+     Symposium on Quality Electronic Design (ISQED). IEEE, 2021, pp.
+     142–148.
+[22] Z. Lit, M. Sun, A. Lu, H. Ma, G. Yuan, Y. Xie, H. Tang, Y. Li, M. Leeser,
+     Z. Wang, et al., “Auto-vit-acc: An fpga-aware automatic acceleration
+     framework for vision transformer with mixed-scheme quantization,” in
+     2022 32nd International Conference on Field-Programmable Logic and
+     Applications (FPL). IEEE, 2022, pp. 109–116.
+[23] Z. Zhao, R. Cao, K.-F. Un, W.-H. Yu, P.-I. Mak, and R. P. Martins,
+     “An fpga-based transformer accelerator using output block stationary
+     dataflow for object recognition applications,” IEEE Transactions on
+     Circuits and Systems II: Express Briefs, vol. 70, no. 1, pp. 281–285,
+     2022.
+[24] S. Kim, A. Gholami, Z. Yao, M. W. Mahoney, and K. Keutzer, “I-bert:
+     Integer-only bert quantization,” in International conference on machine
+     learning. PMLR, 2021, pp. 5506–5518.
+[25] J. Wei, A. Kuwana, H. Kobayashi, K. Kubo, and Y. Tanaka, “Floating-
+     point square root calculation algorithm based on taylor-series expansion
+

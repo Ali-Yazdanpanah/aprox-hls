@@ -1,0 +1,503 @@
+                                            NN-LUT: Neural Approximation of Non-Linear Operations for
+                                                         Efficient Transformer Inference
+                                                           Joonsang Yu∗                               Junki Park                                Seongmin Park
+                                                       NAVER AI Lab                                      SAIT                                 Hanyang University
+                                                     Face, NAVER Clova                         junki.park@samsung.com                       skstjdals@hanyang.ac.kr
+                                                 joonsang.yu@navercorp.com
+
+                                                           Minsoo Kim                                 Sihwa Lee                               Dong Hyun Lee∗
+                                                     Hanyang University                          Hanyang University                         starcafe1224@gmail.com
+                                                  minsoo2333@hanyang.ac.kr                      macto94@hanyang.ac.kr
+arXiv:2112.02191v1 [cs.LG] 3 Dec 2021
+
+
+
+
+                                                                                                   Jungwook Choi
+                                                                                                 Hanyang University
+                                                                                                 choij@hanyang.ac.kr
+
+                                        ABSTRACT                                                                  Another important yet less examined characteristic of the pre-
+                                        Non-linear operations such as GELU, Layer normalization, and Soft-     trained Transformer is its mixture of non-linear computations for
+                                        max are essential yet costly building blocks of Transformer models.    realizing the self-attention mechanism. A typical Transformer com-
+                                        Several prior works simplified these operations with look-up tables    putation involves several non-linear operations such as GELU ac-
+                                        or integer computations, but such approximations suffer inferior       tivation function, Softmax, and Layer normalization (LayerNorm).
+                                        accuracy or considerable hardware cost with long latency. This         They are generally implemented using high-precision floating-point
+                                        paper proposes an accurate and hardware-friendly approximation         computations, requiring expensive, slow 32-bit floating-point (FP32)
+                                        framework for efficient Transformer inference. Our framework           arithmetic units. Since these non-linear operations are embedded
+                                        employs a simple neural network as a universal approximator with       within Transformer’s basic computation block, their inefficiency
+                                        its structure equivalently transformed into a LUT. The proposed        becomes a significant slow-down factor for overall Transformer
+                                        framework called NN-LUT can accurately replace all the non-linear      computation as reported by [12, 19].
+                                        operations in popular BERT models with significant reductions in          Several prior works attempted to address the computational
+                                        area, power consumption, and latency.                                  bottleneck of non-linear operations. [12] proposed approximation
+                                                                                                               techniques to compute GELU, Softmax, and LayerNorm using only
+                                        KEYWORDS                                                               32-bit integer (INT32) arithmetic. [19] also proposed hardware-
+                                                                                                               friendly reduced-precision computation techniques and a custom
+                                        Neural network, Transformer, Non-linear function, Look-up table
+                                                                                                               accelerator for Softmax. These state-of-the-art techniques have
+                                                                                                               demonstrated successful approximation of non-linear operations
+                                        1    INTRODUCTION                                                      with negligible accuracy degradation. However, these approaches
+                                        The Transformer-based pre-trained neural networks such as BERT [6]     are based on operation-specific multi-step computations with com-
+                                        and RoBERTa [13] have achieved significant success in improving        plicated data paths and increased latency, hindering the practical
+                                        the performance of various Natural Language Processing (NLP)           implementation to the existing neural processing units (NPUs).
+                                        tasks. These models are characterized by the self-attention mecha-     Also, [12] and [19] take advantage of "approximation-aware fine-
+                                        nism, which links different symbols within a sequence to obtain a      tuning" to adjust the entire model parameters for compensation of
+                                        relational representation. Thanks to the exceptional performance of    approximation errors. Such fine-tuning requires expensive training
+                                        the pre-trained Transformer models, there has been an increasing       computation and labeled datasets, thus prohibiting the off-the-shelf
+                                        need for their efficient deployment. However, Transformer’s com-       fine-tuned models.
+                                        putational characteristics hinder straightforward implementation.         In this paper, we propose a general approximation framework
+                                        The most acknowledged issue is the gigantic size of the pre-trained    called NN-LUT for non-linear operations of pre-trained Trans-
+                                        Transformer models; for example, GPT-3 [9] contains 175 billion        former models. NN-LUT employs a neural network as a universal
+                                        parameters with 2048 tokens, incurring profound memory and com-        approximator ([7, 8, 16]). But it is structured as a one-hidden-layer
+                                        putation overhead. Seminal research efforts attempted to reduce        ReLU network to transform it into an equivalent yet hardware-
+                                        this burden; [2, 24] quantized bit-precision to reduce memory foot-    friendly LUT approximation. Therefore, the same NN-LUT hard-
+                                        print and expedite BERT inference. [23] further proposed dynamic       ware can approximate various non-linear operations by simply
+                                        pruning and quantization to decrease computational complexity          updating the LUT contents, particularly attractive for NPUs already
+                                        on the fly. Although these efforts have proved significant potential   equipped with LUTs [1, 11, 18]. We further propose three tech-
+                                        in alleviating Transformer’s computational burden, their focus has     niques to enhance NN-LUT ’s accuracy: 1) a generally applicable
+                                        been limited to matrix multiplication.                                 strategy for NN-LUT training, 2) input scaling for a wide-range ap-
+                                        ∗ Works done at SAIT.
+                                                                                                               proximation, and 3) a dataset-free lightweight NN-LUT calibration
+method. We demonstrate that NN-LUT can accurately replace all          networks, [8] proposed an acceleration framework that approxi-
+the non-linear operations of RoBERTa [13] and MobileBERT [20]          mated compute-intensive code regions (e.g., FFT) with multi-layer
+with negligible accuracy degradation on GLUE and SQuAD tasks.          perceptrons. [7] also employed a simple neural network to approxi-
+From hardware cost analysis based on hardware synthesis with com-      mate costly transcendental functions. Furthermore, neural network
+mercial 7-nm technology, we demonstrate that NN-LUT achieves           structures have been evolved into approximators and predictors to
+2.63×, 36.4×, and 5.9 − 9.8× savings in area, power consumption,       improve approximation accuracy [16]. However, the strong approx-
+and latency, respectively, compared to the hardware for the state-     imation capability of neural networks comes at the cost of a large
+of-the-art integer approximation of [12]. We further integrate the     number of matrix computations. To address this issue, we propose
+custom hardware into an existing neural processing unit ([11]) and     a method to transform the neural network computation into a sim-
+conduct system-level performance analysis, showcasing up to 26%        ple LUT operation (i.e., a table look-up + one MAC), significantly
+system speedup solely thanks to NN-LUT ’s hardware efficient ap-       reducing the computational overhead of neural network approxi-
+proximation of non-linear operations. Therefore, we conclude that      mation. This computation-efficient approximation is essential for
+NN-LUT is an attractive approximation framework for the efficient      accelerating non-linear operations of Transformers, which take a
+deployment of pre-trained Transformer models.                          significant portion of the overall computational load.
+      • We propose a novel transformation of one-hidden-layer
+        ReLU neural network into LUT-based approximation for           2.3    Implementation of Non-Linear Operations
+        hardware-friendly implementation, called NN-LUT.               Implementing arithmetic calculation of non-linear operations is
+      • To improve NN-LUT ’s accuracy, we suggest a general strat-     challenging since they involve transcendental functions like expo-
+        egy for NN-LUT training, input scaling for a wide-range        nential. A conventional approach is to devise a deeply pipelined
+        approximation, and dataset-free NN-LUT calibration.            arithmetic unit to increase computation throughput [4]. However,
+      • We demonstrate that NN-LUT works as a drop-in replace-         this arithmetic unit consists of complex datapaths and controls
+        ment of GELU, Softmax, and LayerNorm with little accuracy      for handling floating-point computation, incurring long latency
+        degradation for popular BERT models and tasks.                 and significant hardware overhead. The recent studies [12, 19] ap-
+      • We synthesize arithmetic units with the 7-nm technology        proximate non-linear functions with reduced-precision arithmetic
+        and analyze system-level performance that highlights the su-   computation. However, these approaches create different computa-
+        periority of NN-LUT compared to the state-of-the-art integer   tion sequences for each non-linear operation, hindering a unique
+        approximation.                                                 hardware implementation applicable to all the non-linear opera-
+                                                                       tions. Unlike these previous works, NN-LUT is a general neural-
+2 PRELIMINARIES AND RELATED WORK                                       net-based approximation framework implemented with a single
+                                                                       LUT. Therefore, the area/resource overhead of NN-LUT does not
+2.1 Non-Linear Operations of Transformers                              grow no matter how many non-linear operations it targets.
+A typical Transformer architecture consists of a multi-head atten-
+tion block followed by a feed-forward block [21]. Several non-linear   3 METHOD
+operations are involved in the Transformer computation: Softmax
+for extracting self-attention features, GELU for activation within
+                                                                       3.1 Look-Up Table Approximation
+the feed-forward block, LayerNorm for normalization of each block      Look-up table (LUT) approximation is a hardware-efficient tech-
+output. GELU, Softmax, and LayerNorm are defined as follows:           nique, equipped in various neural network accelerators [1, 15].
+                                                                       It is constructed as an 𝑁 -entry table containing piece-wise ap-
+                𝑥          𝑥               2
+                                               ∫ 𝑥                     proximation parameters on a target input range. Thanks to its
+ GELU(𝑥) :=        1 + erf( √ ) ; erf(𝑥) := √      exp(−𝑡 2 ) 𝑑𝑡 (1)   simple hardware implementation, a first-order approximation (i.e.,
+                2            2                𝜋 0
+                                                                       𝑦 = 𝑠𝑥 + 𝑡) is popular; it takes only one multiplier and adder for
+                                                                       output computation. Given an 𝑁 -entry table of the approximation
+                                      exp(𝑥𝑖 )
+                   Softmax(𝑥𝑖 ) := Í                             (2)   parameters {𝑠𝑖 , 𝑡𝑖 }𝑖=1:𝑁 and the breakpoints {𝑑𝑖 }𝑖=1:𝑁 −1 , LUT(𝑥)
+                                     𝑘 exp(𝑥 )
+                                     𝑗=1       𝑗                       can be defined as follows:
+                                                v
+                                                u
+                                                t
+                    𝑥𝑖 − 𝜇
+                                  𝐶
+                               1 ∑︁            1 ∑︁
+                                                      𝐶                             𝑠 𝑥 + 𝑡1       if 𝑥 < 𝑑 1
+                                                                                  1
+                                                                                  
+                                                                                  
+                                                     (𝑥𝑖 − 𝜇) 2
+                                                                                  
+  LayerNorm(𝑥𝑖 ) :=        ;𝜇=       𝑥𝑖 , 𝜎 =                                     
+                       𝜎       𝐶 𝑖=1           𝐶 𝑖=1                     LUT(𝑥) := 𝑠𝑖 𝑥 + 𝑡𝑖       if 𝑑𝑖−1 ≤ 𝑥 < 𝑑𝑖 (for 1 < 𝑖 ≤ 𝑁 − 1)
+                                                                                  
+                                                               (3)                𝑠 𝑁 𝑥 + 𝑡 𝑁
+                                                                                  
+                                                                                                   if 𝑥 ≥ 𝑑 𝑁 −1 .
+                                                                                  
+   As shown in the equations, these non-linear operations take                                                                            (4)
+significant run-time due to costly FP32 arithmetic computation            The approximation parameters of LUT are chosen to best approx-
+[19]. Therefore, numerous approximation techniques have been           imate a target function 𝑓 (𝑥). Popular methods include curve fitting
+proposed to alleviate the hardware costs.                              and interpolation [3]. The breakpoints determine the interval of
+                                                                       the approximation range. Linear-mode divides the input range into
+2.2     Neural Network Approximation                                   equally-spaced breakpoint intervals, whereas Exponential-mode
+The neural networks are considered as universal function approx-       has shorter intervals on low range values and longer intervals on
+imators [5, 10]. Motivated by approximation capability of neural       high range values [1]. This pre-determined breakpoint allocation
+simplifies LUT hardware, but it imposes constraints on the location                                    Table 1: Training Setup for NN-LUT.
+of breakpoints, negatively affecting the approximation accuracy.                        Non-Linear Ops   Function   Input Data      Weight Init (𝑛𝑖 )     Bias Init (𝑏𝑖 )
+                                                                                            GeLU          GeLU          (-5, 5)        Random               Random
+                                                                                                           Exp        (-256, 0)    Positive Random      Positive Random
+3.2      LUT-based Neural Network Approximation                                              Softmax
+                                                                                                          Divide      (1,1024)     Negative Random      Positive Random
+Determining breakpoints that minimize the approximation error                             LayerNorm      1/SQRT      (0.1, 1024)   Negative Random      Positive Random
+is not trivial. We approach this problem from a novel perspective
+of neural network approximation of non-linear operations. In par-                         Note that the LUT parameters and the breakpoints in Eq. (7)
+ticular, we claim that a one-hidden layer ReLU network, which is                       are constant values once the approximation network is trained for
+known to be a universal approximator ([5, 14]), can be transformed                     a target non-linear operation. Therefore, this LUT-based neural
+into an equivalent look-up table of Eq. 4.                                             network approximator (thus called NN-LUT ) can take advantage of
+   Let NN(𝑥) be a one-hidden layer neural network of 𝑁 −1 neurons                      both the approximation capability of the neural network and the
+with ReLU activation 𝜎 parameterized with the first layer weight                       hardware-friendly LUT-based deployment.
+𝑛𝑖 and bias 𝑏𝑖 , and the second layer weight 𝑚𝑖 :
+                                                                                       3.3     Improving NN-LUT Performance
+                                 𝑁
+                                 ∑︁−1                         𝑁
+                                                              ∑︁−1                     Despite the approximation capability of neural networks, care is
+                 NN(𝑥) =                𝑚𝑖 𝜎 (𝑛𝑖 𝑥 + 𝑏𝑖 ) =          𝑚𝑖 𝑦𝑖 .     (5)   needed to approximate the target operation with limited LUT en-
+                                  𝑖=1                         𝑖=1                      tries successfully. This section presents several practical strategies
+  Note that 𝑦𝑖 is a hidden neuron obtaining a non-zero value                           for training NN-LUT for approximating non-linear operations.
+only for a certain condition on the parameters 𝑛𝑖 , 𝑏𝑖 and the in-                     3.3.1 Training Setup for NN-LUT. The training dataset of NN-LUT
+put 𝑥. Without loss of generality, assume that a set of breakpoints,                   can be automatically generated by entering a set of input data into
+{− 𝑛𝑏𝑖𝑖 }𝑖=1:𝑁 −1 , is sorted in an ascending order that covers the input              the target non-linear operations. Given an input range of interest,
+range. For each interval − 𝑛𝑏𝑖𝑖 < 𝑥 < − 𝑛𝑏𝑖+1
+                                            𝑖+1
+                                                , check the value of all               we uniformly sample values within the range. Since non-linear
+the hidden neurons {𝑦 𝑗 } 𝑗=1:𝑁 −1 as follows:                                         operations have different domains of interest, it is crucial to decide
+                              (                                                        a proper range of input data for the successful training of approx-
+                                𝑛 𝑗 𝑥 + 𝑏 𝑗 if 𝑛 𝑗 ≥ 0                                 imation networks. Furthermore, the neural network parameters
+            For 𝑗 ≤ 𝑖, 𝑦 𝑗 =
+                                0            otherwise                                 (𝑚𝑖 ,𝑛𝑖 ,𝑏𝑖 ) should be properly initialized to well find the LUT param-
+                              (                                      (6)               eters (𝑠𝑖 ,𝑡𝑖 ,𝑑𝑖 ). Table 1 summarizes the strategy of input data range
+                                𝑛 𝑗 𝑥 + 𝑏 𝑗 if 𝑛 𝑗+1 < 0                               and the parameter initialization for NN-LUT approximation of each
+            For 𝑗 > 𝑖, 𝑦 𝑗 =                              /
+                                0            otherwise                                 non-linear operation.
+
+   In other words, hidden neurons 𝑦 𝑗 on the left of the current                       3.3.2 Input Scaling for a Wide Range Approximation. It is observed
+interval are non-zero if and only if their scale 𝑛 𝑗 is positive, and                  that 1/SQRT of LayerNorm has a broad output dynamic range
+the opposite is true for the hidden neurons on the right. Therefore,                   when input is smaller than one. If the output activation of a self-
+one can decompose NN(𝑥) into a linear function 𝑧𝑖 (𝑥) defined on                       attention layer has a small variance (≪ 1), it results in a large
+each interval (𝑛 +𝑗 = 𝑛 𝑗 · (1)(𝑛 𝑗 ≥ 0) and 𝑛 −𝑗 = 𝑛 𝑗 · (1)(𝑛 𝑗 < 0)):               output of 1/SQRT. This functional behavior is not desirable for a
+                                                                                       neural network approximator; neural network parameters need to
+         𝑁 −1                                                                          be drastically adjusted to make steep slopes. To alleviate this issue,
+         ∑︁                       𝑏𝑖       𝑏𝑖+1
+  𝑧𝑖 =          𝑚 𝑗 𝑦 𝑗 if (−        <𝑥 <−      )                                      we propose an input scaling method: 1) Learn the model for the
+                                  𝑛𝑖       𝑛𝑖+1
+         𝑗=1                                                                           input range of 1 to 𝐾 (𝐾 ≫ 1) to be well trained over this wide range
+                𝑖              𝑁 −1                 𝑖             −1             (7)   of monotonous output. 2) If small input (0 < 𝑥 < 1) enters, it is
+             h ∑︁              ∑︁        i       h ∑︁       𝑏 𝑗 𝑁∑︁       𝑏𝑗 i
+      = 𝑚𝑖            𝑛 +𝑗 +         𝑛 −𝑗 𝑥 + 𝑚𝑖       𝑛 +𝑗    +     𝑛 −𝑗              mapped to the range of 1 to 𝐾 by multiplying a large constant
+                                                            𝑛 𝑗 𝑗=𝑖+1 𝑛 𝑗                                                                           √ scale,
+                𝑗=1            𝑗=𝑖+1               𝑗=1                                 𝑆, then multiply the corresponding output from LUT by 𝑆. One
+      = 𝑠𝑖 𝑥 + 𝑡𝑖 if (𝑑𝑖 < 𝑥 < 𝑑𝑖+1 ),                                                 can implement the proposed method effectively by choosing 𝑆 as a
+                                                                                       power-of-two number, e.g., 210 ; thus, a scaling operation becomes
+   Therefore, a neural network, NN(𝑥; {𝑚𝑖 , 𝑛𝑖 , 𝑏𝑖 }𝑖=1:𝑁 −1 ), is trans-
+                                                                                       a simple bit-shift. In Sec. 4, we empirically show that this simple
+formed into a look-up table operation with parameters {𝑠𝑖 , 𝑡𝑖 }𝑖=1:𝑁
+                                                                                       two-step scaling method can achieve high accuracy approximation
+and breakpoints {𝑑𝑖 }𝑖=1:𝑁 −1 ).
+                                                                                       when applied in BERT inference.
+   Figure 1 illustrates overall procedure of NN-LUT. A 1-hidden-
+layer ReLU neural network is first trained offline with the target                     3.3.3 Calibration of NN-LUT parameters. One unique advantage
+non-linear function for approximation. As shown in Figure 1(b), the                    of NN-LUT is that the LUT parameters can be calibrated to approx-
+trained neural network has hidden neurons described in different                       imate the non-linear operations better. This feature is handy for
+colors, which compose an approximation (the red piece-wise linear                      Transformer models with varying dynamic ranges across the layers.
+line) of the target function (the black line). Decomposition of this                   Commonly, each non-linear operation of a down-streamed Trans-
+approximation into breakpoints 𝑑𝑖 results in a set of linear functions                 former model is replaced by the NN-LUT trained offline, called
+𝑧𝑖 defined by approximation parameters 𝑠𝑖 , 𝑡𝑖 for each interval 𝑧𝑖 . As               direct approximation. If direct approximation’s accuracy loss is
+shown in Figure 1(c), the obtained approximation parameters and                        noticeable, one can run NN-LUT calibration with a small set of
+breakpoints can be implemented as a LUT-based approximation.                           unlabeled data; each NN-LUT is regressed with its full-precision
+                       Fully Connected Layer                                                                          Input
+
+
+                                                    L1                                                                                       LUT
+                                                   loss
+
+
+                     Input     Hidden     Output
+
+                                                          Target function
+                                                                                                                        Breakpoints
+                             Target Function
+
+                          Exponent, Division,
+                        Square Root, GeLU, etc)                                                                                x         +
+                                                                                                                                         Approx.
+                                                                                                                                         Output
+
+                                    (a)                                     (b)                                                    (c)
+Figure 1: NN-LUT overview: (a) 1-hidden-layer ReLU neural network for approximation of non-linear operations, (b) Neural
+network to look-up table conversion, (c) LUT implementation (best shown in color).
+
+                                                                              straightforward and quick (it takes two minutes using one NVIDIA
+                                                                              V100 GPU, and it is a one-time cost).
+                                                                                 Calibration can be further performed on the fine-tuned model.
+                                                                              For demonstration, only one-tenth of the training dataset was used
+                                                                              without labels, and the calibration repeats for five epochs, taking
+                                                                              less than 5% of the fine-tuning time. Note that approximation-aware
+                                                                              fine-tuning ([12, 19]) can be orthogonally applied to adjust the orig-
+                                                                              inal Transformer parameters and further compensate the accuracy
+                                                                              gap if needed. Still, we found that the proposed calibration alone
+                                                                              can boost the accuracy significantly.
+Figure 2: Approximation accuracy for non-linear operators:                       Two other approximation methods are evaluated for perfor-
+(a) GELU, (b) Softmax, (c) LayerNorm.                                         mance comparison. We first constructed a linear-mode LUT (Linear-
+                                                                              LUT ) by curve fitting with the 1st order polynomial. We also adopted
+reference function to update the approximation network parame-                I-BERT ’s state-of-the-art INT32 arithmetic approximation tech-
+ters. Since all the Transformer parameters are frozen, the calibration        niques. We used 16-entries for the LUT-based approximation with
+can be promptly finished (less than 5% of a typical fine-tuning time).        breakpoints and parameters represented in either FP32 or FP16
+Once calibration is done, the NN parameters are transformed into              or INT323 . From the ablation study, we found that 16-entries are
+the LUT parameters (following Eq. 7) for efficient inference.                 enough for NN-LUT to achieve high approximation accuracy.
+
+4 SOFTWARE EVALUATION                                                         4.2     Approximation Accuracy
+4.1 Experimental Setting                                                      We first conducted an operation-wise evaluation of NN-LUT. Fig-
+                                                                              ure 2 compares the approximation accuracy of NN-LUT and Linear-
+For in-depth evaluation, we took two popular BERT variations of               LUT. The top row illustrates the approximation results for GELU,
+Transformer models, RoBERTa [13] and MobileBERT [20], fine-                   Softmax, and LayerNorm on the selected input, and the bottom
+tuned for General Language Understanding Evaluation (GLUE,                    row shows L1 error. Note that both Linear-LUT and NN-LUT ap-
+[22]) and SQuAD v1.1 [17]. For RoBERTa experiments, we used I-                proximates GELU well thanks to its monotonous shape. In the
+BERT ’s code-base1 and reproduced the reported accuracy results on            case of Softmax and LayerNorm, however, points from Linear-LUT
+full-precision and INT8 models. For MobileBERT experiments, we                have more deviation from FP32 points. These operations involve
+adopted HuggingFace’s implementation2 and followed the standard               non-linear functions with a large dynamic range (e.g., division
+fine-tuning procedure.                                                        or 1/SQRT). Thus adjustable breakpoints of NN-LUT improve ap-
+   We trained NN-LUT for the target functions (GELU, EXP, DIV,                proximation accuracy. This improved approximation capability of
+1/SQRT) with appropriate input data and parameter initialization              NN-LUT becomes essential in successful Transformer inference.
+as discussed in Sec. 3.3.1. After the extensive empirical study, we
+concluded that a set of standard training hyper-parameters work               4.3     Transformer Inference Accuracy
+well for all the non-linear operations tested in this work: learning-
+                                                                              For an in-depth evaluation of NN-LUT ’s approximation capability,
+rate=0.001 (w/ multi-step), ADAM optimizer, and L1-Loss. We found
+                                                                              we conducted BERT inference with the non-linear operations ap-
+that L1 loss slightly outperforms the other choices, partially due to
+                                                                              proximated in various settings. Table 2 summarizes the accuracy
+modest penalization for the outliers. We also found that the dataset
+                                                                              comparison on GLUE tasks. We first compare the performance of
+size of 100K was enough for curve-fitting. NN-LUT training is
+                                                                              Linear-LUT and NN-LUT on the full-precision RoBERTa baseline.
+1 https://github.com/kssteven418/I-BERT                                       3 FP16: convert FP32 values of breakpoints and parameters into FP16. INT32: adopt the
+2 https://huggingface.co/google/mobilebert-uncased                            scaling-factor calculation of I-BERT to quantize FP32 values into INT32 directly
+Table 2: Accuracy comparison for approximation of non-                                        Table 4: Performance comparison of arithmetic units for ap-
+linear operations of RoBERTa on GLUE.                                                         proximation of non-linear operations.
+             (a) Direct approximation on FP32 RoBERTa pre-trained model                        Approximation              I-BERT                       NN-LUT (16-entry)
+     Method         MRPC RTE CoLA SST-2 STS-B QQP MNLI                                QNLI        Precision                INT32                   INT32    FP16      FP32
+     Baseline        87.5     79.4    62.1     94.6   91.1     90.2   87.9            92.8
+                                                                                                 Area (um2)               2654.32                  1008.92 498.38 1133.60
+                                   Linear-LUT (FP32)
+   GELU only         87.8     79.8    62.1     94.5   91.1     90.2   87.9            92.9      Power (mW)                 2.1421                  0.0591 0.0250 0.0437
+  Softmax only       87.2     78.3    60.0     94.6   91.0     90.0   87.7            92.5       Delay (ns)                 2.67                     0.68   1.36       1.60
+ LayerNorm only      57.5     50.2     4.6     80.0   35.7     46.8   63.4            54.1                         I-GELU I-EXP I-SQRT              GELU, EXP, DIV, 1/SQRT
+   Altogether        60.2     56.5     4.8     82.6   30.2     45.9   62.1            55.9     Latency (cycle)
+                                    NN-LUT (FP32)                                                                     3       4    5                          2
+   GELU only         87.5     79.4    61.7     94.4   91.1     90.1   87.9            92.8
+  Softmax only       87.5     79.8    61.6     94.4   90.9     90.1   88.0            92.8    in FP16. Similar to the previous experiments, NN-LUT achieves the
+ LayerNorm only      86.5     78.7    60.4     94.6   90.7     90.0   87.6            92.3
+   Altogether        87.4     79.1    61.7     94.4   90.6     90.0   87.8            92.2    baseline accuracy while Linear-LUT suffers noticeable accuracy
+                                                                                              degradation in both precision settings.
+                 (b) INT8 RoBERTa pre-trained model (non-linear ops in FP32)
+ Method     Precision MRPC RTE CoLA SST-2 STS-B QQP MNLI                       QNLI    Avg
+ Baseline      FP32      88.7  77.3     61.6   94.6    91.0     90.2    87.5   92.6    85.4   5     HARDWARE EVALUATION
+ I-BERT       INT32      86.8  76.0     58.9   94.1    90.7     90.0    87.2   92.5    84.5
+               FP32      87.4  75.5     59.3   93.8    90.6     90.0    87.1   92.2    84.5   The previous evaluation of approximation performance has demon-
+             FP32+C      88.8  75.5 62.7       93.7    90.7     89.5 87.0      92.6    85.1   strated that NN-LUT works as an accurate and general approxima-
+ NN-LUT
+              INT32      85.7  74.8     58.5   93.8    90.6     90.1    87.2   92.2    84.1
+            INT32+C      86.8  78.0     61.4   94.0    90.6     90.0    87.1   92.5    85.1   tor for non-linear operations of Transformers. In this section, we
+                                                                                              evaluate hardware advantages of NN-LUT by implementing custom
+Table 3: Direct approximation of Softmax of MobileBERT on                                     hardware and conducting system-level performance analysis.
+SQuAD.
+ Approx. Type        Baseline            Linear-LUT                     NN-LUT                5.1     Comparison of Approximation Hardware
+ Softmax Prec         FP32           FP32         FP16             FP32       FP16            We carefully implemented the arithmetic units for NN-LUT and
+ F1 score (loss)       89.3        87.8 (-1.5) 87.7 (-1.6)       89.3 (0.0) 89.3 (0.0)
+                                                                                              I-BERT and compared their hardware cost. Following the approach
+Input scaling is applied to both methods for LayerNorm. Note that                             of [12]’s implementation, we assume that the input is pre-scaled to
+this is direct approximation; we do not perform time-consuming                                the target bit-precision4 . The breakpoints 𝑑, the approximation pa-
+fine-tuning to compensate for approximation error. Both LUTs are                              rameters 𝑠, 𝑡, and the associated computing units follow the input’s
+implemented in FP32. As shown in Table 2(a), Linear-LUT suffers                               bit-precision.
+significant accuracy loss while NN-LUT achieves almost the same                                  We design the arithmetic units covering the required sequence
+inference accuracy compared to the FP32. LayerNorm is the most                                of computation for approximation of non-linear operations. The
+sensitive to the approximation, especially for Linear-LUT ; input                             differences of the designed arithmetic units between NN-LUT and
+scaling does not help due to its fixed breakpoints.                                           I-BERT are summarized as follows (Figure 3(a,b):
+   Next, we compare approximation performance with the state-                                       • NN-LUT : A comparator for index checking and a LUT for
+of-the-art technique, I-BERT. The experiments adopted I-BERT ’s                                       look-up of the approximation parameters (𝑎𝑖 , 𝑏𝑖 ) for each
+reduced-precision RoBERTa code-base; as a baseline, the model is                                      input element, followed by a multiplier and an adder for
+fine-tuned with INT8 matrix multiplication and FP32 non-linear                                        computation of approximated output.
+operations. Table 2(b) summarizes the accuracy comparison be-                                       • I-BERT : Integration of multipliers, adders, shifters, and a
+tween I-BERT and NN-LUT. In addition to FP32 implementation, we                                       divider to execute the computation sequences of I-BERT ’s
+constructed INT32 NN-LUT to match the INT32 precision setting of                                      integer-only GELU, EXP, and SQRT (Algorithm 2-4 of [12]).
+I-BERT ’s non-linear operations. As shown in the table, the accuracy
+                                                                                                 We synthesized these arithmetic units using the 7-nm technology
+of FP32 NN-LUT is on-par with I-BERT, and INT32 NN-LUT further
+                                                                                              and obtained the area, power consumption, and critical path delay.
+experiences slight accuracy degradation.
+                                                                                              Also, we measure latency as the number of cycles for executing
+   A notable advantage of NN-LUT is that it can be calibrated to
+                                                                                              non-linear functions such as GELU, EXP, DIV, and SQRT in each
+decrease the approximation errors further. Noting that LayerNorm
+                                                                                              arithmetic unit. Table 4 summarizes the hardware performance
+is the most sensitive non-linear operation (from Table 2(a)), we
+                                                                                              comparison. As shown in the table, I-BERT suffers significantly
+conducted a calibration only for NN-LUT on the LayerNorm oper-
+                                                                                              higher area, power consumption, and delay compared to NN-LUT.
+ations. As shown in Table 2(b), average accuracy is significantly
+                                                                                              In case of INT32 implementation, I-BERT takes up 2.63× area, 36.4×
+increased for both FP32 and INT32 NN-LUT, surpassing the accu-
+                                                                                              power consumption, and 3.93× delay compared to NN-LUT. Fur-
+racy of I-BERT. This accuracy boost by calibration differentiates
+                                                                                              thermore, I-BERT takes long latency due to its repetitive computa-
+NN-LUT from conventional approximation methods.
+                                                                                              tion sequences of I-BERT, following different data paths of I-BERT
+   To further demonstrate the superior performance of NN-LUT
+                                                                                              arithmetic unit. In contrast, LUT-based approximation takes two
+on a different NLP task, model, and precision setting, we perform
+                                                                                              cycles for look-up and computation for all the non-linear opera-
+direct approximation on MobileBERT for the question answering
+                                                                                              tions. Therefore, by replacing non-linear operations with NN-LUT,
+task (SQuAD v1.1). Note that Softmax is the only non-linear op-
+eration involved in the transformer layer of MobileBERT. Table 3                              4 In I-BERT implementation at https://github.com/kssteven418/I-BERT, the integer
+shows the accuracy comparison between Linear-LUT and NN-LUT                                   input of non-linear operations is pre-scaled with scale-factors as the output of the
+implemented in FP32 and FP16. In all the cases, MatMul is computed                            previous computation layer.
+               (a) I-BERT
+                        mux0
+                q         e    stage1                                                         stage2                                                                 stage3                                         reg7
+                                                                                                                                                                                                                                                    stage4
+                                                                                                               reg3
+                n         r
+                                                                                                                FF                                                                                                  FF
+                                             div0           reg0                          mux3                                                  Path 1                                mux7
+                                                                                                               clk                                                                                                 clk
+                                                                                              e                                                                                        e
+                        mux1
+                                            DIV             FF                                                                                                                                                               demux0
+                                                                                              g    mult0        reg4                             add2                  add3       q    g                 mult1      reg8                         add4                    reg10
+               -q_ln2                                      clk                                                                                                                                                                   e
+                          e
+                                             add0           reg1                                       x        FF                                   +                   +                                x         FF                  q_c
+                                                                                                                                                                                                                                                    +                     FF
+                          r      q                                                q_ln2       e                                                                                                                                  g                                               q_out
+                                               +            FF                                                 clk              mux5                        mux6                                                   clk                                     shft3         clk
+                               q_b                                                                                                                                                                                                                                               (exp)
+                                                                                              g                          q                           q_b
+                                                                                                  Path 2                         e                           e                                                                             q_out
+                                                           clk
+                                                                                          mux4                                    g                                                                                                        (gelu)
+                                                                                                                     q_c                             q_1     g
+
+                               shit0          mux2
+                          2                     init                       add1           shft2                 reg5                                                   Path 3                                       reg9
+                                                                                                                                                                                                                                 root
+                                                                            +                                   FF                                                                                                  FF
+                                                                                                  Loop         clk
+
+
+
+
+                                                                                                                                        Comparator
+                    bit_n                                   reg2                          1                     reg6
+
+                                     shft1                  FF                                                  FF
+                                 1
+                                                           clk                                                 clk
+
+
+               (b) NN-LUT                                                                                                                                  (c) Core
+                                 x
+                                                                                      mult0            add0     reg3                                                                         Engine0
+                    b0
+                                                                      FF                                                                                           Control Unit                                  MAC Unit                               Special Function Unit
+                                                                     clk
+                                                                           reg0           x                +    FF
+                    n0                        LUT                                                                                                                                                                 Feature map
+                    b1                                           s                                                                                                                                                                                                 LUT
+                                                                                                               clk
+                               Comparator
+
+
+
+
+                                                                                                                                                                                                                     buffer
+                                                                      FF                                                                                             1MB                                                                MAC
+
+
+
+
+                                                                                                                                                                                               Fetcher
+                    n1                                                                                                       GeLU
+                                 (16bit)
+
+
+
+
+                                                …      …                                                                                                                                                                                Array
+                                                                           reg1                                             Square Root                           Scratchpad
+                                                                     clk                                                                                                                                                                (1024)
+                    b14                                                                                                     Exponent                                                                               Weight                                    Arithmetic
+                                                                 t                                                          Division                                                                               buffer
+                    n14                                                                                                                                                                                                                                          Unit
+                    b15
+                                                                      FF                                                    Hswish/Swish
+                                                                           reg2                                                                                     Engine 1
+                                                                     clk                                                    Tanh/Sigmoid ...
+                    n15
+
+  Figure 3: Architecture overview: (a) NN-LUT, (b) I-BERT (based on approximation algorithms of [12]), (c) accelerator core.
+
+we can expect a significant performance boost while maintaining                                                                                                                   Table 5: System-level performance comparison.
+inference accuracy.                                                                                                                                                          RoBERTa                                                          Relative computation cycles (%)
+                                                                                                                                                                      Operations     Seq-Length                            16          32        64     128    256     384    512        1024
+                                                                                                                                                                                       GELU                               6.55        6.58      6.45    6.22   5.80   5.43    5.11        4.12
+5.2     Accelerator Integration                                                                                                                                      I-BERT Ops LayerNorm                                 9.82        9.86      9.68    9.33   8.70   8.14    7.66        6.19
+                                                                                                                                                                                      Softmax                             1.36        1.37      2.69    5.18   9.66 13.57 17.02          27.49
+To understand the hardware benefit of NN-LUT for Transformer                                                                                                                  MatMul                                     81.17       81.64     80.65 78.76 75.36 72.40 69.79             61.86
+inference, we perform a system-level integration of different ap-                                                                                                               etc.                                      1.09        0.55      0.54    0.52   0.48   0.45    0.43        0.34
+proximation hardware with a neural processing unit. As a con-                                                                                                                          GELU                               4.71        4.73      4.68    4.57   4.37   4.19    4.02        3.46
+                                                                                                                                                                     NN-LUT Ops LayerNorm                                 5.89        5.92      5.85    5.71   5.46   5.24    5.03        4.33
+crete example, we construct a cycle-accurate hardware simulator                                                                                                                       Softmax                             0.59        0.59      1.17    2.29   4.37   6.28    8.04       13.85
+inspired by the mobile DNN accelerator architecture [11, 18]. As                                                                                                              MatMul                                     87.63       88.17     87.72 86.86 85.25 83.77 82.41             77.92
+shown in Figure 3(c), the accelerator core consists of a control unit,                                                                                                          etc.                                      1.18        0.59      0.58    0.57   0.55   0.52    0.50        0.43
+                                                                                                                                                                          Speedup (times)                                 1.08        1.08      1.09    1.10   1.13   1.16    1.18        1.26
+a shared scratch-pad, two compute engines and a special function
+unit. Each engine is equipped with a 32x32 MAC array capable of
+64 dot-products of 16-dimensional vectors every cycle, producing a                                                                                                 From this detailed performance analysis, we could conclude that
+partial-sum vector of 16 output channels. It is followed by a vector                                                                                               NN-LUT provides non-trivial benefits in Transformer computation.
+of special function units for the throughput matching calculation
+of activation functions. Since the special function unit is already                                                                                                6          CONCLUSION
+equipped with LUT and the arithmetic unit, as does in many exist-                                                                                                  We propose a novel neural network approximation method for
+ing NPUs ([1, 11]), implementation of NN-LUT might incur little                                                                                                    non-linear operations of pre-trained Transformers. We show that a
+additional hardware cost.                                                                                                                                          trained approximation network can be converted to a look-up table
+                                                                                                                                                                   implementation with equivalent approximation functionality. The
+5.3     System-Level Performance Analysis                                                                                                                          experimental results show that the proposed method, called NN-
+Table 5 shows the breakdown of relative cycles of RoBERTa infer-                                                                                                   LUT can work as a drop-in replacement of non-linear operations
+ence computation with the increasing sequence length (SL). The                                                                                                     in RoBERTa and MobileBERT without accuracy degradation while
+observations are summarized as follows:                                                                                                                            improving hardware performance by 2.63× in area, 36.4× in power
+      • In the case of I-BERT, the execution cycles corresponding                                                                                                  consumption, and 3.93× in delay. Furthermore, based on the system-
+        to non-linear operations is significant, growing from 17.7%                                                                                                level performance analysis, NN-LUT achieves up to 26% speedup
+        (SL=16) to 37.8% (SL=1024). These results concur with the                                                                                                  compared to the state-of-the-art alternative.
+        previous observations that non-linear operations become
+        serious overhead [19, 20].                                                                                                                                 REFERENCES
+      • In the case of NN-LUT, the portion for non-linear operations                                                                                                 [1] NVIDIA Deep Learning Accelerator. http://nvdla.org/primer.html. Accessed:
+                                                                                                                                                                         2021-05-24.
+        is significantly reduced (up to 43% at SL=1024), demonstrat-                                                                                                 [2] Bhandare et al. 2019. Efficient 8-bit quantization of transformer neural machine
+        ing the superior efficiency of NN-LUT compared to I-BERT.                                                                                                        language translation model. In In ICML workshop.
+      • Thanks to NN-LUT ’s performance improvement, there can                                                                                                       [3] A. Cantoni. 1971. Optimal Curve Fitting With Piecewise Linear Functions. IEEE
+                                                                                                                                                                         Trans. Comput. C-20, 1 (1971), 59–67.
+        be up to 26% speedup in total execution time compared to                                                                                                     [4] J. Chen and X. Liu. 2017. A high-performance deeply pipelined architecture for
+        I-BERT.                                                                                                                                                          elementary transcendental function evaluation. In In ICCD.
+ [5] G. Cybenko. 1989. Approximation by superpositions of a sigmoidal function.               [15] J.-S. Park et al. 2021. 9.5 A 6K-MAC Feature-Map-Sparsity-Aware Neural Pro-
+     Mathematics of control, signals and systems 2, 4 (1989), 303–314.                             cessing Unit in 5nm Flagship Mobile SoC. In In ISSCC.
+ [6] J. Devlin, M.-W. Chang, K. Lee, and K. Toutanova. 2019. BERT: Pre-training of            [16] Z. Peng et al. 2018. AXNet: ApproXimate computing using an end-to-end trainable
+     Deep Bidirectional Transformers for Language Understanding. In In NAACL-                      neural network. In In ICCAD.
+     HLT.                                                                                     [17] P. Rajpurkar, J. Zhang, K. Lopyrev, and P. Liang. 2016. SQuAD: 100,000+ questions
+ [7] S. Eldridge, F. Raudies, D. Zou, and A. Joshi. 2014. Neural network-based acceler-            for machine comprehension of text. In In EMNLP.
+     ators for transcendental function approximation. In In GLSVLSI.                          [18] J. Song et al. 2019. 7.1 an 11.5 tops/w 1024-mac butterfly structure dual-core
+ [8] H. Esmaeilzadeh, A. Sampson, L. Ceze, and D. Burger. 2012. Neural acceleration                sparsity-aware neural processing unit in 8nm flagship mobile soc. In In ISSCC.
+     for general-purpose approximate programs. In In MICRO.                                   [19] J. R. Stevens et al. 2021. Softermax: Hardware/Software Co-Design of an Efficient
+ [9] L. Floridi and M. Chiriatti. 2020. GPT-3: Its nature, scope, limits, and consequences.        Softmax for Transformers. In In DAC.
+     Minds and Machines 30, 4 (2020), 681–694.                                                [20] Z. Sun et al. 2020. MobileBERT: a compact task-agnostic bert for resource-limited
+[10] K. Hornik. 1991. Approximation capabilities of multilayer feedforward networks.               devices. In In ACL.
+     Neural networks 4, 2 (1991), 251–257.                                                    [21] A. Vaswani et al. 2017. Attention is all you need. In In NeurIPS.
+[11] J.-W. Jang et al. 2021. Sparsity-Aware and Re-configurable NPU Architecture for          [22] A. Wang et al. 2019. GLUE: A multi-task benchmark and analysis platform for
+     Samsung Flagship Mobile SoC. In In ISCA.                                                      natural language understanding. In In ICLR.
+[12] S. Kim et al. 2021. I-BERT: Integer-only BERT Quantizatio. In In ICML.                   [23] H. Wang, Z. Zhang, and S. Han. 2021. SpAtten: Efficient Sparse Attention Archi-
+[13] Y. Liu et al. 2019. RoBERTa: A robustly optimized bert pretraining approach.                  tecture with Cascade Token and Head Pruning. In In HPCA.
+     arXiv preprint arXiv:1907.11692 (2019).                                                  [24] O. Zafrir, G. Boudoukh, P. Izsak, and M. Wasserblat. 2019. Q8BERT: Quantized
+[14] Z. Lu et al. 2017. The expressive power of neural networks: a view from the                   8bit bert. In In NeurIPS workshop.
+     width. In In NeurIPS.
+

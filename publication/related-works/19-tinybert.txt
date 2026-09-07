@@ -1,0 +1,819 @@
+        TinyBERT: Distilling BERT for Natural Language Understanding
+                    Xiaoqi Jiao1∗†, Yichun Yin2∗ ,‡ Lifeng Shang2‡ , Xin Jiang2
+                      Xiao Chen2 , Linlin Li3 , Fang Wang1‡ and Qun Liu2
+             1
+               Key Laboratory of Information Storage System, Huazhong University of
+             Science and Technology, Wuhan National Laboratory for Optoelectronics
+                                     2
+                                       Huawei Noah’s Ark Lab
+                                  3
+                                    Huawei Technologies Co., Ltd.
+                         {jiaoxiaoqi,wangfang}@hust.edu.cn
+                 {yinyichun,shang.lifeng,jiang.xin}@huawei.com
+                 {chen.xiao2,lynn.lilinlin,qun.liu}@huawei.com
+
+                      Abstract                               natural language processing (NLP). Pre-trained lan-
+                                                             guage models (PLMs), such as BERT (Devlin et al.,
+    Language model pre-training, such as BERT,
+    has significantly improved the performances              2019), XLNet (Yang et al., 2019), RoBERTa (Liu
+    of many natural language processing tasks.               et al., 2019), ALBERT (Lan et al., 2020), T5 (Raf-
+    However, pre-trained language models are usu-            fel et al., 2019) and ELECTRA (Clark et al., 2020),
+    ally computationally expensive, so it is diffi-          have achieved great success in many NLP tasks
+    cult to efficiently execute them on resource-            (e.g., the GLUE benchmark (Wang et al., 2018)
+    restricted devices. To accelerate inference              and the challenging multi-hop reasoning task (Ding
+    and reduce model size while maintaining
+                                                             et al., 2019)). However, PLMs usually have a
+    accuracy, we first propose a novel Trans-
+    former distillation method that is specially de-
+                                                             large number of parameters and take long infer-
+    signed for knowledge distillation (KD) of the            ence time, which are difficult to be deployed on
+    Transformer-based models. By leveraging this             edge devices such as mobile phones. Recent stud-
+    new KD method, the plenty of knowledge en-               ies (Kovaleva et al., 2019; Michel et al., 2019; Voita
+    coded in a large “teacher” BERT can be ef-               et al., 2019) demonstrate that there is redundancy
+    fectively transferred to a small “student” Tiny-         in PLMs. Therefore, it is crucial and feasible to
+    BERT. Then, we introduce a new two-stage                 reduce the computational overhead and model stor-
+    learning framework for TinyBERT, which per-
+                                                             age of PLMs while retaining their performances.
+    forms Transformer distillation at both the pre-
+    training and task-specific learning stages. This            There have been many model compression tech-
+    framework ensures that TinyBERT can capture              niques (Han et al., 2016) proposed to accelerate
+    the general-domain as well as the task-specific          deep model inference and reduce model size while
+    knowledge in BERT.                                       maintaining accuracy. The most commonly used
+    TinyBERT4 1 with 4 layers is empirically ef-             techniques include quantization (Gong et al., 2014),
+    fective and achieves more than 96.8% the per-            weights pruning (Han et al., 2015), and knowl-
+    formance of its teacher BERTBASE on GLUE                 edge distillation (KD) (Romero et al., 2014). In
+    benchmark, while being 7.5x smaller and 9.4x             this paper, we focus on knowledge distillation, an
+    faster on inference. TinyBERT4 is also signifi-          idea originated from Hinton et al. (2015), in a
+    cantly better than 4-layer state-of-the-art base-
+                                                             teacher-student framework. KD aims to transfer
+    lines on BERT distillation, with only ∼28%
+    parameters and ∼31% inference time of them.              the knowledge embedded in a large teacher net-
+    Moreover, TinyBERT6 with 6 layers performs               work to a small student network where the student
+    on-par with its teacher BERTBASE .                       network is trained to reproduce the behaviors of the
+                                                             teacher network. Based on the framework, we pro-
+1   Introduction                                             pose a novel distillation method specifically for the
+Pre-training language models then fine-tuning on             Transformer-based models (Vaswani et al., 2017),
+downstream tasks has become a new paradigm for               and use BERT as an example to investigate the
+    ∗                                                        method for large-scale PLMs.
+       Authors contribute equally.
+    †
+        This work is done when Xiaoqi Jiao is an intern at      KD has been extensively studied in NLP (Kim
+Huawei Noah’s Ark Lab.                                       and Rush, 2016; Hu et al., 2018) as well as for
+      ‡
+       Corresponding authors.                                pre-trained language models (Sanh et al., 2019;
+    1
+      The code and models are publicly available at https:
+//github.com/huawei-noah/Pretrained-Language-Model/tree/     Sun et al., 2019, 2020; Wang et al., 2020). The
+master/TinyBERT                                              pre-training-then-fine-tuning paradigm firstly pre-
+
+                                                         4163
+               Findings of the Association for Computational Linguistics: EMNLP 2020, pages 4163–4174
+                      November 16 - 20, 2020. c 2020 Association for Computational Linguistics
+                General                           Task-specific
+               Distillation        General         Distillation   Fine-tuned
+                                                                                  TinyBERT can absorb both the general-domain and
+ Large-scale
+ Text Corpus                      TinyBERT                        TinyBERT        task-specific knowledge of the teacher BERT. 3)
+                                                                                  We show in the experiments that our TinyBERT4
+                              Data Augmentation
+               Task Dataset
+                                                   Augmented
+                                                   Task Dataset
+                                                                                  can achieve more than 96.8% the performance of
+                                                                                  teacher BERTBASE on GLUE tasks, while having
+  Figure 1: The illustration of TinyBERT learning.                                much fewer parameters (∼13.3%) and less infer-
+                                                                                  ence time (∼10.6%), and significantly outperforms
+                                                                                  other state-of-the-art baselines with 4 layers on
+trains BERT on a large-scale unsupervised text                                    BERT distillation; 4) We also show that a 6-layer
+corpus, then fine-tunes it on task-specific dataset,                              TinyBERT6 can perform on-par with the teacher
+which greatly increases the difficulty of BERT dis-                               BERTBASE on GLUE.
+tillation. Therefore, it is required to design an ef-
+fective KD strategy for both training stages.                                     2     Preliminaries
+    To build a competitive TinyBERT, we firstly
+propose a new Transformer distillation method to                                  In this section, we describe the formulation of
+distill the knowledge embedded in teacher BERT.                                   Transformer (Vaswani et al., 2017) and Knowledge
+Specifically, we design three types of loss func-                                 Distillation (Hinton et al., 2015). Our proposed
+tions to fit different representations from BERT                                  Transformer distillation is a specially designed KD
+layers: 1) the output of the embedding layer; 2) the                              method for Transformer-based models.
+hidden states and attention matrices derived from
+                                                                                  2.1    Transformer Layer
+the Transformer layer; 3) the logits output by the
+prediction layer. The attention based fitting is in-                              Most of the recent pre-trained language mod-
+spired by the recent findings (Clark et al., 2019)                                els (e.g., BERT, XLNet and RoBERTa) are built
+that the attention weights learned by BERT can cap-                               with Transformer layers, which can capture long-
+ture substantial linguistic knowledge, and it thus                                term dependencies between input tokens by self-
+encourages the linguistic knowledge can be well                                   attention mechanism. Specifically, a standard
+transferred from teacher BERT to student Tiny-                                    Transformer layer includes two main sub-layers:
+BERT. Then, we propose a novel two-stage learn-                                   multi-head attention (MHA) and fully connected
+ing framework including the general distillation                                  feed-forward network (FFN).
+and the task-specific distillation, as illustrated in                             Multi-Head Attention (MHA). The calculation of
+Figure 1. At general distillation stage, the original                             attention function depends on the three components
+BERT without fine-tuning acts as the teacher model.                               of queries, keys and values, denoted as matrices Q,
+The student TinyBERT mimics the teacher’s behav-                                  K and V respectively. The attention function can
+ior through the proposed Transformer distillation                                 be formulated as follows:
+on general-domain corpus. After that, we obtain
+a general TinyBERT that is used as the initializa-                                                          QK T
+                                                                                                       A= √ ,             (1)
+tion of student model for the further distillation.                                                           dk
+At the task-specific distillation stage, we first do                                  Attention(Q, K, V ) = softmax(A)V , (2)
+the data augmentation, then perform the distilla-
+tion on the augmented dataset using the fine-tuned                                where dk is the dimension of keys and acts as a
+BERT as the teacher model. It should be pointed                                   scaling factor, A is the attention matrix calculated
+out that both the two stages are essential to improve                             from the compatibility of Q and K by dot-product
+the performance and generalization capability of                                  operation. The final function output is calculated
+TinyBERT.                                                                         as a weighted sum of values V , and the weight is
+    The main contributions of this work are as fol-                               computed by applying softmax() operation on
+lows: 1) We propose a new Transformer distilla-                                   the each column of matrix A. According to Clark
+tion method to encourage that the linguistic knowl-                               et al. (2019), the attention matrices in BERT can
+edge encoded in teacher BERT can be adequately                                    capture substantial linguistic knowledge, and thus
+transferred to TinyBERT; 2) We propose a novel                                    play an essential role in our proposed distillation
+two-stage learning framework with performing the                                  method.
+proposed Transformer distillation at both the pre-                                   Multi-head attention is defined by concatenating
+training and fine-tuning stages, which ensures that                               the attention heads from different representation
+
+                                                                               4164
+subspaces as follows:            Transformer Layer:
+                                 Embedding Layer:                                                Attn𝑙𝑜𝑠𝑠
+                                 Prediction Layer:
+    MHA(Q, K, V ) = Concat(h , . . . , h )W , (3)
+                                 Layer
+                                   1 Number: 𝑁k > 𝑀
+                                                             …
+                                                                            Attention Matrices              Attention Matrices
+                                 Hidden Size: 𝑑 > 𝑑′                            (ℝℎ𝑒𝑎𝑑∗𝑙∗𝑙 )                   (ℝℎ𝑒𝑎𝑑∗𝑙∗𝑙 )
+                Teacher (BERT)
+where k is the number of attention heads, and hi
+                                           Student (TinyBERT)
+denotes the i-th attention head, which is calculated                                             Hidn𝑙𝑜𝑠𝑠
+                                                                                       …                        …
+by the Attention() function with inputs from
+                      …
+different representation subspaces. The matrix W                              Hidden States
+                                                                                  (ℝ𝑙∗𝒅 )
+                                                                                                             Hidden′ States
+                                                                                                               (ℝ𝑙∗𝒅 )
+
+
+
+
+                                         …
+acts as a linear
+              𝑁 transformation.Transformer
+                      …
+
+
+
+
+                                                       …
+                                                          𝑀
+                                                                                                              ADD & Norm
+Position-wise Feed-Forward Distillation
+                                  Network (FFN).                                ADD & Norm
+
+
+
+
+                                                        …
+                      …
+
+
+
+
+                                        …
+                                                                                     FFN                            FFN
+Transformer layer also contains a fully connected ′
+                                                     𝑑
+                      …
+
+
+
+
+                                                                                ADD & Norm                    ADD & Norm
+feed-forward network, which is formulated as fol-
+                                                                                    MHA                             MHA
+lows:                  𝑑
+
+                                   Text Input                                 Teacher Layer                 Student Layer
+      FFN(x) = max(0, xW1 + b1 )W
+                                (a) 2 + b2 .           (4)
+                                                                                                    (b)
+                                                                 Figure 2: The details of Transformer-layer distillation
+We can see that the FFN contains two linear trans-               consisting of Attnloss (attention based distillation) and
+formations and one ReLU activation.                              Hidnloss (hidden states based distillation).
+
+2.2     Knowledge Distillation
+                                                                 3.1   Transformer Distillation
+KD aims to transfer the knowledge of a large
+teacher network T to a small student network S.                  The proposed Transformer distillation is a specially
+The student network is trained to mimic the behav-               designed KD method for Transformer networks. In
+iors of teacher networks. Let f T and f S represent              this work, both the student and teacher networks are
+the behavior functions of teacher and student net-               built with Transformer layers. For a clear illustra-
+works, respectively. The behavior function targets               tion, we formulate the problem before introducing
+at transforming network inputs to some informa-                  our method.
+tive representations, and it can be defined as the               Problem Formulation. Assuming that the stu-
+output of any layer in the network. In the context of            dent model has M Transformer layers and teacher
+Transformer distillation, the output of MHA layer                model has N Transformer layers, we start with
+or FFN layer, or some intermediate representations               choosing M out of N layers from the teacher
+(such as the attention matrix A) can be used as                  model for the Transformer-layer distillation. Then
+behavior function. Formally, KD can be modeled                   a function n = g(m) is defined as the mapping
+as minimizing the following objective function:                  function between indices from student layers to
+                   X                                             teacher layers, which means that the m-th layer
+                        L f S (x), f T (x) ,
+                                          
+           LKD =                                  (5)            of student model learns the information from the
+                   x∈X                                           g(m)-th layer of teacher model. To be precise, we
+                                                                 set 0 to be the index of embedding layer and M + 1
+where L(·) is a loss function that evaluates the dif-            to be the index of prediction layer, and the corre-
+ference between teacher and student networks, x                  sponding layer mappings are defined as 0 = g(0)
+is the text input and X denotes the training dataset.            and N + 1 = g(M + 1) respectively. The effect
+Thus the key research problem becomes how to de-                 of the choice of different mapping functions on the
+fine effective behavior functions and loss functions.            performances is studied in the experiment section.
+Different from previous KD methods, we also need                 Formally, the student can acquire knowledge from
+to consider how to perform KD at the pre-training                the teacher by minimizing the following objective:
+stage of BERT in addition to the task-specific train-
+ing stage.                                                                XM
+                                                                           X +1
+                                                                                           S       T
+                                                                 Lmodel =      λm Llayer (fm (x), fg(m) (x)), (6)
+3     Method                                                               x∈X m=0
+
+In this section, we propose a novel distillation                 where Llayer refers to the loss function of a given
+method for Transformer-based models, and present                 model layer (e.g., Transformer layer or embed-
+a two-stage learning framework for our model dis-                ding layer), fm (x) denotes the behavior function
+tilled from BERT, which is called TinyBERT.                      induced from the m-th layers and λm is the hyper-
+
+                                                         4165
+parameter that represents the importance of the           where the matrices E S and H T refer to the em-
+m-th layer’s distillation.                                beddings of student and teacher networks, respec-
+Transformer-layer Distillation. The proposed              tively. In this paper, they have the same shape as
+Transformer-layer distillation includes the atten-        the hidden state matrices. The matrix We is a linear
+tion based distillation and hidden states based dis-      transformation playing a similar role as Wh .
+tillation, which is shown in Figure 2. The atten-         Prediction-layer Distillation. In addition to im-
+tion based distillation is motivated by the recent        itating the behaviors of intermediate layers, we
+findings that attention weights learned by BERT           also use the knowledge distillation to fit the predic-
+can capture rich linguistic knowledge (Clark et al.,      tions of teacher model as in Hinton et al. (2015).
+2019). This kind of linguistic knowledge includes         Specifically, we penalize the soft cross-entropy loss
+the syntax and coreference information, which is          between the student network’s logits against the
+essential for natural language understanding. Thus        teacher’s logits:
+we propose the attention based distillation to en-
+courage that the linguistic knowledge can be trans-                      Lpred = CE(z T /t, z S /t),               (10)
+ferred from teacher (BERT) to student (TinyBERT).
+                                                          where z S and z T are the logits vectors predicted
+Specifically, the student learns to fit the matrices
+                                                          by the student and teacher respectively, CE means
+of multi-head attention in the teacher network, and
+                                                          the cross entropy loss, and t means the tempera-
+the objective is defined as:
+                                                          ture value. In our experiment, we find that t = 1
+                   1 Xh                                   performs well.
+         Lattn =          MSE(ASi , ATi ),         (7)       Using the above distillation objectives (i.e. Equa-
+                   h  i=1
+                                                          tions 7, 8, 9 and 10), we can unify the distilla-
+where h is the number of attention heads, Ai ∈            tion loss of the corresponding layers between the
+Rl×l refers to the attention matrix corresponding         teacher and the student network:
+to the i-th head of teacher or student, l is the input                  
+text length, and MSE() means the mean squared                           Lembd ,
+                                                                                       m=0
+error loss function. In this work, the (unnormal-               Llayer= Lhidn +Lattn , M ≥m > 0             (11)
+ized) attention matrix Ai is used as the fitting target
+                                                                        
+                                                                          Lpred ,       m=M + 1
+                                                                        
+instead of its softmax output softmax(Ai ), since
+our experiments show that the former setting has a        3.2    TinyBERT Learning
+faster convergence rate and better performances.          The application of BERT usually consists of two
+   In addition to the attention based distillation,       learning stages: the pre-training and fine-tuning.
+we also distill the knowledge from the output of          The plenty of knowledge learned by BERT in the
+Transformer layer, and the objective is as follows:       pre-training stage is of great importance and should
+                                                          be transferred to the compressed model. There-
+           Lhidn = MSE(H S Wh , H T ),             (8)    fore, we propose a novel two-stage learning frame-
+                                  0
+                                                          work including the general distillation and the
+where the matrices H S ∈ Rl×d and H T ∈ Rl×d              task-specific distillation, as illustrated in Figure 1.
+refer to the hidden states of student and teacher net-    General distillation helps TinyBERT learn the rich
+works respectively, which are calculated by Equa-         knowledge embedded in pre-trained BERT, which
+tion 4. The scalar values d and d0 denote the hidden      plays an important role in improving the general-
+sizes of teacher and student models, and d0 is often      ization capability of TinyBERT. The task-specific
+smaller than d to obtain a smaller student network.       distillation further teaches TinyBERT the knowl-
+                       0
+The matrix Wh ∈ Rd ×d is a learnable linear trans-        edge from the fine-tuned BERT. With the two-step
+formation, which transforms the hidden states of          distillation, we can substantially reduce the gap
+student network into the same space as the teacher        between teacher and student models.
+network’s states.                                            General Distillation. We use the original BERT
+Embedding-layer Distillation. Similar to the              without fine-tuning as the teacher and a large-scale
+hidden states based distillation, we also perform         text corpus as the training data. By performing the
+embedding-layer distillation and the objective is:        Transformer distillation 2 on the text from general
+                                                             2
+                                                               In the general distillation, we do not perform prediction-
+           Lembd = MSE(E S We , E T ),             (9)    layer distillation as Equation 10. Our motivation is to make
+
+                                                     4166
+Algorithm 1 Data Augmentation Procedure for                       replacement for data augmentation. Specifically,
+Task-specific Distillation                                        we use the language model to predict word replace-
+Input: x is a sequence of words                                   ments for single-piece words (Wu et al., 2019), and
+Params: pt : the threshold probability
+         Na : the number of samples augmented per example
+                                                                  use the word embeddings to retrieve the most simi-
+         K: the size of candidate set                             lar words as word replacements for multiple-pieces
+Output: D0 : the augmented data                                   words3 . Some hyper-parameters are defined to con-
+ 1: n ← 0 ; D0 ← [ ]                                              trol the replacement ratio of a sentence and the
+ 2: while n < Na do
+ 3:    xm ← x                                                     amount of augmented dataset. More details of the
+ 4:    for i ←1 to len(x) do                                      data augmentation procedure are shown in Algo-
+ 5:       if x[i] is a single-piece word then
+ 6:           Replace xm [i] with [MASK]
+                                                                  rithm 1. We set pt = 0.4, Na = 20, K = 15 for all
+ 7:           C ← K most probable words of BERT(xm )[i]           our experiments.
+ 8:       else                                                       The above two learning stages are complemen-
+ 9:           C ← K most similar words of x[i] from GloVe
+10:       end if                                                  tary to each other: the general distillation provides
+11:       Sample p ∼ Uniform(0, 1)                                a good initialization for the task-specific distilla-
+12:       if p ≤ pt then                                          tion, while the task-specific distillation on the aug-
+13:           Replace xm [i] with a word in C randomly
+14:       end if                                                  mented data further improves TinyBERT by focus-
+15:    end for                                                    ing on learning the task-specific knowledge. Al-
+16:    Append xm to D0                                            though there is a significant reduction of model size,
+17:    n←n+1
+18: end while                                                     with the data augmentation and by performing the
+19: return D0                                                     proposed Transformer distillation method at both
+                                                                  the pre-training and fine-tuning stages, TinyBERT
+                                                                  can achieve competitive performances in various
+domain, we obtain a general TinyBERT that can be                  NLP tasks.
+fine-tuned for downstream tasks. However, due to
+the significant reductions of the hidden/embedding                4     Experiments
+size and the layer number, general TinyBERT per-
+forms generally worse than BERT.                                  In this section, we evaluate the effectiveness and
+   Task-specific Distillation. Previous studies                   efficiency of TinyBERT on a variety of tasks with
+show that the complex models, such as fine-                       different model settings.
+tuned BERTs, suffer from over-parametrization for
+                                                                  4.1    Datasets
+domain-specific tasks (Kovaleva et al., 2019). Thus,
+it is possible for smaller models to achieve com-                 We evaluate TinyBERT on the General Language
+parable performances to the BERTs. To this end,                   Understanding Evaluation (GLUE) (Wang et al.,
+we propose to produce competitive fine-tuned Tiny-                2018) benchmark, which consists of 2 single-
+BERTs through the task-specific distillation. In                  sentence tasks: CoLA (Warstadt et al., 2019), SST-
+the task-specific distillation, we re-perform the pro-            2 (Socher et al., 2013), 3 sentence similarity tasks:
+posed Transformer distillation on an augmented                    MRPC (Dolan and Brockett, 2005), STS-B (Cer
+task-specific dataset. Specifically, the fine-tuned               et al., 2017), QQP (Chen et al., 2018), and 4 natural
+BERT is used as the teacher and a data augmenta-                  language inference tasks: MNLI (Williams et al.,
+tion method is proposed to expand the task-specific               2018), QNLI (Rajpurkar et al., 2016), RTE (Ben-
+training set. Training with more task-related exam-               tivogli et al., 2009) and WNLI (Levesque et al.,
+ples, the generalization ability of the student model             2012). The metrics for these tasks can be found in
+can be further improved.                                          the GLUE paper (Wang et al., 2018).
+   Data Augmentation. We combine a pre-trained
+                                                                  4.2    TinyBERT Settings
+language model BERT and GloVe (Pennington
+et al., 2014) word embeddings to do word-level                    We instantiate a tiny student model (the number
+                                                                  of layers M =4, the hidden size d0 =312, the feed-
+the TinyBERT primarily learn the intermediate structures of       forward/filter size d0i =1200 and the head number
+BERT at pre-training stage. From our preliminary experi-
+ments, we also found that conducting prediction-layer distilla-   h=12) that has a total of 14.5M parameters. This
+tion at pre-training stage does not bring extra improvements      model is referred to as TinyBERT4 . The original
+on downstream tasks, when the Transformer-layer distillation
+                                                                     3
+(Attn and Hidn distillation) and Embedding-layer distillation          A word is tokenized into multiple word-pieces by the
+have already been performed.                                      tokenizer of BERT.
+
+                                                             4167
+ System             #Params #FLOPs Speedup MNLI-(m/mm) QQP QNLI SST-2 CoLA STS-B MRPC RTE Avg
+ BERTBASE (Teacher)  109M    22.5B   1.0x    83.9/83.4 71.1 90.9 93.4  52.8 85.2  87.5 67.0 79.5
+ BERTTINY            14.5M    1.2B   9.4x    75.4/74.9 66.5 84.8 87.6  19.5 77.1  83.2 62.6 70.2
+ BERTSMALL           29.2M    3.4B   5.7x    77.6/77.0 68.1 86.4 89.7  27.8 77.0  83.4 61.8 72.1
+ BERT4 -PKD          52.2M    7.6B   3.0x    79.9/79.3 70.2 85.1 89.4  24.8 79.8  82.6 62.3 72.6
+ DistilBERT4         52.2M    7.6B   3.0x    78.9/78.0 68.5 85.2 91.4  32.8 76.1  82.4 54.1 71.9
+ MobileBERTTINY †    15.1M    3.1B     -     81.5/81.6 68.9 89.5 91.7  46.7 80.1  87.9 65.1 77.0
+ TinyBERT4 (ours)    14.5M    1.2B   9.4x    82.5/81.8 71.3 87.7 92.6  44.1 80.4  86.4 66.6 77.0
+ BERT6 -PKD          67.0M   11.3B   2.0x    81.5/81.0 70.7 89.0 92.0   -    -    85.0 65.5  -
+ PD                  67.0M   11.3B   2.0x    82.8/82.2 70.4 88.9 91.8   -    -    86.8 65.3  -
+ DistilBERT6         67.0M   11.3B   2.0x    82.6/81.3 70.1 88.9 92.5  49.0 81.3  86.9 58.4 76.8
+ TinyBERT6 (ours)    67.0M   11.3B   2.0x    84.6/83.2 71.6 90.4 93.1  51.1 83.7  87.3 70.0 79.4
+
+Table 1: Results are evaluated on the test set of GLUE official benchmark. The best results for each group of student
+models are in-bold. The architecture of TinyBERT4 and BERTTINY is (M =4, d=312, di =1200), BERTSMALL
+is (M =4, d=512, di =2048), BERT4 -PKD and DistilBERT4 is (M =4, d=768, di =3072) and the architecture of
+BERT6 -PKD, DistilBERT6 and TinyBERT6 is (M =6, d=768, di =3072). All models are learned in a single-task
+manner. The inference speedup is evaluated on a single NVIDIA K80 GPU. † denotes that the comparison between
+MobileBERTTINY and TinyBERT4 may not be fair since the former has 24 layers and is task-agnosticly distilled
+from IB-BERTLARGE while the later is a 4-layers model task-specifically distilled from BERTBASE .
+
+
+BERTBASE (N =12, d=768, di =3072 and h=12)                           4.3    Baselines
+is used as the teacher model that contains 109M                      We compare TinyBERT with BERTTINY ,
+parameters. We use g(m) = 3 × m as the layer                         BERTSMALL 6 (Turc et al., 2019) and several
+mapping function, so TinyBERT4 learns from ev-                       state-of-the-art KD baselines including BERT-
+ery 3 layers of BERTBASE . The learning weight                       PKD (Sun et al., 2019), PD (Turc et al., 2019),
+λ of each layer is set to 1. Besides, for a direct                   DistilBERT (Sanh et al., 2019) and Mobile-
+comparisons with baselines, we also instantiate a                    BERT (Sun et al., 2020). BERTTINY means
+TinyBERT6 (M =6, d0 =768, d0i =3072 and h=12)                        directly pretraining a small BERT, which has the
+with the same architecture as BERT6 -PKD (Sun                        same model architecture as TinyBERT4 . When
+et al., 2019) and DistilBERT6 (Sanh et al., 2019).                   training BERTTINY , we follow the same learning
+   TinyBERT learning includes the general distil-                    strategy as described in the original BERT (Devlin
+lation and the task-specific distillation. For the                   et al., 2019). To make a fair comparison, we use
+general distillation, we set the maximum sequence                    the released code to train a 4-layer BERT4 -PKD7
+length to 128 and use English Wikipedia (2,500M                      and a 4-layer DistilBERT4 8 and fine-tuning these
+words) as the text corpus and perform the interme-                   4-layer baselines with suggested hyper-paramters.
+diate layer distillation for 3 epochs with the su-                   For 6-layer baselines, we use the reported numbers
+pervision from a pre-trained BERTBASE and keep                       or evaluate the results on the test set of GLUE with
+other hyper-parameters the same as BERT pre-                         released models.
+training (Devlin et al., 2019). For the task-specific
+distillation, under the supervision of a fine-tuned                  4.4    Experimental Results on GLUE
+BERT, we firstly perform intermediate layer distil-                  We submitted our model predictions to the official
+lation on the augmented data for 20 epochs4 with                     GLUE evaluation server to obtain results on the
+batch size 32 and learning rate 5e-5, and then per-                  test set9 , as summarized in Table 1.
+form prediction layer distillation on the augmented                     The experiment results from the 4-layer student
+data 5 for 3 epochs with choosing the batch size                     models demonstrate that: 1) There is a large perfor-
+from {16, 32} and learning rate from {1e-5, 2e-5,                    mance gap between BERTTINY (or BERTSMALL )
+3e-5} on dev set. At task-specific distillation, the                 and BERTBASE due to the dramatic reduction in
+maximum sequence length is set to 64 for single-                     model size. 2) TinyBERT4 is consistently bet-
+sentence tasks, and 128 for sequence pair tasks.                     ter than BERTTINY on all the GLUE tasks and
+                                                                        6
+                                                                         https://github.com/google-research/bert
+                                                                        7
+                                                                         https://github.com/intersun/
+    4                                                                PKD-for-BERT-Model-Compression
+      For large datasets MNLI, QQP, and QNLI, we only per-
+                                                                       8
+form 10 epochs of the intermediate layer distillation, and for           https://github.com/huggingface/transformers/tree/
+the challenging task CoLA, we perform 50 epochs at this step.        master/examples/distillation
+    5                                                                  9
+      For regression task STS-B, the original train set is better.       https://gluebenchmark.com
+
+                                                                4168
+obtains a large improvement of 6.8% on aver-               System    MNLI-m MNLI-mm MRPC CoLA Avg
+                                                           TinyBERT4  82.8    82.9   85.8 50.8 75.6
+age. This indicates that the proposed KD learn-            w/o GD     82.5    82.6   84.1 40.8 72.5
+ing framework can effectively improve the per-             w/o TD     80.6    81.2   83.8 28.5 68.5
+formances of small models on a variety of down-            w/o DA     80.5    81.0   82.4 29.8 68.4
+
+stream tasks. 3) TinyBERT4 significantly outper-         Table 2: Ablation studies of different procedures (i.e.,
+forms the 4-layer state-of-the-art KD baselines (i.e.,   TD, GD, and DA) of the two-stage learning framework.
+BERT4 -PKD and DistilBERT4 ) by a margin of at           The variants are validated on the dev set.
+least 4.4%, with ∼28% parameters and 3.1x in-
+ference speedup. 4) Compared with the teacher              System      MNLI-m MNLI-mm     MRPC      CoLA      Avg
+BERTBASE , TinyBERT4 is 7.5x smaller and 9.4x              TinyBERT4    82.8    82.9       85.8      50.8     75.6
+                                                           w/o Embd     82.3    82.3       85.0      46.7     74.1
+faster in the model efficiency, while maintaining          w/o Pred     80.5    81.0       84.3      48.2     73.5
+competitive performances. 5) For the challeng-             w/o Trm      71.7    72.3       70.1      11.2     56.3
+                                                              w/o Attn    79.9    80.7       82.3      41.1    71.0
+ing CoLA dataset (the task of predicting linguis-             w/o Hidn    81.7    82.1       84.1      43.7    72.9
+tic acceptability judgments), all the 4-layer dis-
+tilled models have big performance gaps compared         Table 3: Ablation studies of different distillation objec-
+to the teacher model, while TinyBERT4 achieves           tives in the TinyBERT learning. The variants are vali-
+                                                         dated on the dev set.
+a significant improvement over the 4-layer base-
+lines. 6) We also compare TinyBERT with the 24-
+layer MobileBERTTINY , which is distilled from           4.5     Ablation Studies
+24-layer IB-BERTLARGE . The results show that
+TinyBERT4 achieves the same average score as             In this section, we conduct ablation studies to in-
+the 24-layer model with only 38.7% FLOPs. 7)             vestigate the contributions of : a) different proce-
+When we increase the capacity of our model to            dures of the proposed two-stage TinyBERT learn-
+TinyBERT6 , its performance can be further ele-          ing framework in Figure 1, and b) different distilla-
+vated and outperforms the baselines of the same          tion objectives in Equation 11.
+architecture by a margin of 2.6% on average and
+achieves comparable results with the teacher. 8)         4.5.1    Effects of Learning Procedure
+Compared with the other two-stage baseline PD,           The proposed two-stage TinyBERT learning frame-
+which first pre-trains a small BERT, then performs       work consists of three key procedures: GD (Gen-
+distillation on a specific task with this small model,   eral Distillation), TD (Task-specific Distillation)
+TinyBERT initialize the student in task-specific         and DA (Data Augmentation). The performances
+stage via general distillation. We analyze these two     of removing each individual learning procedure are
+initialization methods in Appendix C.                    analyzed and presented in Table 2. The results indi-
+                                                         cate that all of the three procedures are crucial for
+   In addition, BERT-PKD and DistilBERT initial-         the proposed method. The TD and DA has com-
+ize their student models with some layers of a pre-      parable effects in all the four tasks. We note that
+trained BERT, which makes the student models             the task-specific procedures (TD and DA) are more
+have to keep the same size settings of Transformer       helpful than the pre-training procedure (GD) on all
+layer (or embedding layer) as their teacher. In our      of the tasks. Another interesting observation is that
+two-stage distillation framework, TinyBERT is ini-       GD contribute more on CoLA than on MNLI and
+tialized through general distillation, making it more    MRPC. We conjecture that the ability of linguistic
+flexible in choosing model configuration.                generalization (Warstadt et al., 2019) learned by
+                                                         GD plays an important role in the task of linguistic
+More Comparisons. We demonstrate the effec-              acceptability judgments.
+tiveness of TinyBERT by including more base-
+lines such as Poor Man’s BERT (Sajjad et al.,
+                                                         4.5.2    Effects of Distillation Objective
+2020), BERT-of-Theseus (Xu et al., 2020) and
+MiniLM (Wang et al., 2020), some of which only           We investigate the effects of distillation objec-
+report results on the GLUE dev set. In addition,         tives on the TinyBERT learning. Several base-
+we evaluate TinyBERT on SQuAD v1.1 and v2.0.             lines are proposed including the learning with-
+Due to the space limit, we present our results in the    out the Transformer-layer distillation (w/o Trm),
+Appendix A and B.                                        the embedding-layer distillation (w/o Emb) or the
+
+                                                    4169
+prediction-layer distillation (w/o Pred)10 respec-                  System MNLI-m MNLI-mm MRPC CoLA Avg
+                                                                    Uniform 82.8    82.9   85.8 50.8 75.6
+tively. The results are illustrated in Table 3 and                  Top     81.7    82.3   83.6 35.9 70.9
+show that all the proposed distillation objectives                  Bottom  80.6    81.3   84.6 38.5 71.3
+are useful. The performance w/o Trm11 drops
+significantly from 75.6 to 56.3. The reason for                   Table 4: Results (dev) of different mapping strategies
+the significant drop lies in the initialization of stu-           for TinyBERT4 .
+dent model. At the pre-training stage, obtaining
+a good initialization is crucial for the distillation             et al., 2019; Lan et al., 2020), weight sharing (De-
+of transformer-based models, while there is no su-                hghani et al., 2019; Lan et al., 2020), knowledge
+pervision signal from upper layers to update the                  distillation (Tang et al., 2019; Sanh et al., 2019;
+parameters of transformer layers at this stage un-                Turc et al., 2019; Sun et al., 2020; Liu et al., 2020;
+der the w/o Trm setting. Furthermore, we study                    Wang et al., 2020), pruning (Cui et al., 2019; Mc-
+the contributions of attention (Attn) and hidden                  Carley, 2019; F. et al., 2020; Elbayad et al., 2020;
+states (Hidn) in the Transformer-layer distillation.              Gordon et al., 2020; Hou et al., 2020) or quantiza-
+We can find the attention based distillation has a                tion (Shen et al., 2019; Zafrir et al., 2019). In this
+greater impact than hidden states based distillation.             paper, our focus is on knowledge distillation.
+Meanwhile, these two kinds of knowledge distilla-                 Knowledge Distillation for PLMs There have
+tion are complementary to each other, which makes                 been some works trying to distill pre-trained
+them the most important distillation techniques for               language models (PLMs) into smaller models.
+Transformer-based model in our experiments.                       BiLSTMSOFT (Tang et al., 2019) distills task-
+                                                                  specific knowledge from BERT into a single-
+4.6    Effects of Mapping Function                                layer BiLSTM. BERT-PKD (Sun et al., 2019) ex-
+We also investigate the effects of different map-                 tracts knowledges not only from the last layer
+ping functions n = g(m) on the TinyBERT learn-                    of the teacher, but also from intermediate lay-
+ing. Our original TinyBERT as described in sec-                   ers at fine-tuning stage. DistilBERT (Sanh et al.,
+tion 4.2 uses the uniform strategy, and we compare                2019) performs distillation at pre-training stage
+with two typical baselines including top-strategy                 on large-scale corpus. Concurrent works, Mobile-
+(g(m) = m + N − M ; 0 < m ≤ M ) and bottom-                       BERT (Sun et al., 2020) distills a BERTLARGE
+strategy (g(m) = m; 0 < m ≤ M ).                                  augmented with bottleneck structures into a 24-
+   The comparison results are presented in Table 4.               layer slimmed version by progressive knowledge
+We find that the top-strategy performs better than                transfer at pre-training stage. MiniLM (Wang et al.,
+the bottom-strategy on MNLI, while being worse                    2020) conducts deep self-attention distillation also
+on MRPC and CoLA, which confirms the observa-                     at pre-training stage. By contrast, we propose a new
+tions that different tasks depend on the knowledge                two-stage learning framework to distill knowledge
+from different BERT layers. The uniform strategy                  from BERT at both pre-training and fine-tuning
+covers the knowledge from bottom to top layers                    stages by a novel transformer distillation method.
+of BERTBASE , and it achieves better performances                 Pretraining Lite PLMs Other related works aim
+than the other two baselines in all the tasks. Adap-              at directly pretraining lite PLMs. Turc et al. (2019)
+tively choosing layers for a specific task is a chal-             pre-trained 24 miniature BERT models and show
+lenging problem and we leave it as future work.                   that pre-training remains important in the con-
+                                                                  text of smaller architectures, and fine-tuning pre-
+5     Related Work                                                trained compact models can be competitive. AL-
+Pre-trained Language Models Compression                           BERT (Lan et al., 2020) incorporates embedding
+Generally, pre-trained language models (PLMs)                     factorization and cross-layer parameter sharing to
+can be compressed by low-rank approximation (Ma                   reduce model parameters. Since ALBERT does not
+                                                                  reduce hidden size or layers of transformer block,
+   10
+      The prediction-layer distillation performs soft cross-      it still has large amount of computations. Another
+entropy as Equation 10 on the augmented data. “w/o Pred”
+means performing standard cross-entropy against the ground-       concurrent work, ELECTRA (Clark et al., 2020)
+truth of original train set.                                      proposes a sample-efficient task called replaced to-
+   11
+      Under “w/o Trm” setting, we actually 1) conduct             ken detection to accelerate pre-training, and it also
+embedding-layer distillation at the pre-training stage; 2) per-
+form embedding-layer and prediction-layer distillation at fine-   presents a 12-layer ELECTRAsmall that has com-
+tuning stage.                                                     parable performance with TinyBERT4 . Different
+
+                                                             4170
+from these small PLMs, TinyBERT4 is a 4-layer             J. Devlin, M. Chang, K. Lee, and K. Toutanova. 2019.
+model which can achieve more speedup.                        Bert: Pre-training of deep bidirectional transformers
+                                                             for language understanding. In NAACL.
+6   Conclusion and Future Work                            M. Ding, C. Zhou, Q. Chen, H. Yang, and J. Tang. 2019.
+                                                            Cognitive graph for multi-hop reading comprehen-
+In this paper, we introduced a new method for               sion at scale. In ACL.
+Transformer-based distillation, and further pro-
+posed a two-stage framework for TinyBERT. Ex-             W. B. Dolan and C. Brockett. 2005. Automatically
+                                                            constructing a corpus of sentential paraphrases. In
+tensive experiments show that TinyBERT achieves             Proceedings of the Third International Workshop on
+competitive performances meanwhile significantly            Paraphrasing.
+reducing the model size and inference time of
+BERTBASE , which provides an effective way to             M. Elbayad, J. Gu, E. Grave, and M. Auli. 2020. Depth-
+                                                            adaptive transformer. In ICLR.
+deploy BERT-based NLP models on edge devices.
+In future work, we would study how to effectively         Angela F., Edouard G., and Armand J. 2020. Reduc-
+transfer the knowledge from wider and deeper                ing transformer depth on demand with structured
+                                                            dropout. In ICLR.
+teachers (e.g., BERTLARGE ) to student TinyBERT.
+Combining distillation with quantization/pruning          Y. Gong, L. Liu, M. Yang, and L. Bourdev. 2014. Com-
+would be another promising direction to further              pressing deep convolutional networks using vector
+                                                             quantization. arXiv preprint arXiv:1412.6115.
+compress the pre-trained language models.
+                                                          M. A. Gordon, K. Duh, and N. Andrews. 2020.
+Acknowledgements                                            Compressing bert: Studying the effects of weight
+                                                            pruning on transfer learning.    arXiv preprint
+This work is supported in part by NSFC                      arXiv:2002.08307.
+NO.61832020, No.61821003, 61772216, Na-
+                                                          S. Han, Mao H., and Dally W. J. 2016. Deep compres-
+tional Science and Technology Major Project                  sion: Compressing deep neural network with prun-
+No.2017ZX01032-101, Fundamental Research                     ing, trained quantization and huffman coding. In
+Funds for the Central Universities.                          ICLR.
+                                                          S Han, J. Pool, J. Tran, and W. Dally. 2015. Learning
+                                                            both weights and connections for efficient neural net-
+References                                                  work. In NIPS.
+L. Bentivogli, P. Clark, I. Dagan, and D. Giampiccolo.
+                                                          G. Hinton, O. Vinyals, and J. Dean. 2015. Distilling
+   2009. The fifth pascal recognizing textual entail-
+                                                            the knowledge in a neural network. arXiv preprint
+   ment challenge.
+                                                            arXiv:1503.02531.
+D. Cer, M. Diab, E. Agirre, I. Lopez-Gazpio, and          L. Hou, L. Shang, X. Jiang, and Q. Liu. 2020. Dyn-
+  L. Specia. 2017. Semeval-2017 task 1: Semantic             abert: Dynamic bert with adaptive width and depth.
+  textual similarity multilingual and crosslingual fo-       arXiv preprint arXiv:2004.04037.
+  cused evaluation. In Proceedings of the 11th Inter-
+  national Workshop on Semantic Evaluation.               M. Hu, Y. Peng, F. Wei, Z. Huang, D. Li, N. Yang,
+                                                            and M. Zhou. 2018. Attention-guided answer dis-
+Z. Chen, H. Zhang, X. Zhang, and L. Zhao. 2018.             tillation for machine reading comprehension. In
+  Quora question pairs.                                     EMNLP.
+K. Clark, U. Khandelwal, O. Levy, and C. D. Manning.      Y. Kim and A. M. Rush. 2016. Sequence-level knowl-
+  2019. What does bert look at? an analysis of bert’s        edge distillation. In EMNLP.
+  attention. In Proceedings of the 2019 ACL Work-
+  shop BlackboxNLP: Analyzing and Interpreting Neu-       O. Kovaleva, A. Romanov, A. Rogers, and
+  ral Networks for NLP.                                     A. Rumshisky. 2019. Revealing the dark secrets of
+                                                            bert. In EMNLP.
+K. Clark, M. Luong, Q. V. Le, and C. D. Manning.
+  2020. Electra: Pre-training text encoders as discrim-   Z. Lan, M. Chen, S. Goodman, K. Gimpel, P. Sharma,
+  inators rather than generators. In ICLR.                   and R. Soricut. 2020. Albert: A lite bert for self-
+                                                             supervised learning of language representations. In
+B. Cui, Y. Li, M. Chen, and Z. Zhang. 2019. Fine-            ICLR.
+  tune bert with sparse self-attention mechanism. In
+  EMNLP.                                                  Hector Levesque, Ernest Davis, and Leora Morgen-
+                                                            stern. 2012. The winograd schema challenge. In
+M. Dehghani, S. Gouws, O. Vinyals, J. Uszkoreit, and        Thirteenth International Conference on the Princi-
+  L. Kaiser. 2019. Universal transformers. In ICLR.         ples of Knowledge Representation and Reasoning.
+
+                                                     4171
+W. Liu, P. Zhou, Z. Zhao, Z. Wang, H. Deng, and Q. Ju.    R. Tang, Y. Lu, L. Liu, L. Mou, O. Vechtomova,
+  2020. Fastbert: a self-distilling bert with adaptive      and J. Lin. 2019. Distilling task-specific knowl-
+  inference time. arXiv preprint arXiv:2004.02178.          edge from bert into simple neural networks. arXiv
+                                                            preprint arXiv:1903.12136.
+Y. Liu, M. Ott, N. Goyal, J. Du, M. Joshi, D. Chen,
+   O. Levy, M. Lewis, L. Zettlemoyer, and V. Stoyanov.    I. Turc, M. Chang, K. Lee, and K. Toutanova. 2019.
+   2019. Roberta: A robustly optimized bert pretrain-        Well-read students learn better: The impact of stu-
+   ing approach. arXiv preprint arXiv:1907.11692.            dent initialization on knowledge distillation. arXiv
+                                                             preprint arXiv:1908.08962.
+X. Ma, P. Zhang, S. Zhang, N. Duan, Y. Hou, M. Zhou,
+   and D. Song. 2019. A tensorized transformer for        A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit,
+   language modeling. In NIPS.                              L. Jones, A. N. Gomez, Ł. Kaiser, and I. Polosukhin.
+                                                            2017. Attention is all you need. In NIPS.
+J. S. McCarley. 2019. Pruning a bert-based question an-
+   swering model. arXiv preprint arXiv:1910.06360.        E. Voita, D. Talbot, F. Moiseev, R. Sennrich, and
+                                                            I. Titov. 2019. Analyzing multi-head self-attention:
+P. Michel, O. Levy, and G. Neubig. 2019. Are sixteen
+                                                            Specialized heads do the heavy lifting, the rest can
+   heads really better than one? In NIPS.
+                                                            be pruned. In ACL.
+J. Pennington, R. Socher, and C. D. Manning. 2014.
+   Glove: Global vectors for word representation. In      A. Wang, A. Singh, J. Michael, F. Hill, O. Levy, and
+   EMNLP.                                                   S. Bowman. 2018. Glue: A multi-task benchmark
+                                                            and analysis platform for natural language under-
+C. Raffel, N. Shazeer, A. Roberts, K. Lee, S. Narang,       standing. In Proceedings of the 2018 EMNLP Work-
+   M. Matena, Y. Zhou, W. Li, and P. J. Liu. 2019.          shop BlackboxNLP: Analyzing and Interpreting Neu-
+   Exploring the limits of transfer learning with a         ral Networks for NLP.
+   unified text-to-text transformer. arXiv preprint
+   arXiv:1910.10683.                                      W. Wang, F. Wei, L. Dong, H. Bao, N. Yang, and
+                                                            M. Zhou. 2020. Minilm: Deep self-attention distil-
+P. Rajpurkar, R. Jia, and P. Liang. 2018. Know what         lation for task-agnostic compression of pre-trained
+   you don’t know: Unanswerable questions for squad.        transformers. arXiv preprint arXiv:2002.10957.
+   In ACL.
+                                                          A. Warstadt, A. Singh, and S. R. Bowman. 2019. Neu-
+P. Rajpurkar, J. Zhang, K. Lopyrev, and P. Liang. 2016.     ral network acceptability judgments. TACL.
+   Squad: 100,000+ questions for machine comprehen-
+   sion of text. In EMNLP.                                A. Williams, N. Nangia, and S. Bowman. 2018. A
+                                                            broad-coverage challenge corpus for sentence under-
+A. Romero, N. Ballas, S. E. Kahou, A. Chassang,             standing through inference. In NAACL.
+  C. Gatta, and Y. Bengio. 2014. Fitnets: Hints for
+  thin deep nets. arXiv preprint arXiv:1412.6550.         X. Wu, S. Lv, L. Zang, J. Han, and S. Hu. 2019. Con-
+                                                            ditional bert contextual augmentation. In Interna-
+H. Sajjad, F. Dalvi, N. Durrani, and P. Nakov. 2020.        tional Conference on Computational Science.
+  Poor man’s bert: Smaller and faster transformer
+  models. arXiv preprint arXiv:2004.03844.                C. Xu, W. Zhou, T. Ge, F. Wei, and M. Zhou.
+                                                            2020.     Bert-of-theseus: Compressing bert by
+V. Sanh, L. Debut, J. Chaumond, and T. Wolf.                progressive module replacing.    arXiv preprint
+  2019.     Distilbert, a distilled version of bert:        arXiv:2002.02925.
+  smaller, faster, cheaper and lighter. arXiv preprint
+  arXiv:1910.01108.                                       Z. Yang, Z. Dai, Y. Yang, J. Carbonell, R. R. Salakhut-
+                                                             dinov, and Q. V. Le. 2019. Xlnet: Generalized au-
+S. Shen, Z. Dong, J. Ye, L. Ma, Z. Yao, A. Gholami,          toregressive pretraining for language understanding.
+   M. W. Mahoney, and K. Keutzer. 2019. Q-bert: Hes-         In NIPS.
+   sian based ultra low precision quantization of bert.
+   arXiv preprint arXiv:1909.05840.                       O. Zafrir, G. Boudoukh, P. Izsak, and M. Wasserblat.
+                                                            2019. Q8bert: Quantized 8bit bert. arXiv preprint
+R. Socher, A. Perelygin, J. Wu, J. Chuang, C. D. Man-
+                                                            arXiv:1910.06188.
+   ning, A. Y. Ng, and C. Potts. 2013. Recursive deep
+   models for semantic compositionality over a senti-
+   ment treebank. In EMNLP.                               Appendix
+S. Sun, Y. Cheng, Z. Gan, and J. Liu. 2019. Patient       A    More Comparisons on GLUE
+   knowledge distillation for bert model compression.
+   In EMNLP.                                              Since some prior works on BERT compression only
+                                                          evaluate their models on the GLUE dev set, for an
+Z. Sun, H. Yu, X. Song, R. Liu, Y. Yang, and
+  D. Zhou. 2020. Mobilebert: a compact task-
+                                                          easy and direct comparison, we here compare our
+  agnostic bert for resource-limited devices. arXiv       TinyBERT6 with the reported results from these
+  preprint arXiv:2004.02984.                              prior works. All the compared methods have the
+
+                                                     4172
+ System              CoLA MNLI-m MNLI-mm MRPC                 QNLI     QQP         RTE    SST-2 STS-B
+                     (8.5k) (393k)         (393k)    (3.7k)   (105k) (364k)        (2.5k) (67k)  (5.7k)
+                      Mcc       Acc          Acc     F1/Acc    Acc   F1/Acc        Acc     Acc Pear/Spea
+ Same Student Architecture (M =6;d0 =768;d0i =3072)
+ DistilBERT6          51.3     82.2           -       87.5/-   89.2   -/88.5       59.9     92.7     -/86.9
+ Poor Man’s BERT6       -      81.1           -       -/80.2   87.6   -/90.4       65.0     90.3     -/88.5
+ BERT-of-Theseus      51.1     82.3           -       89.0/-   89.5   -/89.6       68.2     91.5     -/88.7
+ MiniLM6              49.2     84.0           -       88.4/-   91.0   -/91.0       71.5     92.0        -
+ TinyBERT6            54.0     84.5          84.5   90.6/86.3 91.1 88.0/91.1       73.4     93.0    90.1/89.6
+
+Table 5: Comparisons between TinyBERT with other baselines on the dev set of GLUE tasks. Mcc refers to
+Matthews correlation and Pear/Spea refer to Pearson/Spearman.
+
+
+same model architecture as TinyBERT6 (i.e. M =6,            System                 SQuAD 1.1 SQuAD 2.0
+d0 =768, d0i =3072).                                                               EM    F1  EM    F1
+                                                            BERTBASE (Teacher) 80.7 88.4 74.5 77.7
+   The direct comparison results are shown in Ta-           4-layer student models
+ble 5. We can see the TinyBERT6 outperforms all             BERT4 -PKD             70.1 79.5 60.8 64.6
+the baselines under the same settings of architec-          DistilBERT4            71.8 81.2 60.6 64.1
+ture and evaluation methods. The effectiveness of           MiniLM4                 -     -   -   69.7
+TinyBERT is further confirmed.                              TinyBERT4              72.7 82.1 68.2 71.8
+                                                            6-layer student models
+                                                            BERT6 -PKD             77.1 85.3 66.3 69.8
+B   Results on SQuAD v1.1 and v2.0
+                                                            DistilBERT6            78.1 86.2 66.0 69.5
+We also demonstrate the effectiveness of Tiny-              MiniLM6                 -     -   -   76.4
+                                                            TinyBERT6              79.7 87.5 74.7 77.7
+BERT on the question answering (QA) tasks:
+SQuAD v1.1 (Rajpurkar et al., 2016) and SQuAD         Table 6: Results (dev) of baselines and TinyBERT
+v2.0 (Rajpurkar et al., 2018). Following the learn-   on question answering tasks. The architecture of
+ing procedure in the previous work (Devlin et al.,    MiniLM4 is (M =4, d=384, di =1536) which is wider
+2019), we treat these two tasks as the problem of     than TinyBERT4 , and the architecture of MiniLM6 is
+sequence labeling which predicts the possibility      the same as TinyBERT6 (M =6, d=768, di =3072)
+of each token as the start or end of answer span.
+One small difference from the GLUE tasks is that         System           MNLI-m MNLI-mm MRPC CoLA       Avg
+                                                                           (392k) (392k) (3.5k) (8.5k)
+we perform the prediction-layer distillation on the      BERTTINY           75.9   76.9   83.2   19.5    63.9
+original training dataset instead of the augmented       BERTTINY (+TD)     79.2   79.7   82.9   12.4    63.6
+                                                         TinyBERT (GD)      76.6   77.2   82.0    8.7    61.1
+dataset, which can bring better performances.            TinyBERT (GD+TD)   80.5   81.0   82.4   29.8    68.4
+   The results show that TinyBERT consistently
+outperforms both the 4-layer and 6-layer baselines,   Table 7: Results of different methods at pre-training
+                                                      stage. TD and GD refers to Task-specific Distillation
+which indicates that the proposed framework also
+                                                      (without data augmentation) and General Distillation,
+works for the tasks of token-level labeling. Com-     respectively. The results are evaluated on dev set.
+pared with sequence-level GLUE tasks, the ques-
+tion answering tasks depend on more subtle knowl-
+edge to infer the correct answer, which increases
+                                                      from intermediate layers of teacher BERT at the
+the difficulty of knowledge distillation. We leave
+                                                      pre-training stage. After that, a general TinyBERT
+how to build a better QA-TinyBERT as future work.
+                                                      is obtained and used as the initialization of stu-
+                                                      dent model for Task-specific Distillation (TD) on
+                                                      downstream tasks.
+C   Initializing TinyBERT with BERTTINY
+                                                         In our preliminary experiments, we have also
+In the proposed two-stage learning framework,         tried to initialize TinyBERT with the directly pre-
+to make TinyBERT effectively work for different       trained BERTTINY , and then conduct the TD
+downstream tasks, we propose the General Distilla-    on downstream tasks. We denote this compres-
+tion (GD) to capture the general domain knowledge,    sion method as BERTTINY (+TD). The results
+through which the TinyBERT learns the knowledge       in Table 7 show that BERTTINY (+TD) performs
+
+                                                  4173
+even worse than BERTTINY on MRPC and CoLA               STS-B. The Semantic Textual Similarity Bench-
+tasks. We conjecture that if without imitating the      mark is a collection of sentence pairs drawn from
+BERTBASE ’s behaviors at the pre-training stage,        news headlines and many other domains (Cer et al.,
+BERTTINY will derive mismatched distributions in        2017). The task aims to evaluate how similar two
+intermediate representations (e.g., attention matri-    pieces of texts are by a score from 1 to 5.
+ces and hidden states) with the BERTBASE model.         MRPC. Microsoft Research Paraphrase Corpus is
+The following task-specific distillation under the      a paraphrase identification dataset where systems
+supervision of fine-tuned BERTBASE will fur-            aim to identify if two sentences are paraphrases of
+ther disturb the learned distribution/knowledge of      each other (Dolan and Brockett, 2005).
+BERTTINY , finally leading to poor performances         RTE. Recognizing Textual Entailment is a binary
+on some less-data tasks. For the intensive-data         entailment task with a small training dataset (Ben-
+task (e.g. MNLI), TD has enough training data to        tivogli et al., 2009).
+make BERTTINY acquire the task-specific knowl-
+edge very well, although the pre-trained distribu-
+tions have already been disturbed.
+   From the results of Table 7, we find that GD can
+effectively transfer the knowledge from the teacher
+BERT to the student TinyBERT and achieve compa-
+rable results with BERTTINY (61.1 vs. 63.9), even
+without performing the MLM and NSP tasks. Fur-
+thermore, the task-specific distillation boosts the
+performances of TinyBERT by continuing on learn-
+ing the task-specific knowledge from fine-tuned
+teacher BERTBASE .
+
+D    GLUE Details
+The GLUE datasets are described as follows:
+MNLI. Multi-Genre Natural Language Inference
+is a large-scale, crowd-sourced entailment classi-
+fication task (Williams et al., 2018). Given a pair
+of hpremise, hypothesisi, the goal is to predict
+whether the hypothesis is an entailment, contra-
+diction, or neutral with respect to the premise.
+QQP. Quora Question Pairs is a collection of ques-
+tion pairs from the website Quora. The task is to
+determine whether two questions are semantically
+equivalent (Chen et al., 2018).
+QNLI. Question Natural Language Inference is
+a version of the Stanford Question Answering
+Dataset which has been converted to a binary sen-
+tence pair classification task by Wang et al. (2018).
+Given a pair hquestion, contexti. The task is to
+determine whether the context contains the answer
+to the question.
+SST-2. The Stanford Sentiment Treebank is a
+binary single-sentence classification task, where
+the goal is to predict the sentiment of movie re-
+views (Socher et al., 2013).
+CoLA. The Corpus of Linguistic Acceptability is
+a task to predict whether an English sentence is a
+grammatically correct one (Warstadt et al., 2019).
+
+                                                   4174
+

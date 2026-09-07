@@ -5,8 +5,10 @@
 \usepackage{graphicx}
 \usepackage{textcomp}
 \usepackage{xcolor}
+\usepackage{xspace}
 \usepackage{booktabs}
 \usepackage{pgfplots}
+\usetikzlibrary{arrows.meta,backgrounds,calc,fit,positioning}
 \pgfplotsset{
   compat=1.16,
   every axis/.append style={
@@ -18,12 +20,13 @@
 \usepackage[a4paper, total={184mm,239mm}]{geometry}
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\newcommand{\projectname}{\textsc{Aequitas}\xspace}
 % Double-blind review metadata.
 \pdfinfo{/Author (Anonymous Authors)}
 \begin{document}
 
-\title{\textsc{Proteus}: Target-Aware Datapath Selection for\\
-Low-Bit Transformer Inference on FPGAs}
+\title{\projectname: A Compiler Framework for\\
+Target-Aware Transformer FPGA Mapping}
 
 \author{\IEEEauthorblockN{Anonymous Authors}}
 
@@ -32,7 +35,7 @@ Low-Bit Transformer Inference on FPGAs}
 \begin{abstract}
 Field-programmable gate arrays (FPGAs) are emerging as an attractive platform for transformer inference when energy efficiency, low latency, and application-specific specialization are first-order requirements. Matrix multiplication dominates transformer inference, yet conventional multiply-accumulate implementations can impose substantial area and latency costs on FPGA fabrics. Quantized and approximate techniques, including LUT-based implementations, can reduce these costs. However, these optimizations are not free and can introduce trade-offs in model accuracy, hardware area, latency, and resource utilization.  
 
-Mapping transformer models to FPGAs by hand while accounting for these optimizations requires substantial engineering effort and long design cycles. Compiler frameworks built on high-level synthesis (HLS) reduce this burden, but they do not support state-of-the-art transformer optimizations such as LUT-based inference. In this work, we present \textsc{Proteus}, a compiler that optimizes transformer models expressed in a high-level language according to specified area, latency, and accuracy goals.
+Mapping transformer models to FPGAs by hand while accounting for these optimizations requires substantial engineering effort and long design cycles. Compiler frameworks built on high-level synthesis (HLS) reduce this burden, but they do not support state-of-the-art transformer optimizations such as LUT-based inference. In this work, we present \projectname, a compiler that optimizes transformer models expressed in a high-level language according to specified area, latency, and accuracy goals.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -42,62 +45,7 @@ compilers, design space exploration, MLIR
 
 \input{contents/introduction}
 
-\section{Related Work}
-Recent FPGA transformer systems establish the practical value of specialized
-hardware across deployment scales. FTRANS combines block-circulant model
-compression with FPGA acceleration for transformer language
-models~\cite{ftrans}, while SECDA-TFLite integrates a BERT accelerator into an
-edge inference framework~\cite{secdatflite}. ProTEA targets runtime-programmable
-dense transformer encoders~\cite{protea}. For generative models, DFX maps
-end-to-end GPT-2 inference across multiple FPGAs~\cite{dfx}, FlightLLM provides
-a complete mapping flow for compressed LLMs~\cite{flightllm}, and EdgeLLM
-coordinates a CPU and FPGA for edge LLM inference~\cite{edgellm}. Collectively,
-these systems show that FPGA specialization can improve transformer latency or
-energy efficiency, but they rely on accelerator-specific architectures and
-mapping decisions. \textsc{Proteus} instead focuses on compiler selection among arithmetic,
-logic-table, and memory-table implementations within one transformer pipeline.
-
-LUT-based computation for low-bit neural networks and language models includes
-LUTMUL~\cite{lutmul}, LUT Tensor Core~\cite{luttensorcore}, LUT-LLM~\cite{lutllm},
-LUT-NN~\cite{lutnn}, and T-MAC~\cite{tmac}. LUT-based FPGA neural-network
-architectures include LogicNets~\cite{logicnets}, PolyLUT~\cite{polylut},
-PolyLUT-Add~\cite{polylutadd}, NeuraLUT~\cite{neuralut},
-NeuraLUT-Assemble~\cite{neuralutassemble}, ReducedLUT~\cite{reducedlut},
-CompressedLUT~\cite{compressedlut}, differentiable weightless neural
-networks~\cite{dwn}, NullaNet Tiny~\cite{nullanettiny}, TreeLUT~\cite{treelut},
-SparseLUT~\cite{sparselut}, and a recent survey~\cite{lutdnnsurvey}.
-The compiler context is ScaleHLS~\cite{scalehls} and Allo~\cite{allo}, with
-CIRCT~\cite{circt} and xDSL~\cite{xdsl} supplying IR infrastructure. The
-TinyBERT evaluation context includes TinyBERT~\cite{tinybert},
-TernaryBERT~\cite{ternarybert}, ZeroQuant~\cite{zeroquant}, and
-BERT~\cite{bert}.
-
-Closest to this work, Geens et al.~\cite{ternarylutdse} generate and explore
-ternary LUT accelerators from a parameterized hardware generator, driven by an
-analytical cost model validated against synthesis, and sweep group size,
-replication, read-out width, and activation type. Their central conclusion is
-that the benefit of a table depends on the ratio between the cost of an adder
-and the cost of a read-out: substantial when arithmetic is expensive, as for
-FP16, and diminishing for narrow integer types. We reach a compatible conclusion
-from the opposite direction, and the compatibility is informative. Measured on
-FPGA fabric, an adder and a four-to-one multiplexer cost the same, which is
-precisely their balanced regime, and with weights compiled in we likewise find
-the table orientation barely competitive.
-
-Three differences separate the two studies. Their evaluation targets a 16\,nm
-ASIC, which has neither the hardened carry chain that makes an FPGA adder cheap
-in time nor the six-input boundary that makes a four-to-one read cheap in area;
-one of their optimizations, symmetry reduction, we measure as actively harmful
-on fabric. Their weights arrive as an index stream throughout, so the residency
-axis that reverses our result has no counterpart in their design space. And
-their exploration tunes one architecture offline, where \textsc{Proteus} selects
-per operator within a compiler that preserves the quantized model's semantics
-exactly. We read their work as strong evidence that the parameters of a
-table-based design must be derived from the substrate rather than inherited, and
-this paper as the FPGA counterpart to that argument.
-
 \input{contents/background_motivation}
-\input{contents/motivation}
 \input{contents/implementation}
 \input{contents/evaluation}
 \input{contents/conclusion}

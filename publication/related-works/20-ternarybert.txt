@@ -1,0 +1,1110 @@
+                                                            TernaryBERT: Distillation-aware Ultra-low Bit BERT
+
+
+                                              Wei Zhang∗, Lu Hou∗, Yichun Yin∗, Lifeng Shang, Xiao Chen, Xin Jiang, Qun Liu
+                                                                          Huawei Noah’s Ark Lab
+                                          {zhangwei379, houlu3, yinyichun, shang.lifeng, chen.xiao2, jiang.xin, qun.liu}@huawei.com
+
+
+
+
+                                                                                                       DistilBERT             ALBERT           Quant-Noise         GOBO
+                                                                   Abstract                            TinyBERT               LayerDrop        Q-BERT              Ours
+                                                                                                                    84
+                                             Transformer-based pre-training models like
+                                             BERT have achieved remarkable performance                              82
+
+
+
+
+                                                                                                         Accuracy (%)
+arXiv:2009.12812v3 [cs.CL] 10 Oct 2020
+
+
+
+
+                                             in many natural language processing tasks.
+                                             However, these models are both computation                             80
+                                             and memory expensive, hindering their deploy-
+                                             ment to resource-constrained devices. In this                          78
+                                             work, we propose TernaryBERT, which ternar-
+                                             izes the weights in a fine-tuned BERT model.                               101            102                   103
+                                                                                                                                    Size(MB)
+                                             Specifically, we use both approximation-based
+                                             and loss-aware ternarization methods and em-        Figure 1: Model Size vs. MNLI-m Accuracy. Our pro-
+                                             pirically investigate the ternarization granular-   posed method (red squares) outperforms other BERT
+                                             ity of different parts of BERT. Moreover, to re-    compression methods. Details are in Section 4.4.
+                                             duce the accuracy degradation caused by the
+                                             lower capacity of low bits, we leverage the
+                                             knowledge distillation technique (Jiao et al.,      pruning (Michel et al., 2019; Voita et al., 2019; Fan
+                                             2019) in the training process. Experiments on       et al., 2019), adaptive depth and/or width (Liu et al.,
+                                             the GLUE benchmark and SQuAD show that              2020; Hou et al., 2020), and quantization (Zafrir
+                                             our proposed TernaryBERT outperforms the            et al., 2019; Shen et al., 2020; Fan et al., 2020).
+                                             other BERT quantization methods, and even
+                                             achieves comparable performance as the full-           Compared with other compression methods,
+                                             precision model while being 14.9x smaller.          quantization compresses a neural network by us-
+                                                                                                 ing lower bits for weight values without changing
+                                         1   Introduction                                        the model architecture, and is particularly useful
+                                                                                                 for carefully-designed network architectures like
+                                         Transformer-based models have shown great power         Transformers. In addition to weight quantization,
+                                         in various natural language processing (NLP) tasks.     further quantizing activations can speed up infer-
+                                         Pre-trained with gigabytes of unsupervised data,        ence with target hardware by turning floating-point
+                                         these models usually have hundreds of millions of       operations into integer or bit operations. In (Prato
+                                         parameters. For instance, the BERT-base model has       et al., 2019; Zafrir et al., 2019), 8-bit quantization is
+                                         109M parameters, with the model size of 400+MB          successfully applied to Transformer-based models
+                                         if represented in 32-bit floating-point format, which   with comparable performance as the full-precision
+                                         is both computation and memory expensive during         baseline. However, quantizing these models to ultra
+                                         inference. This poses great challenges for these        low bits (e.g., 1 or 2 bits) can be much more chal-
+                                         models to run on resource-constrained devices like      lenging due to significant reduction in model capac-
+                                         cellphones. To alleviate this problem, various meth-    ity. To avoid severe accuracy drop, more complex
+                                         ods are proposed to compress these models, like         quantization methods, like mixed-precision quan-
+                                         using low-rank approximation (Ma et al., 2019; Lan      tization (Shen et al., 2020; Zadeh and Moshovos,
+                                         et al., 2020), weight-sharing (Dehghani et al., 2019;   2020) and product quantization (PQ) (Fan et al.,
+                                         Lan et al., 2020), knowledge distillation (Sanh         2020), are used. However, mixed-precision quan-
+                                         et al., 2019; Sun et al., 2019; Jiao et al., 2019),     tization is unfriendly to some hardwares, and PQ
+                                             ∗
+                                                 Authors contribute equally.                     requires extra clustering operations.
+   Besides quantization, knowledge distillation            networks (Hou et al., 2020), to fully leverage
+(Hinton et al., 2015) which transfers knowledge            the knowledge of the teacher BERT model. Al-
+learned in the prediction layer of a cumbersome            though combining quantization and distillation has
+teacher model to a smaller student model, is also          been explored in convolutional neural networks
+widely used to compress BERT (Sanh et al., 2019;           (CNNs) (Polino et al., 2018; Stock et al., 2020;
+Sun et al., 2019; Jiao et al., 2019; Wang et al., 2020).   Kim et al., 2019), using knowledge distillation to
+Instead of directly being used to compress BERT,           train quantized BERT has not been studied. Com-
+the distillation loss can also be used in combina-         pared with CNNs which simply perform convolu-
+tion with other compression methods (McCarley,             tion in each layer, the BERT model is more compli-
+2019; Mao et al., 2020; Hou et al., 2020), to fully        cated with each Transformer layer containing both
+leverage the knowledge of teacher model.                   a Multi-Head Attention mechanism and a position-
+   In this work, we propose TernaryBERT, whose             wise Feed-forward Network. Thus the knowledge
+weights are restricted to {−1, 0, +1}. Instead of          that can be distilled in a BERT model is also much
+directly using knowledge distillation to compress          richer (Jiao et al., 2019; Wang et al., 2020).
+a model, we use it to improve the performance of
+ternarized student model with the same size as the         2.2   Quantization
+teacher model. In this way, we wish to transfer the
+                                                           Quantization has been extensively studied for
+knowledge from the highly-accurate teacher model
+                                                           CNNs. Popular ultra-low bit weight quantization
+to the ternarized student model with smaller capac-
+                                                           methods for CNNs can be divided into two cate-
+ity, and to fully explore the compactness by com-
+                                                           gories: approximation-based and loss-aware based.
+bining quantization and distillation. We investigate
+                                                           Approximation-based quantization (Rastegari et al.,
+the ternarization granularity of different parts of the
+                                                           2016; Li et al., 2016) aims at keeping the quantized
+BERT model, and apply various distillation losses
+                                                           weights close to the full-precision weights, while
+to improve the performance of TernaryBERT. Fig-
+                                                           loss-aware based quantization (Hou et al., 2017;
+ure 1 summarizes the accuracy versus model size
+                                                           Hou and Kwok, 2018; Leng et al., 2018) directly
+on MNLI, where our proposed method outperforms
+                                                           optimizes for the quantized weights that minimize
+other BERT compression methods. More empirical
+                                                           the training loss.
+results on the GLUE benchmark and SQuAD show
+that our proposed TernaryBERT outperforms other               On Transformer-based models, 8-bit fixed-
+quantization methods, and even achieves compa-             point quantization is successfully applied in fully-
+rable performance as the full-precision baseline,          quantized Transformer (Prato et al., 2019) and
+while being much smaller.                                  Q8BERT (Zafrir et al., 2019). The use of lower bits
+                                                           is also investigated in (Shen et al., 2020; Fan et al.,
+2     Related Work                                         2020; Zadeh and Moshovos, 2020). Specifically,
+                                                           In Q-BERT (Shen et al., 2020) and GOBO (Zadeh
+2.1    Knowledge Distillation                              and Moshovos, 2020), mixed-precision with 3 or
+Knowledge distillation is first proposed in (Hinton        more bits are used to avoid severe accuracy drop.
+et al., 2015) to transfer knowledge in the logits from     However, mixed-precision quantization can be un-
+a large teacher model to a more compact student            friendly to some hardwares. Fan et al. (2020)
+model without sacrificing too much performance. It         propose Quant-Noise which quantizes a subset of
+has achieved remarkable performance in NLP (Kim            weights in each iteration to allow unbiased gradi-
+and Rush, 2016; Jiao et al., 2019) recently. Besides       ents to flow through the network. Despite the high
+the logits (Hinton et al., 2015), knowledge from the       compression rate achieved, the quantization noise
+intermediate representations (Romero et al., 2014;         rate needs to be tuned for good performance.
+Jiao et al., 2019) and attentions (Jiao et al., 2019;         In this work, we extend both approximation-
+Wang et al., 2020) are also used to guide the train-       based and loss-aware ternarization methods to dif-
+ing of a smaller BERT.                                     ferent granularities for different parts of the BERT
+   Instead of directly being used for compression,         model, i.e., word embedding and weights in Trans-
+knowledge distillation can also be used in combi-          former layers. To avoid accuracy drop due to the
+nation with other compression methods like prun-           reduced capacity caused by ternarization, various
+ing (McCarley, 2019; Mao et al., 2020), low-rank           distillation losses are used to guide the training of
+approximation (Mao et al., 2020) and dynamic               the ternary model.
+                   Full-precision                              Quantized                                                             Full-precision
+                      Student                                   Student                                                                 Teacher
+                                                                                                   𝐿𝑝𝑟𝑒𝑑
+                     Classifier                                 Classifier                                                             Classifier
+
+
+                 Transformer layer                          Transformer layer                      𝐿𝑡𝑟𝑚                             Transformer layer
+
+                                       Ternarization                                  Forward              Distillation loss
+                                        𝒘 = 𝑄𝑤 (𝒘)                                  propagation            𝐿 = 𝐿𝑡𝑟𝑚 + 𝐿𝑝𝑟𝑒𝑑
+            𝐿×                                         𝐿×                                                                      𝐿×
+
+
+
+
+                    Embedding                                 Embedding                                                                Embedding
+
+
+
+                                     Backward propagation, update in full-precision
+                                                                         𝜕𝐿 𝑡
+                                          𝒘𝑡+1 = UpdateParameter(𝒘𝑡 ,        ,𝜂 )
+                                                                        𝜕 𝒘𝑡
+
+
+
+                 Figure 2: Depiction of the proposed distillation-aware ternarization of BERT model.
+
+
+3     Approach                                                                       pose there are NH attention heads in each layer,
+                                                                                     and head h is parameterized by WhQ , WhK , WhV ∈
+In this section, we elaborate on the method of using                                 Rd×dh where dh = NdH . After computing the at-
+knowledge distillation to train TernaryBERT, the                                     tention scores by dot product of queries and keys
+weights of which take values in {−1, 0, +1}.
+   Let the full-precision weight in the BERT model                                                Ah = QK> = Hl WhQ WhK> H>
+                                                                                                                          l ,                           (1)
+be w, where w = vec(W) returns a vector by
+stacking all the columns of weight matrix W.                                         the softmax function is applied on the
+The corresponding ternarized weight is denoted                                       normalized scores to get the output as
+as ŵ = Qw (w) where Qw is the weight ternariza-                                     headh = Softmax( √1d Ah )Hl WhV . Denote
+tion function. The whole framework, which we call                                    W∗ = [W1∗ , · · · , WN
+                                                                                                          ∗ ] where ∗ can be Q, K, V .
+                                                                                                           H
+Distillation-aware ternarization, is shown in Fig-                                   The output of the multi-head attention is:
+ure 2. Specifically, at the t-th training iteration, we
+first ternarize the weights wt in the student BERT                                                     MHAWQ ,WK ,WV ,WO (Hl )
+model to ŵt . Then we do the forward pass with                                                   = Concat(head1 , · · · , headNH )WO . (2)
+the ternarized model. After that, the gradient of the
+distillation loss w.r.t. the quantized weights ∂∂L     ŵt
+                                                                                     The FFN layer composes two linear layers pa-
+is computed. As is shown in (Courbariaux et al.,                                     rameterized by W1 ∈ Rd×df f , b1 ∈ Rdf f and
+2016; Hou and Kwok, 2018), it is important to keep                                   W2 ∈ Rdf f ×d , b2 ∈ Rd respectively, where df f
+the full-precision weight during training. Hence,                                    is the number of neurons in the intermediate layer
+we use the full-precision weight for parameter                                       of FFN. Denote the input to FFN as Xl ∈ Rn×d ,
+update: wt+1 = UpdateParameter(wt , ∂∂L                 t
+                                                ŵt , η ),
+                                                                                     the output is then computed as:
+          t
+where η is the learning rate at the t-th iteration.
+   In the following, we will first introduce what and                                  FFN(Xl ) = GeLU(Xl W1 + b1 )W2 + b2 . (3)
+how to quantize in Section 3.1. Then in Section 3.2,
+we introduce the distillation loss used to improve                                   Combining (2) and (3), the forward propagation for
+the performance of the ternarized model.                                             the l-th Transformer layer can be written as
+
+3.1    Quantization                                                                                   Xl = LN(Hl + MHA(Hl ))
+                                                                                                  Hl+1 = LN(Xl + FFN(Xl )),
+The BERT model (Devlin et al., 2019) is built
+with Transformer layers (Vaswani et al., 2017). A                                    where LN is the layer normalization. The input to
+standard Transformer layer includes two main sub-                                    the first transformer layer
+layers: Multi-Head Attention (MHA) module and
+Feed-Forward Network (FFN).                                                                            H1 = EMBWE ,WS ,WP (z)                           (4)
+   For the l-th Transformer layer, suppose the input
+to it is Hl ∈ Rn×d where n and d are the sequence                                    is the combination of the token embedding, seg-
+length and hidden state size, respectively. Sup-                                     ment embedding and position embedding. Here z
+                                                                                     t      t
+is the input sequence, and WE , WS , WP are the          bt = I∆t (wt ) and αt = kbkbtwk1 k1 , where
+learnable word embedding, segment embedding                                                                    2
+and position embedding, respectively.                                       1                   X
+   For weight quantization, following (Shen et al.,      ∆t = arg max                                   |[wt ]i | .
+                                                                   ∆>0 kI∆ (wt )k1
+2020; Zafrir et al., 2019), we quantize the weights                                      i:|[wt ]i |>∆
+WQ , WK , WV , WO , W1 , W2 in (2) and (3)
+                                                         The exact solution of ∆t requires an expensive
+from all Transformer layers, as well as the word em-
+                                                         sorting operation (Hou et al., 2017). Thus in (Li
+bedding WE in (4). Besides these weights, we also
+                                                         et al., 2016), TWN approximates the threshold with
+quantize the inputs of all linear layers and matrix                   tk
+                                                         ∆t = 0.7kw n
+                                                                        1
+                                                                          .
+multiplication operations in the forward propaga-
+                                                            Unlike TWN, LAT directly searches for the
+tion. We do not quantize WS , WP , and the bias in
+                                                         ternary weights that minimize the training loss L.
+linear layers because the parameters involved are
+                                                         The ternary weights are obtained by solving the
+negligible. Following (Zafrir et al., 2019), we also
+                                                         optimization problem:
+do not quantize the softmax operation, layer nor-
+malization and the last task-specific layer because              min       L(αb)
+                                                                  α,b
+the parameters contained in these operations are
+negligible and quantizing them can bring signifi-                  s.t.    α > 0, b ∈ {−1, 0, 1}n .     (6)
+cant accuracy degradation.                                                   √
+                                                         For a vector x, let x be the element-wise square
+Weight Ternarization. In the following, we dis-          root, Diag(x) returns a diagonal matrix with x
+cuss the choice of the weight ternarization function     on the diagonal, and kxk2Q =x> Qx. Problem (6)
+Qw in Figure 2.                                          can be reformulated as solving the following sub-
+   Weight ternarization is pioneered in ternary-         problem at the t-th iteration (Hou and Kwok, 2018)
+connect (Lin et al., 2016) where the ternarized val-             min      kwt − αt bt k2Diag(√vt )
+ues can take {−1, 0, 1} represented by 2 bits. By               αt ,bt
+
+ternarization, most of the floating-point multiplica-             s.t.    αt > 0, bt ∈ {−1, 0, 1}n ,             (7)
+tions in the forward pass are turned into floating-
+                                                         where vt is a diagonal approximation of the Hes-
+point additions, which greatly reduces computation
+                                                         sian of L readily available as the second moment
+and memory. Later, by adding a scaling parameter,
+                                                         of gradient in adaptive learning rate optimizers
+better results are obtained in (Li et al., 2016). Thus
+                                                         like Adam (Kingma and Ba, 2015). Empirically,
+in this work, to ternarize the weights of BERT, we
+                                                         we use the second moment in BertAdam1 , which
+use both approximation-based ternarization method
+                                                         is a variant of Adam by fixing the weight de-
+TWN (Li et al., 2016) and loss-aware ternarization
+                                                         cay (Loshchilov and Hutter, 2019) and removing
+LAT (Hou and Kwok, 2018), where the ternary
+                                                         the bias compensation (Kingma and Ba, 2015). For
+weight ŵ can be represented by the multiplication
+                                                         (7), both an expensive exact solution based on sort-
+of a scaling parameter α > 0 and a ternary vec-
+                                                         ing operation, and an efficient approximate solution
+tor b ∈ {−1, 0, +1}n as ŵ = αb. Here n is the
+                                                         based on alternative optimization are provided in
+number of elements in ŵ.
+                                                         (Hou and Kwok, 2018). In this paper, we use the
+   In the t-th training iteration, TWN ternarizes
+                                                         more efficient approximate solution.
+the weights by minimizing the distance between
+                                                            In the original paper of TWN and LAT, one scal-
+the full-precision weight wt and ternarized weight
+                                                         ing parameter is used for each convolutional or
+ŵt = αt bt with following optimization prob-
+                                                         fully-connected layer. In this work, we extend them
+lem (Li et al., 2016)
+                                                         to the following two granularities: (i) layer-wise
+        min      kwt − αt bt k22                         ternarization which uses one scaling parameter
+        αt ,bt                                           for all elements in each weight matrix; and (ii)
+          s.t.   αt > 0, bt ∈ {−1, 0, 1}n .       (5)    row-wise ternarization which uses one scaling
+                                                         parameter for each row in a weight matrix. With
+Let I∆ (x) be a thresholding function that               more scaling parameters, row-wise ternarization
+[I∆ (x)]i = 1 if xi > ∆, −1 if xi < −∆, and 0            has finer granularity and smaller quantization error.
+otherwise, where ∆ is a positive threshold. Let             1
+                                                            https://github.com/huggingface/
+   be element-wise multiplication, the optimal           transformers/blob/v0.6.2/pytorch_
+solution of (5) satisfies (Hou and Kwok, 2018):          pretrained_bert/optimization.py
+                                                            and learns to recover the behaviours of the full-
+                                                            precision teacher model over the Transformer lay-
+                                                            ers and prediction layer.
+                                                                Specifically, inspired by Jiao et al. (2019), the
+                                                            distillation objective for the Transformer layers
+                                                            Ltrm consists of two parts. The first part is the dis-
+Figure 3: Distribution of the 1st and 6th Transformer       tillation loss which distills knowledge in the embed-
+layer’s hidden representation of the full-precision
+                                                            ding layer and the outputs of all Transformer layers
+BERT trained on SQuAD v1.1.
+                                                            of the full-precision teacher model to the quantized
+                                                            studentPmodel, by the mean squared error (MSE)
+Activation Quantization. To make the most ex-                          L+1          S     T
+                                                            loss:      l=1 MSE(Hl , Hl ). The second part is
+pensive matrix multiplication operation faster, fol-        the distillation loss that distills knowledge from the
+lowing (Shen et al., 2020; Zafrir et al., 2019), we         teacher model’s attention scores from all heads ATl
+also quantize the activations (i.e., inputs of all linear   in each Transformer layer
+layers and matrix multiplication) to 8 bits. There                                   P to the student    model’s at-
+                                                            tention scores ASl as L     l=1  MSE(A   S , AT ). Thus
+                                                                                                     l    l
+are two kinds of commonly used 8-bit quantization           the distillation for the Transformer layers Ltrm is
+methods: symmetric and min-max 8-bit quantiza-              formulated as:
+tion. The quantized values of the symmetric 8-bit
+quantization distribute symmetrically in both sides              L+1
+                                                                 X                    L
+                                                                                      X
+of 0, while those of min-max 8-bit quantization             Ltrm=    MSE(HSl , HTl )+   MSE(ASl , ATl ).
+distribute uniformly in a range determined by the                   l=1                      l=1
+
+minimum and maximum values.                                    Besides the Transformer layers, we also distill
+   We find that the distribution of hidden representa-      knowledge in the prediction layer which makes the
+tions of the Transformer layers in BERT is skewed           student model’s logits PS learn to fit PT from the
+towards the negative values (Figure 3). This bias is        teacher model by the soft cross-entropy (SCE) loss:
+more obvious for early layers (Appendix A). Thus
+we use min-max 8-bit quantization for activations                         Lpred = SCE(PS , PT ).
+as it gives finer resolution for non-symmetric dis-
+tributions. Empirically, we also find that min-max          The overall objective of knowledge distillation in
+8-bit quantization outperforms symmetric quanti-            the training process of TernaryBERT is thus
+zation (Details are in Section 4.3).
+                                                                             L = Ltrm + Lpred .                  (8)
+   Specifically, for one element x in the activation
+x, denote xmax = max(x) and xmin = min(x),                     We use the full-precision BERT fine-tuned on the
+the min-max 8-bit quantization function is                  downstream task to initialize our quantized model,
+                                                            and the data augmentation method in (Jiao et al.,
+   Qa (x) = round((x − xmin )/s) × s + xmin ,               2019) to boost the performance. The whole proce-
+                                                            dure, which will be called Distillation-aware ternar-
+where s = (xmax − xmin )/255, is the scaling pa-            ization, is shown in Algorithm 1.
+rameter. We use the straight-through estimator in
+(Courbariaux et al., 2016) to back propagate the            4   Experiments
+gradients through the quantized activations.
+                                                            In this section, we evaluate the efficacy of the
+3.2   Distillation-aware Ternarization                      proposed TernaryBERT on both the GLUE bench-
+                                                            mark (Wang et al., 2018) and SQuAD (Rajpurkar
+The quantized BERT uses low bits to represent               et al., 2016, 2018). The experimental code is modi-
+the model parameters and activations. Therefore             fied from the huggingface transformer library.2 We
+it results in relatively low capacity and worse per-        use both TWN and LAT to ternarize the weights.
+formance compared with the full-precision coun-             We use layer-wise ternarization for weights in
+terpart. To alleviate this problem, we incorpo-             Transformer layers while row-wise ternarization
+rate the technique of knowledge distillation to im-
+                                                                2
+prove performance of the quantized BERT. In this                  Given the superior performance of Huawei Ascend AI
+                                                            Processor and MindSpore computing framework, we are going
+teacher-student knowledge distillation framework,           to open source the code based on MindSpore (https://
+the quantized BERT acts as the student model,               www.mindspore.cn/en) soon.
+Table 1: Development set results of quantized BERT and TinyBERT on the GLUE benchmark. We abbreviate the
+number of bits for weights of Transformer layers, word embedding and activations as “W-E-A (#bits)”.
+                                      W-E-A           Size      MNLI-
+                                                                                 QQP     QNLI   SST-2   CoLA        STS-B        MRPC    RTE
+                                      (#bits)        (MB)       m/mm
+         BERT                        32-32-32      418 (×1)    84.5/84.9    87.5/90.9    92.0    93.1    58.1    89.8/89.4   90.6/86.5   71.1
+         TinyBERT                    32-32-32     258 (×1.6)   84.5/84.5    88.0/91.1    91.1    93.0    54.1    89.8/89.6   91.0/87.3   71.8
+         Q-BERT                        2-8-8       43 (×9.7)   76.6/77.0        -         -      84.6     -          -           -        -
+         Q2BERT                        2-8-8       43 (×9.7)   47.2/47.3    67.0/75.9    61.3    80.6     0       4.4/4.7    81.2/68.4   52.7
+ 2-bit   TernaryBERTTWN (ours)         2-2-8      28 (×14.9)   83.3/83.3    86.7/90.1    91.1    92.8    55.7    87.9/87.7   91.2/87.5   72.9
+         TernaryBERTLAT (ours)         2-2-8      28 (×14.9)   83.5/83.4    86.6/90.1    91.5    92.5    54.3    87.9/87.6   91.1/87.0   72.2
+         TernaryTinyBERTTWN (ours)     2-2-8      18 (×23.2)   83.4/83.8    87.2/90.5    89.9    93.0    53.0    86.9/86.5   91.5/88.0   71.8
+         Q-BERT                        8-8-8      106 (×3.9)   83.9/83.8        -         -      92.9     -          -           -        -
+         Q8BERT                        8-8-8      106 (×3.9)      -/-        88.0/-      90.6    92.2    58.5     89.0/-      89.6/-     68.8
+ 8-bit
+         8-bit BERT (ours)             8-8-8      106 (×3.9)   84.2/84.7    87.1/90.5    91.8    93.7    60.6    89.7/89.3   90.8/87.3   71.8
+         8-bit TinyBERT (ours)         8-8-8       65 (×6.4)   84.4/84.6    87.9/91.0    91.0    93.3    54.7    90.0/89.4   91.2/87.5   72.2
+
+
+         Table 2: Test set results of the proposed quantized BERT and TinyBERT on the GLUE benchmark.
+                          W-E-A          Size        MNLI
+                                                                  QQP        QNLI       SST-2   CoLA     STS-B        MRPC        RTE    score
+                          (#bits)       (MB)       (-m/mm)
+ BERT                    32-32-32     418 (×1)     84.3/83.4   71.8/89.6         90.5   93.4    52.0    86.7/85.2    87.6/82.6    69.7   78.2
+ TernaryBERTTWN           2-2-32     28 (×14.9)    83.1/82.5   71.0/88.6         90.2   93.4    50.1    84.7/83.1    86.9/81.7    68.9   77.3
+ TernaryBERTTWN            2-2-8     28 (×14.9)    83.0/82.2   70.4/88.4         90.0   92.9    47.8    84.3/82.7    87.5/82.6    68.4   76.9
+ TernaryTinyBERTTWN        2-2-8     18 (×23.2)    83.8/82.7   71.0/88.8         89.2   92.8    48.1    81.9/80.3    86.9/82.2    68.6   76.6
+ 8-bit BERT                8-8-8     106 (×3.9)    84.2/83.5   71.6/89.3         90.5   93.1    51.6    86.3/85.0    87.3/83.1    68.9   77.9
+ 8-bit TinyBERT            8-8-8      65 (×6.4)    84.2/83.2   71.5/89.0         90.4   93.0    50.7    84.8/83.4    87.4/82.8    69.7   77.7
+
+
+
+Algorithm 1 Distillation-aware ternarization.                              Q8BERT. When the weights are quantized to 8-
+initialize: A fixed teacher model and a trainable                          bit, we use layer-wise scaling for both the weights
+student model using a fine-tuned BERT model.                               in Transformer layers and the word embedding as
+input: (Augmented) training data set.                                      8-bit quantization already has high resolution.
+output: TernaryBERT ŵ.
+  1: for t = 1, ..., Ttrain do
+                                                                           4.1     GLUE benchmark
+  2:    Get next mini-batch of data;                                    Setup. The GLUE benchmark is a collection of
+  3:    Ternarize wt in student model to ŵt ;                          diverse natural language understanding tasks, in-
+  4:    Compute distillation loss L in (8);                             cluding textual entailment (RTE), natural language
+  5:    Backward propagation of the student model                       inference (MNLI, QNLI), similarity and paraphrase
+        and compute the gradients ∂∂Lŵt ;                              (MRPC, QQP, STS-B), sentiment analysis (SST-2)
+  6:    w  t+1 = UpdateParameter(wt , ∂∂L         t
+                                           ŵt , η );
+                                                                        and linguistic acceptability (CoLA). For MNLI,
+  7:    η t+1                            t
+               = UpdateLearningRate(η , t).                             we experiment on both the matched (MNLI-m)
+  8: end for                                                            and mismatched (MNLI-mm) sections. The perfor-
+                                                                        mance metrics are Matthews correlation for CoLA,
+                                                                        F1/accuracy for MRPC and QQP, Spearman corre-
+for the word embedding, because empirically finer                       lation for STS-B, and accuracy for the other tasks.
+granularity to word embedding improves perfor-                             The batch size is 16 for CoLA and 32 for the
+mance (Details are in Section 4.3).                                     other tasks. The learning rate starts from 2 × 10−5
+   We compare our proposed method with Q-                               and decays linearly to 0 during 1 epoch if trained
+BERT (Shen et al., 2020) and Q8BERT (Zafrir                             with the augmented data while 3 epochs if trained
+et al., 2019) using their reported results. We also                     with the original data. The maximum sequence
+compare with a weight-ternarized BERT baseline                          length is 64 for single-sentence tasks CoLA and
+Q2BERT by modifying the min-max 8-bit quanti-                           SST-2, and 128 for the rest sentence-pair tasks.
+zation to min-max ternarization using the released                      The dropout rate for hidden representations and the
+code of Q8BERT.3 For more direct comparison,                            attention probabilities is 0.1. Since data augmenta-
+we also evaluate the proposed method under the                          tion does not improve the performance of STS-B,
+same 8-bit quantization settings as Q-BERT and                          MNLI, and QQP, it is not used on these three tasks.
+
+  3
+    https://github.com/NervanaSystems/                                     Results on BERT and TinyBERT. Table 1
+nlp-architect.git                                                          shows the development set results on the GLUE
+                                                               Table 3: Development set results on SQuAD.
+benchmark. From Table 1, we find that: 1)
+                                                                               W/E/A       Size    SQuAD       SQuAD
+For ultra-low 2-bit weight, there is a big gap be-                             (#bits)    (MB)      v1.1        v2.0
+tween the Q-BERT (or Q2BERT) and full-precision             BERT              32-32-32     418    81.5/88.7   74.5/77.7
+                                                            Q-BERT              2-8-8       43    69.7/79.6       -
+BERT due to the dramatic reduction in model ca-             Q2BERT              2-8-8       43        -       50.1/50.1
+pacity. TernaryBERT significantly outperforms               TernaryBERTTWN      2-2-8       28    79.9/87.4   73.1/76.4
+Q-BERT and Q2BERT, even with fewer number                   TernaryBERTLAT      2-2-8       28    80.1/87.5   73.3/76.6
+
+of bits for word embedding. Meanwhile, Tern-
+eryBERT achieves comparable performance with             4.3    Ablation Study
+the full-precision baseline with 14.9× smaller size.
+                                                         In this section, we perform ablation study on quan-
+2) When the number of bits for weight increases
+                                                         tization, knowledge distillation, initialization, and
+to 8, the performance of all quantized models is
+                                                         data augmentation.
+greatly improved and is even comparable as the
+full-precision baseline, which indicates that the
+                                                         Weight Ternarization Granularity. We evalu-
+setting ‘8-8-8’ is not challenging for BERT. Our
+                                                         ate the effects of different granularities (i.e., row-
+proposed method outperforms Q-BERT on both
+                                                         wise and layer-wise ternarization in Section 3.1)
+MNLI and SST-2 and outperforms Q8BERT in 7
+                                                         of TWN on the word embedding and weights in
+out of 8 tasks. 3) TWN and LAT achieve similar
+                                                         Transformer layers. The results are summarized in
+results on all tasks, showing that both ternarization
+                                                         Table 4. There is a gain of using row-wise ternariza-
+methods are competitive.
+                                                         tion over layer-wise ternarization for word embed-
+   In Table 1, we also apply our proposed quanti-
+                                                         ding. We speculate this is because word embedding
+zation method on a 6-layer TinyBERT (Jiao et al.,
+                                                         requires finer granularity as each word contains dif-
+2019) with hidden size of 768, which is trained us-
+                                                         ferent semantic information. For weights in the
+ing distillation. As can be seen, the quantized 8-bit
+                                                         Transformer layers, layer-wise ternarization per-
+TinyBERT and TernaryTinyBERT achieve compa-
+                                                         forms slightly better than row-wise quantization.
+rable performance as the full-precision baseline.
+                                                         We speculate this is due to high redundancy in the
+   Test set results are summarized in Table 2.
+                                                         weight matrices, and using one scaling parameter
+The proposed TernaryBERT or TernaryTinyBERT
+                                                         per matrix already recovers most of the representa-
+achieves comparable scores as the full-precision
+                                                         tion power of Transformer layers. Appendix E
+baseline. Specially, the TernaryTinyBERT has only
+                                                         shows that the attention maps of TernaryBERT
+1.6 point accuracy drop while being 23.2x smaller.
+                                                         (with layer-wise ternarization for weights in Trans-
+4.2   SQuAD                                              former layers) resemble the full-precision BERT.
+                                                         Thus empirically, we use row-wise ternarization
+Setup. SQuAD v1.1 is a machine reading com-              for word embedding and layer-wise ternarization
+prehension task. Given a question-passage pair,          for weights in the Transformer layers.
+the task is to extract the answer span from the pas-
+sage. SQuAD v2.0 is an updated version where the         Table 4: Development set results of TernaryBERTTWN
+question might be unanswerable. The performance          with different ternarization granularities on weights in
+metrics are EM (exact match) and F1.                     Transformer layers and word embedding.
+   The learning rate decays from 2 × 10−5 linearly             Embedding       Weights    MNLI-m        MNLI-mm
+                                                               layer-wise    layer-wise    83.0           83.0
+to 0 during 3 epochs. The batch size is 16, and
+                                                               layer-wise     row-wise     82.9           82.9
+the maximum sequence length is 384. The dropout                 row-wise     layer-wise    83.3           83.3
+rate for the hidden representations and attention               row-wise      row-wise     83.2           82.9
+probabilities is 0.1. Since Ltrm is several magni-
+tudes larger than Lpred in this task, we separate the
+distillation-aware quantization into two stages, i.e.,   Activation Quantization. For activations, we
+first using Ltrm as the objective and then L in (8).     experiment on both symmetric and min-max 8-bit
+                                                         quantization with SQuAD v1.1 in Table 5. The
+Results. Table 3 shows the results on SQuAD              weights are ternarized using TWN. As can be seen,
+v1.1 and v2.0. TernaryBERT significantly outper-         the performance of min-max quantization outper-
+forms Q-BERT and Q2BERT, and is even compa-              forms the symmetric quantization. As discussed in
+rable as the full-precision baseline. For this task,     Section 3.1, this may because of the non-symmetric
+LAT performs slightly better than TWN.                   distributions of the hidden representation.
+Table 5: Comparison of symmetric 8-bit and min-max            for the other methods are taken from their original
+8-bit activation quantization methods on SQuAD v1.1.
+                                                              paper. To compare with the other mixed-precision
+       W(#bit)   E(#bit)   A(#bit)        EM        F1
+                                                              methods which use 3-bit weights, we also extend
+         2         2       8 (sym)        79.0     86.9
+         2         2       8 (min-max)    79.9     87.4       the proposed method to allow 3 bits (the corre-
+                                                              sponding model abbreviated as 3-bit BERT, and
+Knowledge Distillation. In Table 6, we inves-                 3-bit TinyBERT) by replacing LAT with 3-bit Loss-
+tigate the effect of distillation loss over Trans-            aware Quantization (LAQ) (Hou and Kwok, 2018).
+former layers (abbreviated as “Trm”) and final out-           The red markers in Figure 1 are our results with
+put logits (abbreviated as “logits”) in the training          settings 1) 2-2-8 TernaryTinyBERT, 2) 3-3-8 3-bit
+of TernaryBERTTWN . As can be seen, without dis-              TinyBERT and 3) 3-3-8 3-bit BERT.
+tillation over the Transformer layers, the perfor-
+                                                              Table 8: Comparison between the proposed method
+mance drops by 3% or more on CoLA and RTE,
+                                                              and other compression methods on MNLI-m. Note that
+and also slightly on MNLI. The accuracy of all                Quant-Noise uses Product Quantization (PQ) and does
+tasks further decreases if distillation logits is also        not have specific number of bits for each value.
+not used. In particular, the accuracy for CoLA, RTE                                       W-E-A      Size   Accuracy
+                                                                Method
+and SQuAD v1.1 drops by over 5% by removing                                               (#bits)   (MB)      (%)
+the distillation compared to the counterpart.                   DistilBERT               32-32-32    250      81.6
+                                                                TinyBERT-4L              32-32-32     55      82.8
+Table 6: Effects of knowledge distillation on the Trans-        ALBERT-E64               32-32-32     38      80.8
+former layers and logits on TernaryBERTTWN . “-Trm-             ALBERT-E128              32-32-32     45      81.6
+logits” means we use cross-entropy loss w.r.t. the              ALBERT-E256              32-32-32     62      81.5
+ground-truth labels as the training objective.                  ALBERT-E768              32-32-32    120      82.0
+                                                                LayerDrop-6L             32-32-32    328      82.9
+                 MNLI-m/mm     CoLA      RTE     SQuADv1.1      LayerDrop-3L             32-32-32    224      78.6
+ TernaryBERT      83.3/83.3     55.7     72.9     79.9/87.4
+                                                                Quant-Noise                 PQ        38      83.6
+   -Trm           82.9/83.3     52.7     69.0     76.6/84.9
+                                                                Q-BERT                    2/4-8-8     53      83.5
+   -Trm-logits    80.8/81.1     45.4     56.3     74.3/83.2
+                                                                Q-BERT                    2/3-8-8     46      81.8
+                                                                Q-BERT                     2-8-8      28      76.6
+Initialization and Data Augmentation. Table 7                   GOBO                      3-4-32      43      83.7
+demonstrates the effect of initialization from a fine-          GOBO                      2-2-32      28      71.0
+                                                                3-bit BERT (ours)          3-3-8      41      84.2
+tuned BERT otherwise a pre-trained BERT, and the
+                                                                3-bit TinyBERT (ours)      3-3-8      25      83.7
+use of data augmentation in training TernaryBERT.               TernaryBERT (ours)         2-2-8      28      83.5
+As can be seen, both factors contribute positively              TernaryTinyBERT (ours)     2-2-8      18      83.4
+to the performance and the improvements are more
+obvious on CoLA and RTE.                                      Other Quantization Methods. In mixed preci-
+                                                              sion Q-BERT, weights in Transformer layers with
+Table 7: Effects of data augmentation and initialization.
+                                                              steeper curvature are quantized to 3-bit, otherwise
+                              CoLA      MRPC        RTE
+                                                              2-bit, while word embedding is quantized to 8-bit.
+      TernaryBERT              55.7    91.2/87.5    72.9
+        -Data augmentation     50.7    91.0/87.5    68.2      From Table 8, our proposed method achieves bet-
+        -Initialization        46.0    91.0/87.2    66.4      ter performance than mixed-precision Q-BERT on
+                                                              MNLI, using only 2 bits for both the word em-
+4.4    Comparison with Other Methods                          bedding and the weights in the Transformer layers.
+                                                              Similar observations are also made on SST-2 and
+In Figure 1 and Table 8, we compare the proposed
+                                                              SQuAD v1.1 (Appendix B).
+TernaryBERT with (i) Other Quantization Methods:
+                                                                 In GOBO, activations are not quantized. From
+including mixed-precision Q-BERT (Shen et al.,
+                                                              Table 8, even with quantized activations, our pro-
+2020), post-training quantization GOBO (Zadeh
+                                                              posed TernaryBERT outperforms GOBO with 2-bit
+and Moshovos, 2020), as well as Quant-Noise
+                                                              weights and is even comparable to GOBO with 3/4
+which uses product quantization (Fan et al., 2020);
+                                                              bit mixed-precision weights.
+and (ii) Other Compression Methods: including
+weight-sharing method ALBERT (Lan et al., 2019),              Other Compression Methods. From Table 8,
+pruning method LayerDrop (Fan et al., 2019), dis-             compared to other popular BERT compression
+tillation methods DistilBERT and TinyBERT (Sanh               methods other than quantization, the proposed
+et al., 2019; Jiao et al., 2019). The result of Distil-       method achieves similar or better performance,
+BERT is taken from (Jiao et al., 2019). The results           while being much smaller.
+5   Conclusion                                            J. Kim, Y. Bhalgat, J. Lee, C. Patel, and N. Kwak.
+                                                             2019. Qkd: Quantization-aware knowledge distil-
+In this paper, we proposed to use approximation-             lation. Preprint arXiv:1911.12491.
+based and loss-aware ternarization to ternarize the
+                                                          Y. Kim and A. M. Rush. 2016. Sequence-level knowl-
+weights in the BERT model, with different gran-              edge distillation. In Conference on Empirical Meth-
+ularities for word embedding and weights in the              ods in Natural Language Processing.
+Transformer layers. Distillation is also used to re-
+                                                          D. P. Kingma and J. Ba. 2015. Adam: A method
+duce the accuracy drop caused by lower capacity             for stochastic optimization. In International Confer-
+due to quantization. Empirical experiments show             ence on Learning Representations.
+that the proposed TernaryBERT outperforms state-
+                                                          Z. Lan, M. Chen, S. Goodman, K. Gimpel, P. Sharma,
+of-the-art BERT quantization methods and even
+                                                             and R. Soricut. 2019. Albert: A lite bert for self-
+performs comparably as the full-precision BERT.              supervised learning of language representations. In
+                                                             International Conference on Learning Representa-
+                                                             tions.
+References
+                                                          Z. Lan, M. Chen, S. Goodman, K. Gimpel, P. Sharma,
+M. Courbariaux, I. Hubara, D. Soudry, R. El-Yaniv, and       and R. Soricut. 2020. Albert: A lite bert for self-
+  Y. Bengio. 2016. Binarized neural networks: Train-         supervised learning of language representations. In
+  ing deep neural networks with weights and activa-          International Conference on Learning Representa-
+  tions constrained to+ 1 or-1. In Advances in Neural        tions.
+  Information Processing Systems.
+                                                          C. Leng, Z. Dou, H. Li, S. Zhu, and R. Jin. 2018. Ex-
+M. Dehghani, S. Gouws, O. Vinyals, J. Uszkoreit, and         tremely low bit neural network: Squeeze the last bit
+  L. Kaiser. 2019. Universal transformers. In Interna-       out with admm. In AAAI Conference on Artificial
+  tional Conference on Learning Representations.             Intelligence.
+
+J. Devlin, M. Chang, K. Lee, and K. Toutanova. 2019.      F. Li, B. Zhang, and B. Liu. 2016. Ternary weight net-
+   Bert: Pre-training of deep bidirectional transform-       works. Preprint arXiv:1605.04711.
+   ers for language understanding. In Conference of
+   the North American Chapter of the Association for      Z. Lin, M. Courbariaux, R. Memisevic, and Y. Bengio.
+   Computational Linguistics: Human Language Tech-           2016. Neural networks with few multiplications. In
+   nologies, pages 4171–4186.                                International Conference on Learning Representa-
+                                                             tions.
+A. Fan, E. Grave, and A. Joulin. 2019. Reducing trans-
+                                                          W. Liu, P. Zhou, Z. Zhao, Z. Wang, H. Deng, and Q. Ju.
+  former depth on demand with structured dropout. In
+                                                            2020. Fastbert: a self-distilling bert with adaptive
+  International Conference on Learning Representa-
+                                                            inference time. In Annual Conference of the Associ-
+  tions.
+                                                            ation for Computational Linguistics.
+A. Fan, P. Stock, B. Graham, E. Grave, R. Gribon-         I. Loshchilov and F. Hutter. 2019. Decoupled weight
+  val, H. Jegou, and A. Joulin. 2020. Training with          decay regularization. In International Conference
+  quantization noise for extreme model compression.          on Learning Representations.
+  Preprint arXiv:2004.07320.
+                                                          X. Ma, P. Zhang, S. Zhang, N. Duan, Y. Hou, D. Song,
+G. Hinton, O. Vinyals, and J. Dean. 2015. Distill-          and M. Zhou. 2019. A tensorized transformer for
+  ing the knowledge in a neural network. Preprint           language modeling. In Advances in Neural Informa-
+  arXiv:1503.02531.                                         tion Processing Systems.
+L. Hou and J. T. Kwok. 2018. Loss-aware weight quan-      Y. Mao, Y. Wang, C. Wu, C. Zhang, Y. Wang, Y. Yang,
+   tization of deep networks. In International Confer-       Q. Zhang, Y. Tong, and J. Bai. 2020. Ladabert:
+   ence on Learning Representations.                         Lightweight adaptation of bert through hybrid model
+                                                             compression. Preprint arXiv:2004.04124.
+L. Hou, Yao Q., and J. T. Kwok. 2017. Loss-aware
+   binarization of deep networks. In International Con-   J. S. McCarley. 2019. Pruning a bert-based question
+   ference on Learning Representations.                      answering model. Preprint arXiv:1910.06360.
+L. Hou, L. Shang, X. Jiang, and Q. Liu. 2020. Dyn-        P. Michel, O. Levy, and G. Neubig. 2019. Are
+   abert: Dynamic bert with adaptive width and depth.        sixteen heads really better than one? Preprint
+   Preprint arXiv:2004.04037.                                arXiv:1905.10650.
+X. Jiao, Y. Yin, L. Shang, X. Jiang, X. Chen, L. Li,      A. Polino, R. Pascanu, and D. Alistarh. 2018. Model
+  F. Wang, and Q. Liu. 2019. Tinybert: Distilling           compression via distillation and quantization. In
+  bert for natural language understanding. Preprint         International Conference on Learning Representa-
+  arXiv:1909.10351.                                         tions.
+G. Prato, E. Charlaix, and M. Rezagholizadeh. 2019.            O. Zafrir, G. Boudoukh, P. Izsak, and M. Wasserblat.
+  Fully quantized transformer for improved transla-              2019. Q8bert: Quantized 8bit bert. Preprint
+  tion. Preprint arXiv:1910.10485.                               arXiv:1910.06188.
+
+P. Rajpurkar, R. Jia, and P. Liang. 2018. Know what
+   you don’t know: Unanswerable questions for squad.
+   Preprint arXiv:1806.03822.
+
+P. Rajpurkar, J. Zhang, K. Lopyrev, and P. Liang. 2016.
+   Squad: 100,000+ questions for machine comprehen-
+   sion of text. Preprint arXiv:1606.05250.
+
+M. Rastegari, V. Ordonez, J. Redmon, and A. Farhadi.
+  2016. Xnor-net: Imagenet classification using bi-
+  nary convolutional neural networks. In European
+  Conference on Computer Vision, pages 525–542.
+
+A. Romero, N. Ballas, S. E. Kahou, A. Chassang,
+  C. Gatta, and Y. Bengio. 2014. Fitnets: Hints for
+  thin deep nets. Preprint arXiv:1412.6550.
+
+V. Sanh, L. Debut, J. Chaumond, and T. Wolf. 2019.
+   Distilbert, a distilled version of bert: smaller, faster,
+   cheaper and lighter. Preprint arXiv:1910.01108.
+
+S. Shen, Z. Dong, J. Ye, L. Ma, Z. Yao, A. Gholami,
+   M. W. Mahoney, and K. Keutzer. 2020. Q-bert: Hes-
+   sian based ultra low precision quantization of bert.
+   In AAAI Conference on Artificial Intelligence.
+
+P. Stock, A. Joulin, R. Gribonval, B. Graham, and
+   H. Jégou. 2020. And the bit goes down: Revisit-
+   ing the quantization of neural networks. In Interna-
+   tional Conference on Learning Representations.
+
+S. Sun, Y. Cheng, Z. Gan, and J. Liu. 2019. Patient
+   knowledge distillation for bert model compression.
+   In Conference on Empirical Methods in Natural Lan-
+   guage Processing, pages 4314–4323.
+
+A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit,
+  L. Jones, A. N. Gomez, Ł. Kaiser, and I. Polosukhin.
+  2017. Attention is all you need. In Advances in Neu-
+  ral Information Processing Systems, pages 5998–
+  6008.
+
+E. Voita, D. Talbot, F. Moiseev, R. Sennrich, and
+  I. Titov. 2019. Analyzing multi-head self-attention:
+  Specialized heads do the heavy lifting, the rest can
+  be pruned. In Annual Conference of the Association
+  for Computational Linguistics.
+
+A. Wang, A. Singh, J. Michael, F. Hill, O. Levy, and
+  S. R. Bowman. 2018. Glue: A multi-task bench-
+  mark and analysis platform for natural language un-
+  derstanding. Preprint arXiv:1804.07461.
+
+W. Wang, F. Wei, L. Dong, H. Bao, N. Yang, and
+  M. Zhou. 2020. Minilm: Deep self-attention distil-
+  lation for task-agnostic compression of pre-trained
+  transformers. Preprint arXiv:2002.10957.
+
+A. H. Zadeh and A. Moshovos. 2020.           Gobo:
+  Quantizing attention-based nlp models for low la-
+  tency and energy efficient inference.    Preprint
+  arXiv:2005.03842.
+APPENDIX                                               B              More Comparison between
+                                                                      TernaryBERT and Q-BERT
+A   Distributions of Hidden
+    Representations on SQuAD v1.1                      We compare with reported results of Q-BERT on
+                                                       SST-2 and SQuAD v1.1 in Table 9. Similar to the
+Figure 4 shows the distribution of hidden repre-
+                                                       observations for MNLI in Section 4.4, our proposed
+sentations from the embedding layer and all Trans-
+                                                       method achieves better performance than mixed-
+former layers on SQuAD v1.1. As can be seen, the
+                                                       precision Q-BERT on SST-2 and SQuAD v1.1.
+hidden representations of early layers (e.g. embed-
+ding and transformer layers 1-8) are biased towards    Table 9: Comparison between TernaryBERT and
+negative values while those of the rest layers are     mixed-precision Q-BERT.
+not.                                                                                     W-E-A                Size             SQuAD
+                                                                                                                      SST-2
+                                                                                         (#bits)             (MB)               v1.1
+                                                                    BERT                32-32-32              418      93.1   81.5/88.7
+                                                                    Q-BERT               2/3-8-8               46      92.1   79.3/87.0
+                                                                    TernaryBERTTWN        2-2-8                28      92.8   79.9/87.4
+
+
+                                                       C              Training Curve on MNLI
+                                                       Figure 5 shows the training loss and validation ac-
+                                                       curacy of TernaryBERT and 8-bit BERT on MNLI-
+                                                       m. As can be seen, 8-bit BERT has smaller loss and
+                                                       higher accuracy than TernaryBERT. There is no sig-
+                                                       nificant difference between the learning curve of
+                                                       TernaryBERT using TWN and LAT.
+                                                                13
+                                                                                  TernaryBERT(TWN)
+                                                                                  TernaryBERT(LAT)
+                                                                                                                80
+                                                                11                8-bit BERT
+                                                                                                                70
+
+                                                                                                     Accuracy (%)
+                                                                 9
+                                                       Train loss
+
+
+
+
+                                                                 7                                              60
+                                                                 5                                              50              TernaryBERT(TWN)
+                                                                                                                                TernaryBERT(LAT)
+                                                                 3                                                              8-bit BERT
+                                                                  0 2 4 6 8 10 12 14 16 18                      400 2 4 6 8 10 12 14 16 18
+                                                                          Steps (K)                                       Steps (K)
+                                                       Figure 5: Learning curve of TernaryBERT and 8-bit
+                                                       BERT on MNLI-m.
+
+                                                       D              3-bit BERT and TinyBERT
+                                                       In Table 10, we extend the proposed method
+                                                       to allow 3 bits by replacing LAT with 3-bit
+                                                       Loss-aware Quantization (LAQ). Compared with
+                                                       TernaryBERTLAT , 3-bit BERT performs lightly bet-
+                                                       ter on 7 out of 8 GLUE tasks, and the accuracy gap
+                                                       with the full-precision baseline is also smaller.
+
+                                                       E              Attention Pattern of BERT and
+                                                                      TernaryBERT
+                                                       In Figures 6-9, we compare the attention patterns
+                                                       of the fine-tuned full-precision BERT-base model
+                                                       and the ternarized TernaryBERTTWN on CoLA and
+                                                       SST-2. CoLA is a task which predicts the grammat-
+                                                       ical acceptability of a given sentence, and SST-2
+                                                       is a task of classifying the polarity of movie re-
+Figure 4: Distribution of Transformer layer’s hidden
+representation of a full-precision BERT trained on     views. As can be seen, the attention patterns of
+SQuAD v1.1.                                            TernaryBERT resemble those in the full-precision
+                                                       BERT.
+                    Table 10: Development set results of 3-bit quantized BERT and TinyBERT on GLUE benchmark.
+
+                                            W-E-A           Size               MNLI-
+                                                                                                     QQP                          QNLI                      SST-2                 CoLA             MRPC                    STS-B              RTE
+                                            (#bits)        (MB)                m/mm
+                   TernaryBERTLAT            2-2-8       28 (×14.9)           83.5/83.4            86.6/90.1                           91.5                 92.5                     54.3        91.1/87.0           87.9/87.6                72.2
+                   3-bit BERT                3-3-8       41 (×10.2)           84.2/84.7            86.9/90.4                           92.0                 92.8                     54.4        91.3/87.5           88.6/88.3                70.8
+                   3-bit TinyBERT            3-3-8       25 (×16.7)           83.7/84.0            87.2/90.5                           90.7                 93.0                     53.4        91.2/87.3           86.1/85.9                72.6
+
+
+
+
+            +        +      +     +     +     +     +     +     +        +      +        +                        +            +             +            +          +        +       +       +        +      +        +       +  
+
+
+
+
+                                                                                                               / 
+  / 
+
+
+
+
+                                                                                                               / 
+  / 
+
+
+
+
+                                                                                                               / 
+  / 
+
+
+
+
+                                                                                                               / 
+  / 
+
+
+
+
+                                                                                                               / 
+  / 
+
+
+
+
+                                                                                                               / 
+  / 
+
+
+
+
+                                                                                                               / 
+  / 
+
+
+
+
+                                                                                                               / 
+  / 
+
+
+
+
+                                                                                                               / 
+  / 
+
+
+
+
+                                                                                                               /  
+  /  
+
+
+
+
+                                                                                                               /  
+  /  
+
+
+
+
+                                                                                                               /  
+  /  
+
+
+
+
+                                    (a) Full-precision BERT.                                                                                                                         (b) TernaryBERT.
+
+Figure 6: Attention patterns of full-precision and ternary BERT trained on CoLA. The input sentence is “The more
+pictures of him that appear in the news, the more embarrassed John becomes.”
+             +        +     +     +     +     +     +     +     +        +      +        +  
+                                                                                                                                        +            +             +        +          +       +       +      +        +      +        +      +  
+   / 
+
+
+
+
+                                                                                                                        / 
+   / 
+
+
+
+
+                                                                                                                        / 
+   / 
+
+
+
+
+                                                                                                                        / 
+   / 
+
+
+
+
+                                                                                                                        / 
+   / 
+
+
+
+
+                                                                                                                        / 
+   / 
+
+
+
+
+                                                                                                                        / 
+   / 
+
+
+
+
+                                                                                                                        / 
+   / 
+
+
+
+
+                                                                                                                        / 
+   / 
+
+
+
+
+                                                                                                                        / 
+   /  
+
+
+
+
+                                                                                                                        /  
+   /  
+
+
+
+
+                                                                                                                        /  
+   /  
+
+
+
+
+                                                                                                                        /  
+
+
+
+
+                                    (a) Full-precision BERT.                                                                                                                         (b) TernaryBERT.
+
+Figure 7: Attention patterns of full-precision and ternary BERT trained on CoLA. The input sentence is “Who does
+John visit Sally because he likes?”
+              +      +      +      +      +      +      +      +      +      +       +        +  
+                                                                                                                                   +       +       +      +       +      +     +     +     +     +      +      +  
+    / 
+
+
+
+
+                                                                                                                        / 
+    / 
+
+
+
+
+                                                                                                                        / 
+    / 
+
+
+
+
+                                                                                                                        / 
+    / 
+
+
+
+
+                                                                                                                        / 
+    / 
+
+
+
+
+                                                                                                                        / 
+    / 
+
+
+
+
+                                                                                                                        / 
+    / 
+
+
+
+
+                                                                                                                        / 
+    / 
+
+
+
+
+                                                                                                                        / 
+    / 
+
+
+
+
+                                                                                                                        / 
+    /  
+
+
+
+
+                                                                                                                        /  
+    /  
+
+
+
+
+                                                                                                                        /  
+                                                                                                                        /  
+    /  
+
+
+
+
+                                    (a) Full-precision BERT.                                                                                                       (b) TernaryBERT.
+
+Figure 8: Attention patterns of full-precision and ternary BERT trained on SST-2. The input sentence is “this
+movie is maddening.”
+
+             +      +      +      +      +      +      +      +      +      +       +       +                     +       +       +       +       +      +      +     +     +     +      +       +  
+                                                                                                                    / 
+  / 
+
+
+
+
+                                                                                                                    / 
+  / 
+
+
+
+
+                                                                                                                    / 
+  / 
+
+
+
+
+                                                                                                                    / 
+  / 
+
+
+
+
+                                                                                                                    / 
+  / 
+
+
+
+
+                                                                                                                    / 
+  / 
+  / 
+
+
+
+
+                                                                                                                    / 
+  / 
+
+
+
+
+                                                                                                                    / 
+  / 
+
+
+
+
+                                                                                                                    / 
+  /  
+
+
+
+
+                                                                                                                    /  
+  /  
+
+
+
+
+                                                                                                                    /  
+  /  
+
+
+
+
+                                                                                                                    /  
+
+
+
+
+                                    (a) Full-precision BERT.                                                                                                       (b) TernaryBERT.
+
+Figure 9: Attention patterns of full-precision and ternary BERT trained on SST-2. The input sentence is “old-form
+moviemaking at its best.”
+

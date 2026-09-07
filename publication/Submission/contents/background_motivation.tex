@@ -36,43 +36,119 @@ NeuraLUT~\cite{neuralut} further show how LUT fabric can support specialized
 neural computations.
 
 Table~\ref{tab:matmul-implementations} makes this concrete on a real operation
-from the model this paper targets: TinyBERT's own Q-projection dot product
-($K=312$, W8A8), implemented as constant-weight arithmetic (with and without
-DSP mapping) and as a centroid-lookup network (LUT-NN's mechanism) at four
-hardware-sharing factors, all measured post-place-and-route on the same part
-under the same 4\,ns constraint. LUT, flip-flop, DSP, and achieved-clock counts
-each move differently across the seven implementations, and no single
-implementation is best on every column: the smallest design is not the
-fastest, and the highest-throughput design is not the smallest. Which
-implementation is preferable is a property of the operating point being
-optimized for, not of the operation being implemented -- the argument this
-paper's compiler is built around. The centroid-lookup network approximates
-the arithmetic row's exact dot product (product quantization against learned
-centroids), so this compares implementation cost across an accuracy/cost
-family, not seven implementations of one identical function.
+from the model this paper targets: TinyBERT's own Q-projection ($K=312$,
+W8A8), implemented as constant-weight arithmetic (with and without DSP
+mapping), as a cone lookup-table network, and as that same network with
+don't-care table compression calibrated on the real TinyBERT SST-2 checkpoint
+(the observed set of activation codes it actually produces, not a synthetic
+distribution) -- all measured post-place-and-route on the same part under the
+same 4\,ns constraint, reporting the cost of \emph{one} output channel's dot
+product streamed against 312 different tokens (a new activation vector every
+clock once the pipeline fills, verified directly in simulation -- free reuse
+for a single-cycle, registered-in/out design). No single implementation wins
+on every column: DSP-mapped arithmetic has the smallest area and the best
+area$\times$delay, but the cone table and its compressed variant finish faster
+in absolute time, and the compressed variant cuts the plain table's LUT count
+by 40.6\% for the same speed.
+
+Table~\ref{tab:matmul-implementations} answers a different question from
+Table~\ref{tab:qproj-whole}, and the two must not be read side by side as if
+they were the same workload. Streaming 312 tokens through \emph{one} fixed
+weight row (Table~\ref{tab:matmul-implementations}) is free reuse for these
+designs; computing all 312 \emph{distinct} output channels for \emph{one}
+token is not, because each channel needs its own weights. Table
+\ref{tab:qproj-whole} measures that second, harder axis directly: an
+unmodified ScaleHLS-generated design, a hand-built arithmetic design that
+reads both weights and activations from real BRAM every cycle (untiled, and
+tiled at $P=52$ elements/cycle to match ScaleHLS's own cycle count), a
+BRAM-backed reload of the cone table's own precomputed entries, and T-MAC's
+real mechanism~\cite{tmac} -- a table indexed by the \emph{weight}'s bit
+pattern with content built from the activations, shared across all 312
+channels, the orientation this project's own cone table inverts. Built at
+this shape combinationally in one cycle, T-MAC's own table exceeds the
+part's capacity by 8.1$\times$ on LUTs and 9.2$\times$ on carry chains (a real
+place-and-route failure, not an estimate); tiled into a 256-cycle table-build
+phase followed by a 2,496-cycle time-multiplexed combine phase (one physical
+combine unit reused per channel per weight bit-plane, verified bit-exact
+against the golden model for all 312 channels), it becomes buildable -- but
+buildable is not competitive: tiled T-MAC costs 4.8$\times$ ScaleHLS's
+area$\times$delay and 6.9$\times$ BRAM-tiled arithmetic's, losing on every
+column to both. The BRAM-tiled arithmetic design is the only one that beats
+ScaleHLS on every column; the reload-and-reuse table is the only one that
+loses on every column, because rebuilding the cone table's activation-indexed
+content for each new channel pays a reload cost with no reuse to amortize it
+against. T-MAC's weight-indexed orientation avoids exactly that failure mode
+by construction, yet still loses here: the literature's real mechanism for
+this reuse pattern is not a counterexample to the arithmetic-wins finding at
+$K=312$, $W8A8$ -- it is a second, independent confirmation of it, arrived at
+by testing the specific design the literature uses rather than assuming it
+would fare differently from this project's own cone table.
+
+T-MAC's own combinational advantage over arithmetic is nonetheless real: built
+single-shot at this same shape, genuine constant-weight arithmetic (312
+independent dot products, exact-width, no sharing) needs 2,038,458 LUT and
+727,439 CARRY4 -- 1.9$\times$ and 2.3$\times$ T-MAC's own single-shot
+requirement, and 15.1$\times$/21.6$\times$ the part's capacity, a second real
+place-and-route failure rather than an estimate. T-MAC's table is genuinely
+cheaper than arithmetic's multipliers in raw combinational cost; the reason it
+still loses tiled is that the tax paid to make either one buildable is not the
+same size. Reading from BRAM every cycle is a cheap tax for arithmetic to pay;
+time-multiplexing one combine unit across 2,496 (channel, weight-bit-plane)
+pairs behind a large address ROM is not a cheap tax for T-MAC to pay, and it is
+paid on top of a mechanism that was already only 1.9$\times$ smaller before
+either tax was due.
 
 \begin{table*}[htbp]
-\caption{Post-place-and-route measurements of TinyBERT's Q-projection dot
-product ($K=312$, W8A8), same part, same 4\,ns constraint, out-of-context.
-$P=10$: one dedicated lane per group (no time-multiplexing); $P=1$: maximum
-sharing. The $P=10$+DSP row is bit-for-bit identical to $P=10$ (no DSP): the
-centroid-lookup encoder's distance and argmin logic contains no multiplication
-for the synthesizer to map onto a DSP48 regardless of whether it is allowed
-to.}
+\caption{Post-place-and-route cost of one output channel's dot product
+($K=312$, W8A8), same part, same 4\,ns constraint, out-of-context, streamed
+against 312 different tokens (a new input every clock once the pipeline
+fills, verified in simulation). The cone table and its compressed variant are
+exact functions of the same 312 real weights as the arithmetic rows; the
+compressed variant's don't-care entries come from the real, distinct
+activation codes the actual TinyBERT SST-2 checkpoint produces at this layer
+(5--115 of 256 possible codes per input position; verified bit-exact against
+300 real captured activation vectors, not exhaustively, since
+out-of-distribution inputs are undefined by construction).}
 \label{tab:matmul-implementations}
 \centering
 \small
 \begin{tabular}{lrrrrrr}
 \toprule
-\textbf{Implementation} & \textbf{LUT} & \textbf{FF} & \textbf{DSP} & $\boldsymbol{F_{max}}$ \textbf{(MHz)} & \textbf{Latency (ns)} & \textbf{LUT}$\boldsymbol{\times}$\textbf{ns} \\
+\textbf{Implementation} & \textbf{LUT} & \textbf{FF} & \textbf{DSP} & $\boldsymbol{F_{max}}$ \textbf{(MHz)} & \textbf{312-token latency (ns)} & \textbf{LUT}$\boldsymbol{\times}$\textbf{ns} \\
 \midrule
-Arithmetic + DSP        & 3,530  & 224   & 287 & 52.37 & 19.09  & 67,402 \\
-Arithmetic, no DSP       & 12,727 & 2,520 & 0   & 48.56 & 20.59  & 262,100 \\
-LUTNN $P=10$ (none)      & 75,633 & 2,848 & 0   & 39.45 & 76.05  & 5,751,663 \\
-LUTNN $P=5$              & 63,051 & 2,766 & 0   & 36.91 & 108.37 & 6,832,711 \\
-LUTNN $P=2$              & 28,388 & 2,763 & 0   & 34.28 & 204.18 & 5,796,148 \\
-LUTNN $P=1$ (max)        & 14,726 & 2,702 & 0   & 33.17 & 361.75 & 5,327,160 \\
-LUTNN $P=10$ + DSP       & 75,633 & 2,848 & 0   & 39.45 & 76.05  & 5,751,663 \\
+Arithmetic + DSP           & 3,530  & 224   & 287 & 52.37 & 5,976.4  & 21,096,770 \\
+Arithmetic, no DSP         & 12,727 & 2,520 & 0   & 48.56 & 6,445.9  & 82,037,249 \\
+Cone lookup table          & 11,197 & 2,520 & 0   & 66.86 & 4,681.2  & 52,415,710 \\
+Cone table, compressed     & 6,650  & 2,081 & 0   & 65.82 & 4,755.1  & 31,621,388 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[htbp]
+\caption{Post-place-and-route cost of computing all 312 \emph{distinct}
+output channels of TinyBERT's Q-projection for \emph{one} token ($K=312$,
+W8A8), same part, same 4\,ns constraint, out-of-context -- the real N-axis,
+where every channel needs its own weight row and reuse is not free.
+ScaleHLS's cycle count (1,886) sets the BRAM-tiled design's tile size
+($P=52$, $D/P=6$ tiles); both read weights and activations from real BRAM
+every cycle. T-MAC (single-shot) is combinational in one cycle and does not
+fit the part; T-MAC (tiled) time-multiplexes one combine unit across all
+2,496 (channel, weight-bit-plane) pairs after a 256-cycle shared-table build,
+verified bit-exact for all 312 channels against the golden model. Reload
+rebuilds the (activation-indexed) cone table's own entries per channel.}
+\label{tab:qproj-whole}
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+\textbf{Implementation} & \textbf{LUT} & \textbf{FF} & \textbf{DSP} & $\boldsymbol{F_{max}}$ \textbf{(MHz)} & \textbf{whole-projection latency (ns)} & \textbf{LUT}$\boldsymbol{\times}$\textbf{ns} \\
+\midrule
+ScaleHLS (real, unmodified)         & 5,525  & 5,914 & 0 & 56.64 & 33,295.4    & 183,957,328   \\
+BRAM arithmetic, tiled ($P=52$)     & 3,859  & 183   & 0 & 56.31 & 33,264.5    & 128,395,113   \\
+BRAM arithmetic, untiled ($P=1$)    & 239    & 123   & 0 & 96.77 & 1,005,963.0 & 240,425,157   \\
+Cone table, reload-and-reuse        & 23,079 & 392   & 0 & 58.09 & 1,385,821.0 & 31,988,900,000 \\
+T-MAC, single-shot (real orientation) & \multicolumn{6}{l}{\emph{does not fit}: 1,088,514 LUT needed (8.1$\times$ over), 309,821 CARRY4 needed (9.2$\times$ over)} \\
+T-MAC, tiled                        & 17,703 & 658   & 0 & 54.72 & 50,290.0    & 890,284,720   \\
 \bottomrule
 \end{tabular}
 \end{table*}

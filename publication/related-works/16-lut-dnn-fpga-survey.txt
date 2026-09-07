@@ -1,0 +1,980 @@
+                                                                                1
+
+
+
+                                        DNNs Deep Neural Networks
+                                        WNNsWeightless Neural Networks
+                                        DL Deep Learning
+                                        CPUs Central Processing Units
+                                        GPUs Graphics Processing Units
+                                        FPGAsField-Programmable Gate Arrays
+                                        LUT Lookup Table
+                                        LUTs Lookup Tables
+                                        BNNs Binary Neural Networks
+                                        P-LUTs
+                                             Physical-LUTs
+                                        L-LUTs
+                                             Logical-LUTs
+                                        MLPs Multilayer Perceptrons
+                                        GBDTsGradient Boosted Decision Trees
+                                        EFD Extended Finite Difference
+                                        VC Vapnik-Chervonenkis
+arXiv:2506.07367v1 [cs.AR] 9 Jun 2025
+
+
+
+
+                                        DSPs Digital Signal Processings
+                                        DSP Digital Signal Processing
+                                        MACsMultiply-Accumulates
+                                        ISFs Incompletely Specified Functions
+                                        LLM Large Language Model
+                                        CIM Computing In-Memory
+                                        ReLU Rectified Linear Units
+                                                                                                                                                  2
+
+
+
+
+      A Survey on LUT-based Deep Neural Networks
+                 Implemented in FPGAs
+                                   1st Zeyu Guo Huazhong University of Science and Technology
+                                                        Wuhan, China
+                                                    zanek8zc@outlook.com
+
+
+
+   Abstract—Low-latency, energy-efficient deep neural networks                    customization tailored to specific DNN architectures, enabling
+(DNNs) inference are critical for edge applications, where tra-                   low-latency and energy-efficient inference. Moreover, FPGAs
+ditional cloud-based deployment suffers from high latency and                     can be optimized for specialized dataflows, achieving high
+security risks. Field-Programmable Gate Arrays (FPGAs) offer a
+compelling solution, balancing reconfigurability, power efficiency,               throughput with minimal resource usage, making them an
+and real-time performance. However, conventional FPGA-based                       attractive choice for edge-based DNN deployment.
+DNNs rely heavily on digital signal processing (DSP) blocks for                      To execute the extensive multiply-accumulate (MAC) oper-
+multiply-accumulate (MAC) operations, limiting scalability.                       ations required in DNNs, the most straightforward approach is
+   LUT-based DNNs address this challenge by fully leveraging                      utilizing the Digital Signal Processing (DSP) resources within
+FPGA lookup tables (LUTs) for computation, improving resource
+utilization and reducing inference latency. This survey provides a                FPGAs. However, FPGA-based DSP resources are highly
+comprehensive review of LUT-based DNN architectures, includ-                      constrained, and even with techniques such as quantization and
+ing their evolution, design methodologies, and performance trade-                 pruning, DSP-based implementations still consume a signifi-
+offs, while outlining promising directions for future research.                   cant portion of available DSP blocks, limiting the scalability of
+                                                                                  such designs. To reduce DSP utilization in MAC operations,
+                                                                                  Binarized Neural Networks (BNNs) were introduced, which
+                           I. I NTRODUCTION
+                                                                                  replace multiplications with XNOR operations by binarizing
+   Deep Neural Networks (DNNs) have demonstrated signifi-                         both input vectors and weight parameters. Despite reducing
+cant capabilities in feature extraction and regression, making                    DSP usage, XNOR operations mapped to FPGA hardware
+them widely applicable across various domains, for example,                       primarily utilize 2-input Lookup Tables (LUTs), which are
+in particle collision [1], image recognition, and natural lan-                    treated as simple logic gates, failing to fully exploit the
+guage processing [2]. However, deploying these models in                          computational potential of FPGA architectures.
+cloud-based environments often results in challenges such as                         Given that DSP-based DNNs and XNOR-based BNNs do
+the inability to achieve real-time performance, high security                     not fully harness the computational advantages of FPGAs,
+risks, and increased latency. Consequently, there has been                        exploring LUT-based implementations for higher-performance
+a growing interest in deploying DNNs on edge devices.                             DNNs is a meaningful research direction. For instance, ap-
+Nevertheless, the high computational complexity, substantial                      proaches such as LogicNets [3] and PolyLUT [4] encapsulate
+power consumption, and extensive memory requirements of                           all operations between quantized inputs and quantized outputs
+these models pose significant challenges for edge deployment.                     within LUTs, achieving higher resource utilization and lower
+   In the context of edge computing, Central Processing                           latency. However, a comprehensive survey summarizing the
+Units (CPUs), Graphics Processing Units (GPUs), and Field-                        development and technical advancements of LUT-based DNNs
+Programmable Gate Arrays (FPGAs) represent the three pri-                         is still lacking. To address this gap, this survey provides a
+mary hardware platforms for DNN deployment, each with                             detailed review of LUT-based DNNs, tracing their evolution
+distinct advantages and limitations. CPUs, while highly flexi-                    and technological pathways while conducting experimental
+ble and capable of handling diverse workloads, generally lack                     comparisons of their performance. Finally, potential future
+the parallelism required for efficient DNN inference, resulting                   research directions are outlined to further advance this field.
+in suboptimal performance for real-time applications. GPUs,
+leveraging thousands of parallel cores, significantly accelerate
+                                                                                  II. C ONVENTIONAL I MPLEMENTATIONS OF D EEP N EURAL
+matrix operations and have become the standard choice for
+                                                                                                 N ETWORKS IN FPGA S
+DNNs. However, their high power consumption, memory
+bandwidth limitations, and relatively large physical footprint                    A. DSP-based Deep Neural Networks
+make them less ideal for edge deployment, where energy effi-                        DNNs are network structures composed of multiple layers
+ciency and latency are critical constraints. FPGAs, by contrast,                  of interconnected artificial neurons, typically consisting of an
+offer a unique balance between performance, power efficiency,                     input layer, one or multiple hidden layers, and an output layer.
+and flexibility. Their reconfigurable nature allows for hardware                  As shown in Figure 1(a), a fully connected DNN consists of
+                                                                                  M layers, where the input layer contains N1 input neurons,
+  I would like to express my sincere gratitude to sigma delta66 for his patient
+guidance and insightful suggestions, which greatly improved the quality of this   each of the m hidden layers comprises Nm neurons, and
+work.                                                                             the output layer consists of NM output neurons. The internal
+                                                                                                                                                3
+
+
+
+                                                                              Figure 2, BNN neuron architectures simplify MAC opera-
+                                                                              tions—multipliers can be replaced with XNOR gates, while
+                                                                              adders can be replaced with population count (popcount) oper-
+                                                                              ations (which count the number of ones in the XNOR results)
+                                                                              [5]. In BNNs, XNOR operations are implemented using 2-
+                                                                              input LUTs in FPGA hardware. This significantly reduces
+                                                                              memory and computation demands, making model deployment
+                                                                              on resource-constrained devices much more feasible. Given an
+                                                                              input vector x = [x1 , x2 , . . . , xN ], a binarized weight vector
+                                                                              w = [w1 , w2 , . . . , wN ], and an activation function σ, the
+                                                                              output can be expressed as:
+                                                                                                          N
+                                                                                                                                  !
+Fig. 1. Architectures of DSP-based fully connected DNNs and a single neuron                               X
+[1].                                                                                             y=σ             XNOR(xi , wi )              (2)
+                                                                                                           i=1
+                                                                                                                   (
+function of each neuron is generally composed of a series of                                                           0, if xi ̸= wi ,
+linear transformations followed by an activation function. For                               XNOR(xi , wi ) =                                (3)
+                                                                                                                       1, if xi = wi .
+instance, the output x0m of the first neuron in the m-th layer
+can be expressed as:
+                                               
+                      Nm−1 −1
+                        X
+             x0m = σ         wmi
+                                    xi
+                                  0 m−1
+                                          + bm0  ,        (1)
+                             i=0
+
+   where xm−1 represents the output feature vector of layer
+m − 1, wm0 denotes the weight parameter vector of the first
+neuron in layer m, bm0 is the bias parameter, and σ is the
+activation function (e.g., Rectified Linear Units (ReLU) or
+Softmax). The most straightforward approach of performing
+the linear transformation in the above equation is through
+MAC operations, as illustrated in Figure 1(b). DSP-based
+DNN implementations leverage the DSP resources in FPGAs
+to perform MAC computations.
+   hls4ml [1] is an open-source architecture designed for de-                 Fig. 2. Architecture of a XNOR-based neuron [6].
+ploying low-latency DNNs on FPGAs. Duarte et al. [1] utilized
+the hls4ml framework, integrating quantization, pruning, and                    Even though popcount operations reduce computational
+parallelization techniques to achieve low-latency DNN designs                 complexity, the results of all XNOR operations still need
+with both fully unrolled and partially unrolled implementa-                   to be accumulated to obtain the final output. In modern
+tions. Quantization refers to converting weight parameters and                DNNs, the number of input features N often reaches hundred
+activation outputs from floating-point precision (e.g., float32)              even thousand, leading to significant resource consumption.
+to integer precision (e.g., int8), significantly reducing resource            Moreover, XNOR-based computations are limited to binary
+consumption and inference latency. Pruning is a post-training                 multiplications and cannot fully utilize the LUT resources of
+technique that eliminates low-weight connections, increasing                  FPGAs, as they treat LUTs merely as simple logic gates.
+the sparsity of neuron inputs, thereby further reducing hard-
+ware resource consumption.                                                      III. LUT- BASED D EEP N EURAL N ETWORKS IN FPGA S
+   Despite quantization and pruning, DSP-based DNNs still
+consume a significant number of DSP resources. However,                       A. LUTNet
+the number of DSP units available within an FPGA is highly                       To address the limitations of XNOR-based DNNs, LUTNet
+limited, restricting the capability of DSP-based DNN imple-                   [6] proposes replacing XNOR computations with LUT-based
+mentations to handle more complex tasks. This constraint                      implementations. Figure 3 illustrates the LUTNet neuron ar-
+has motivated researchers to explore alternative methods for                  chitecture. The core idea of LUTNet is to leverage the K-input
+reducing the resource consumption of FPGA-based DNN                           lookup tables (K-LUTs) in FPGAs to implement arbitrary K-
+implementations.                                                              input Boolean functions. Instead of traditional XNOR oper-
+                                                                              ations, LUTNet trains specific K-LUT logic functions gn to
+B. XNOR-based Deep Neural Networks                                            replace them:
+   To reduce the DSP resources consumed by MAC opera-
+                                                                                                                       
+                                                                                                           N
+                                                                                                           Xe
+tions, researchers have proposed the BNN, which binarizes                                        y = σ           x(n) ) ,
+                                                                                                              gn (e                      (4)
+the weight parameters (w ∈ {−1, 1}). As illustrated in                                                       n=1
+                                                                                                                                          4
+
+
+
+
+Fig. 3. Architecture of a LUTNet neuron [6].
+
+                                                                 Fig. 4. (a) Architecture of a NullaNet neuron. (b) Examples of McCulloch-
+where σ is the activation function, Ne represents the number     Pitts neuron modeling calculations. (c) Karnaugh map simplification. (d)
+                                                                 Implementation using logic gates after Karnaugh map simplification. [7].
+of pruned connections (before pruning, it was N ), typically
+Ne ≪ N . The term x     e(n) represents a randomly selected
+subset of K elements from the input vector, serving as the
+input to the K-LUT function gn . Each trained gn is directly
+mapped to FPGA K-LUTs, rather than simply executing
+XNOR operations. BNNs can be considered a special case
+of LUTNet when K = 1 and N      e = N.
+   Compared to BNNs, LUTNet offers several advantages.
+First, during training, K-input LUTs can learn more com-
+plex nonlinear relationships instead of being limited to in-
+dividual XNOR computations. Additionally, for large input
+sets, LUTNet can further reduce adder resource consumption.
+Traditional BNNs require summing the results of N XNOR
+operations, whereas LUTNet groups computations using K-
+LUTs, reducing the need for a global popcount operation. For
+example, when N = 12, a conventional BNN requires 12 two-
+input LUTs and a large popcount tree, while LUTNet only          Fig. 5. Examples of implementing logic gates using McCulloch-Pitts neurons:
+needs three 4-input LUTs for partial summation, followed by      (a) AND, (b) OR, (c) NOT, (d) XNOR [7].
+a smaller popcount operation. This significantly reduces adder
+usage. Lastly, LUTNet improves FPGA resource efficiency by
+pruning unimportant computation paths, thereby reducing the                              (    P
+number of LUT inputs while maintaining the same inference                                 1,     j aj · wj ≥ b
+                                                                                      f=                                                (5)
+accuracy.                                                                                  0, otherwise
+   Despite its advantages, LUTNet still relies on popcount
+operations, which in turn leads to substantial resource con-     where aj and wj are the input and weight values, respectively,
+sumption. Moreover, the linear activation function lacks non-    and b is the threshold. The McCulloch-Pitts model results in
+linearity, limiting a DNN’s ability to learn complex patterns    the computation shown in Figure 4(b).
+and extract hierarchical features.                                  For neurons with a small number of inputs, a truth table
+                                                                 optimization approach can be applied. As depicted in Figure
+                                                                 4(a), the neuron’s logic function can be minimized using
+                                                                 Karnaugh maps (K-Maps), leading to an optimized Boolean
+B. NullaNet
+                                                                 expression that can be implemented using the logic gates
+   To further optimize resource utilization, NullaNet [7] in-    in Figure 4(d). Figure 5 further illustrates that these logic
+troduced the idea of implementing all computations within a      gates can be modeled by McCulloch-Pitts neurons. Conse-
+neuron using Boolean logic functions, which can be efficiently   quently, NullaNet transforms traditional neuron computations
+realized using LUT resources. Figure 4(a) illustrates the Nul-   into Boolean logic operations using logic gates. However, for
+laNet neuron architecture, where trained binarized neurons are   neurons with a large number of inputs, the size of the truth
+optimized using Boolean logic functions. For example, each       table grows exponentially, making this approach impractical
+neuron’s output can be modeled by a McCulloch-Pitts neuron:      for DNNs with many neurons.
+                                                                                                                                                     5
+
+
+
+   To mitigate this issue, NullaNet introduces the concept of      where σ represents the activation function, w is the weight
+Incompletely Specified Functions (ISFs) to approximate DNN         vector, and b is the bias parameter.
+computations, significantly reducing resource consumption. In         Compared to NullaNet, LogicNets adopts a lossless ap-
+Boolean algebra, a Completely Specified Function (CSF) is          proach that encapsulates all operations between quantized in-
+a Boolean function that has a defined output (0 or 1) for          puts and outputs into lookup tables. By integrating high sparse
+all possible input combinations. In contrast, an ISF allows        connectivity with low-bit quantization, LogicNets achieves
+some input combinations to have unspecified outputs. An ISF        higher accuracy and lower latency in DNN implementation.
+consists of the following three sets:                                 Despite these advantages, LogicNets suffers from an ex-
+  • ON-set: Input combinations for which the function out-         ponential increase in lookup table size as the number of
+    puts 1.                                                        neuron inputs grows. Furthermore, the model employs only
+  • OFF-set: Input combinations for which the function out-        linear transformations and activation functions for training and
+    puts 0.                                                        inference, limiting its capability in predicting complex tasks.
+  • Don’t-Care Set (DC-set): Input combinations with unde-
+    fined outputs, which can be optimized to simplify the          D. PolyLUT
+    circuit structure and reduce logic complexity.                    DNNs function as universal approximators, meaning that
+   Compared to LUTNet, NullaNet achieves higher resource           with a sufficient number of neurons (either in depth or width),
+efficiency by storing optimized Boolean logic functions di-        they can approximate any continuous function. However, Log-
+rectly in lookup tables, effectively integrating all neuron        icNets approximates functions using only linear transforma-
+computations within LUTs.                                          tions, restricting the feature vector width to the sparse neuron
+   However, NullaNet has certain limitations. The ISF method       inputs F , which constrains its capacity for complex task
+is a form of lossy truth table sampling, meaning that for unseen   prediction. To overcome this limitation, PolyLUT [4] replaces
+inputs, it cannot strictly guarantee that its output matches       the linear transformations in LogicNets with multivariate poly-
+the original DNN’s pre-optimized result. Instead, it provides      nomial functions. By introducing an adjustable polynomial
+an approximate inference. Furthermore, NullaNet has only           degree D, PolyLUT extends the feature vector width from F
+been applied to fully connected DNNs. Although ISFs reduce         to (FF+D)!
+                                                                          !D! , enhancing function approximation capability. The
+resource consumption, the scalability of the network remains       sparse pruning method from LogicNets is retained for inter-
+constrained by the number of neuron inputs. Additionally, Nul-     layer connections. For instance, as shown in Figure 8, when
+laNet only considers binary quantization, limiting its overall     F = 3 and D = 2, the input feature vector expands from
+network accuracy.                                                  [x0 , x1 , x2 ] to [1, x0 , x1 , x2 , x0 x1 , x0 x2 , x1 x2 , x20 , x21 , x22 ]. No-
+                                                                   tably, despite using more complex multivariate polynomial
+                                                                   functions, PolyLUT does not increase the consumption of L-
+C. LogicNets                                                       LUT resources. Since the size of L-LUTs is determined by
+   To address the accuracy loss caused by the lossy truth table    the neuron input F and input bit width β, and both remain
+sampling in NullaNet, LogicNets [3] generates logical lookup       unchanged, PolyLUT maintains the same L-LUT size as in
+tables (L-LUTs) to enumerate all function values arising from      linear transformation, i.e., 2βF . The neuron output y0 is given
+the quantized inputs and outputs. The resulting netlist is then    by:
+mapped onto the physical LUTs (P-LUTs) resources of an
+FPGA through logic synthesis tools, ensuring no accuracy
+                                                                               "M −1                     #                                   
+                                                                                X                                                     F +D
+loss during the mapping process from the quantized theoretical       y0 = σ             wi mi (x) + b ,         where M =                          (7)
+                                                                                                                                        D
+model to the actual hardware.                                                     i=0
+   While NullaNet considers only fully connected DNNs with         where σ is the activation function, w is the weight vector,
+binary quantization, LogicNets uses high sparse connectivity       b is the bias parameter, and M represents the number of
+to reduce the large fan-in based on expander graph theory.         monomials m(x) of degree at most D in F variables.
+As illustrated in Figure 6, the sparse connectivity method in
+LogicNets randomly selects only F neurons [x0 , x1 , ...xF −1 ]
+out of N neurons in the current layer to connect to the input of
+neuron y0 in the next layer. To minimize the size of the lookup
+table, F must be significantly smaller than N (F ≪ N ).
+Additionally, LogicNets is not restricted to binary quantization
+but support feature vectors with a bit width of β. Consequently,
+the input bit width of the generated lookup tables is βF ,
+leading to a table size of 2βF .
+   Figure 7 presents the neural architecture of LogicNets when
+F = 3, where the neuron output y0 can be expressed as:
+                            "F −1           #
+                             X
+                   y0 = σ           wi xi + b ,              (6)
+                                                                   Fig. 6. High sparsity connection scheme of LogicNet [3].
+                             i=0
+                                                                                                                                      6
+
+
+
+
+Fig. 7. Architecture of a LogicNets neuron [4].
+
+
+
+
+                                                                   Fig. 9. Architecture of a PolyLUT-Add neuron [8].
+
+
+
+                                                                                           −1
+                                                                                        AF
+                                                                                                          !
+                                                                                         X
+                                                                             y0 = σ           wi xi + b
+                                                                                         i=0
+                                                                                        A−1
+                                                                                             " −1                              #!   (8)
+                                                                                        X FX
+                                                                                =σ                    w(aF +i) x(aF +i) + ba
+                                                                                        a=0     i=0
+
+                                                                   where σ represents the activation function, w is the weight
+                                                                   vector, and b is the bias parameter.
+                                                                     The LUT resource consumption between PolyLUT and
+Fig. 8. Architecture of a PolyLUT neuron [4].                      PolyLUT-Add is compared through an example. Assuming a
+                                                                   neuron input of F = 6 and input bit width β = 2, PolyLUT
+                                                                   requires a lookup table size of 26β = 212 . In contrast,
+   Unlike traditional DNN hardware accelerators, where re-         PolyLUT-Add, by combining A = 2 PolyLUT sub-neurons,
+placing linear transformations with polynomial functions in-       requires only 23β + 23β + 22(β+1) = 3 × 26 , achieving a 95%
+creases the demand for multipliers or XNOR gates, LUT-             reduction in LUT resource consumption.
+based DNN implementations encapsulate the additional mul-            Although PolyLUT-Add reduces the lookup table size from
+tiplications within LUTs. This enables PolyLUT to achieve          O(2βF A ) to O(A × 2βF + 2A(β+1) ), it still experiences an
+comparable inference accuracy with fewer network layers or         exponential growth in lookup table size with increasing neuron
+neurons, resulting in reduced resource consumption and lower       inputs, leaving room for further improvement.
+latency.
+   However, PolyLUT still suffers from an exponential in-          F. NeuraLUT
+crease in lookup table size with growing neuron inputs,
+                                                                      Compared to the multivariate polynomial function in Poly-
+limiting its scalability. Additionally, as the polynomial degree
+                                                                   LUT, multilayer perceptrons (MLPs) are considered universal
+D increases, training becomes more challenging, potentially
+                                                                   function approximators capable of capturing more complex
+leading to unstable optimization or overfitting.
+                                                                   features. Moreover, MLPs can be seamlessly embedded within
+                                                                   the neurons of DNNs and trained through backpropagation.
+E. PolyLUT-Add                                                     NeuraLUT [9] leverages this property by mapping entire sub-
+   To mitigate the lookup table resource consumption of Poly-      networks to a single L-LUT, rather than merely mapping
+LUT, PolyLUT-Add [8] optimizes FPGA resource utilization           individual neurons to L-LUTs as in previous approaches.
+by summing multiple PolyLUT sub-neurons, further reducing          This strategy enhances the expressive capacity of NeuraLUT,
+resource consumption and latency. As illustrated in Figure         thereby reducing the number of circuit-level model layers,
+9, the PolyLUT-Add neuron architecture employs an A-input          leading to lower resource consumption and latency.
+adder to combine the outputs of A PolyLUT neurons (e.g.,              Figure 10 illustrates the neuron architecture of Neura-
+A = 2 in the figure). For simplicity, assume the polynomial        LUT, where MLPs are implemented within the L-LUT. The
+degree D = 1. The sparse pruning method from PolyLUT is            black lines indicate that MLP computations are performed in
+retained for inter-layer connections. The neuron output y0 is      floating-point precision, meaning that internal MLP computa-
+given by:                                                          tions are not constrained by quantization or FPGA hardware
+                                                                                                                                7
+
+
+
+
+Fig. 10. Architecture of a NeuraLUT neuron [9].
+
+
+limitations. The blue lines represent the quantized inputs and
+outputs of the L-LUT. Since the MLPs within the L-LUT may
+be relatively deep, training may suffer from the vanishing
+gradient problem. To enhance training stability, NeuraLUT
+employs skip connections, which allow gradients to bypass
+certain layers, thereby mitigating the vanishing gradient issue.
+   The detailed working principle of NeuraLUT is as follows.
+The sub-networks inside a single NeuraLUT neuron are de-
+                                                                   Fig. 11. Architecture of AmigoLUT model [10].
+noted as N , consisting of L layers, where S represents the
+number of layers skipped by the skip-connections. The overall
+function of the neuron, denoted as fN , consists of affine         [10] does not focus on optimizing the performance of a single
+transformations Fi and activation functions ϕ. The symbol ◦        model. Instead, it integrates multiple small LUT-based DNNs
+represents the composition of a layer’s output serving as the      (such as LogicNets, PolyLUT, and NeuraLUT), ensuring that
+input to the next layer. Thus, fN can be expressed as:             LUT resource consumption scales linearly with the number of
+                                                                   models.
+           fN = F L ◦ ϕ ◦ F L −1 ◦ · · · ◦ F2 ◦ ϕ ◦ F1 ,     (9)      The main idea of AmigoLUT is that smaller and indi-
+                     S          S
+
+  The function of each layer Fi (x) in the sub-network can be      vidually weak models, when combined, can outperform a
+decomposed into the sum of F̂i (x) and the skip-connection         single large model, much like how ensemble methods in
+component Ri (x):                                                  machine learning often improve the overall performance by
+                                                                   combining multiple weaker learners [11]. To determine the
+                     Fi (x) = F̂i (x) + Ri (x),            (10)    best method for combining multiple LUT-based models, the
+                                                                   authors evaluate three well-known ensemble techniques: av-
+   where F̂i (x) represents the function of an MLP, realized       eraging, bagging, and AdaBoost. Averaging, which involves
+through a series of matrix multiplications Aj and activation       taking the mean of the outputs from all ensemble members,
+functions ϕ. The transformation from layer j = S(i − 1) + 1        outperforms the other methods in their experiments. The key
+to layer Si is given by:                                           to averaging’s success is that it promotes diversity among the
+                                                                   ensemble members by allowing them to make slightly different
+     F̂i (x) = ASi ◦ ϕ ◦ ASi−1 ◦ · · · ◦ ϕ ◦ AS(i−1)+1 ,   (11)    predictions, thus compensating for the individual weaknesses
+                                                                   of the models.
+where Aj (x) = Wj x + bj , with Wj and bj representing the            The key innovation of AmigoLUT is in how it handles
+weight and bias matrices, respectively. Compared to PolyLUT,       quantization optimization, which is a major challenge for
+the advantage of NeuraLUT lies in its ability to encapsulate       ensemble LUT-based networks because quantization intro-
+more complex functions within L-LUTs, thereby enhancing            duces a challenge when ensemble members have different
+the model’s expressive power. This allows NeuraLUT to              quantization schemes for their inputs and outputs. AmigoLUT
+achieve the same inference accuracy with fewer network layers      solves this problem by using a hybrid quantization approach,
+or neurons, ultimately leading to lower resource consumption       as shown in Figure 11. It first quantizes the input data to a
+and reduced latency.                                               low precision (e.g., 6 bits) using a shared quantizer across
+   Although NeuraLUT employs fewer network layers, its             all ensemble members. This significantly reduces the need
+training complexity increases with the depth of the sub-           for multiple quantizers for each individual model, which
+networks, and the size of the LUT still grows exponentially        would otherwise be computationally expensive. After this
+with the number of neuron inputs.                                  shared quantization step, the data is sent to each ensemble
+                                                                   member, where each model can apply its own quantization
+G. AmigoLUT                                                        to match the precision it was trained on. At the output
+  To address the issue of exponential LUT growth in LUT-           stage, AmigoLUT applies an additional layer that quantizes
+based DNN models as neuron inputs increase, AmigoLUT               the outputs of all ensemble members to the same precision
+                                                                                                                                         8
+
+
+
+before combining them. This ensures that the final results can
+be summed together efficiently while keeping the hardware
+cost manageable. This quantization scheme allows AmigoLUT
+to reduce FPGA resource usage while maintaining ensemble
+performance, offering a good balance between accuracy and
+resource efficiency.
+   Despite its success, AmigoLUT has a few limitations. First,
+the performance improvement is not unlimited. As the size of
+the ensemble increases, the accuracy gains start to diminish,
+particularly when larger base models are used. Additionally,
+the overall performance is still dependent on the base model
+architecture. A larger or more complex base model might offer
+better results initially, but ensembling can only provide limited
+benefits beyond a certain point. Moreover, while the quanti-
+zation optimization significantly reduces resource overhead,
+it still requires careful tuning of the ensemble size and the
+quantization parameters.
+                                                                    Fig. 13. Examples of self-similarities in sub-tables [12].
+H. CompressedLUT
+   To further reduce the significant LUT resource consumption
+of LUT-based DNN models, CompressedLUT [12] improves                then STj can be obtained by right-shifting STi .
+LUT utilization efficiency through bit-level compression tech-         Figure 13 provides an example of LUT self-similarities,
+niques. The core objective of CompressedLUT is to minimize          where Tst consists of 32 sub-tables, each containing four
+redundancy within LUTs, reducing storage requirements while         elements. As shown in Figure 12(b), sub-table ST14 can be
+maintaining inference accuracy. This compression method             right-shifted by one bit to obtain ST1 , by two bits to obtain
+enables LUT-based models to scale effectively within FPGA           ST24 , and by three bits to obtain ST32 . In this case, ST14
+resource constraints, thereby improving hardware efficiency.        is designated as a unique sub-table, while the others can be
+   CompressedLUT employs bit-level compression techniques           derived through right shifts. The goal of CompressedLUT is
+consisting of three main components: lookup table decom-            to find the minimal set of unique sub-tables Tust and use
+position, self-similarity exploitation, and higher-bit compres-     an index table Tidx and a right shift information table Trsh
+sion. The method first decomposes the lookup table T into           to reconstruct all other sub-tables, thereby maximizing LUT
+a bias table Tbias and sub-tables Tst . Figure 12 illustrates       reuse and minimizing resource consumption.
+this decomposition process, where Tbias stores the minimum             For LUTs with a large dynamic range and strong local
+values within the sub-tables, while Tst stores the residual         variations, CompressedLUT applies higher-bit compression
+values after subtracting the minimum. To further compress Tst ,     techniques. The LUT T is decomposed into a high-bit table
+CompressedLUT identifies self-similarities within the lookup        Thb and a low-bit table Tlb , where Tlb stores raw values
+table. By constructing a similarity matrix SM , it detects sub-     without compression, while Thb undergoes decomposition and
+tables that are identical or derivable through arithmetic right     self-similarity detection for compression. The overall architec-
+shifts. If two sub-tables STi and STj satisfy:                      ture of CompressedLUT method is illustrated in Figure 14,
+                                                                    where the same architecture is embedded in Tbias . The final
+                                                                    LUT output is reconstructed by concatenating Thb and Tlb ,
+     SMi,j = 1 ⇐⇒ ∃t : ∀k, STi [k] ≫ t = STj [k],           (12)
+                                                                    formulated as:
+
+
+                                                                     T [x] = (Tust [Tidx [xhb ], xlb ] ≫ Trsh [xhb ]) + Tbias [xhb ]. (13)
+
+
+
+
+Fig. 12. Decomposition of T into Tbias and Tst [12].                Fig. 14. Overall architecture of CompressedLUT method [12].
+                                                                                                                                     9
+
+
+
+   Despite its effectiveness in LUT resource optimization,         for the least dependent sub-tables. The key difference is that
+CompressedLUT still faces several challenges. As DNN scales        ReducedLUT can modify the values of don’t care conditions,
+increase, certain computational behaviors may exhibit ran-         enabling more sub-tables to be reconstructed using existing
+domness or lack discernible patterns, making LUT internal          ones. Additionally, it employs a Boolean mask to protect
+functions highly complex. This reduces self-similarity, thereby    already optimized sub-tables from redundant modifications
+limiting the efficiency of CompressedLUT’s pattern recogni-        that might affect the final structure. ReducedLUT adopts
+tion methodology.                                                  an iterative optimization strategy, repeating the optimization
+                                                                   process under various sub-table sizes and higher-bit com-
+I. ReducedLUT                                                      pression configurations to identify the optimal compression
+   To address the inefficiency of CompressedLUT when scal-         scheme. This approach significantly reduces LUT resource
+ing up DNNs, ReducedLUT [13] further optimizes the LUT             consumption while maintaining DNN inference accuracy.
+compression method based on CompressedLUT. It introduces              Compared to CompressedLUT, ReducedLUT optimizes the
+a technique specifically designed to reduce LUT resource           LUT decomposition process by identifying unobserved pat-
+consumption in LUT-based DNNs. Unlike CompressedLUT,               terns in DNN training data, which are often ignored by
+which primarily focuses on reducing bitwidth, ReducedLUT           CompressedLUT. Fundamentally, ReducedLUT leverages the
+leverages ”don’t care” values, which are input values that do      domain characteristics of DNN training data to enhance pat-
+not affect the output. By utilizing these don’t care values,       tern recognition, thereby improving LUT self-similarity and
+ReducedLUT aims to map more input values to existing sub-          making LUT decomposition more efficient.
+tables, thereby reducing the number of unique sub-tables Tust
+and further minimizing the LUT size.                               J. DiffLogicNet
+   For instance, as shown in Figure 15, the initial table T can
+be decomposed into four sub-tables: ST0 , ST1 , ST2 , and ST3 .       The Vapnik-Chervonenkis (VC)-dimension is a mathemati-
+Without incorporating don’t care values, only ST1 and ST3          cal concept used to measure the capacity of a hypothesis class.
+can be reconstructed through ST2 . However, by introducing a       Specifically, given a hypothesis class H, its VC-dimension is
+don’t care value in sub-table ST0 , additional compression can     defined as the size of the largest set of points that can be
+be achieved—simply setting its second element to 1 allows          ”shattered” by H. In other words, the VC-dimension of H is
+ST0 to shift right by two positions and be reconstructed           the largest integer d for which there exists a set of d points that
+through ST2 .                                                      can realize all possible binary classification label combinations
+   ReducedLUT infers from the training data and marks in-          under H. For an n-input LUT, its VC-dimension is 2n [15],
+put combinations that do not appear in the training set as         meaning it can represent all possible n-input binary functions.
+don’t care values. Since these conditions are absent from the      In contrast, an n-input DNN neuron can only implement n+ 1
+training data, their corresponding output values can be freely     classification label combinations, resulting in a VC-dimension
+adjusted without affecting training accuracy. During the LUT       of n + 1.
+compression process, ReducedLUT follows the compression               While previous LUT-based DNN architectures primarily fo-
+workflow of CompressedLUT: first, decomposing the LUT              cused on converting pre-trained models into LUTs for efficient
+into multiple sub-tables; then, computing a similarity matrix      inference, recent advancements have introduced a paradigm
+SM for all sub-tables; next, summing the columns of the SM         shift: directly training LUT-based Weightless Neural Networks
+to obtain a similarity vector SV ; and finally, ranking sub-       (WNNs) models using differentiable methods. WNNs avoid
+tables based on the similarity vector, prioritizing optimization   traditional weighted connections in favor of a multiplication-
+                                                                   free approach, using binary-valued LUTs, or ”RAM nodes”,
+                                                                   to dictate neuronal activity [16]. This innovative approach
+                                                                   eliminates the need for post-training conversion and allows
+                                                                   the LUTs themselves to be updated dynamically via gradient-
+                                                                   based optimization, leveraging the computational capabilities
+                                                                   of LUTs more. The success of these methods lies in their
+                                                                   ability to directly train n-input LUTs, which have a VC-
+                                                                   dimension of 2n , enabling the construction of smaller and
+                                                                   more efficient models. In contrast, previous approaches trained
+                                                                   n-input DNN neurons with a VC-dimension of n + 1 and then
+                                                                   converted them into LUTs merely as a speedup mechanism.
+                                                                   This transformation led to larger and less efficient models, as
+                                                                   it did not fully exploit the representational capacity of LUTs.
+                                                                      DiffLogicNet [14] proposed an approach to learning multi-
+                                                                   layer networks exclusively composed of binary logic which
+                                                                   are exactly the same as a WNN with two-input LUTs (LUT-
+                                                                   2s), as illustrated in Figure 16. In this model, an input binary
+                                                                   vector is processed through multiple layers of binary logic
+Fig. 15. Don’t care usage example [13].                            nodes. These nodes are randomly connected and remain static,
+                                                                                                                                                       10
+
+
+
+
+Fig. 16. Overview of the DiffLogicNet & list of all real-valued binary logic ops [14].
+
+
+
+ultimately leading to a final summation determining the output                 where H(k, a, j) computes the Hamming distance between
+class score. For training these networks via gradient descent,                 LUT addresses. This method leverages stored LUT values to
+DiffLogicNet proposes a method where binary values are                         compute gradients without explicitly storing all possible logic
+relaxed into probabilities. This is achieved by considering all                mappings, reducing the parameter storage requirement from
+                                                                                    n
+possible binary logic functions which is listed in Figure 16                   O(22 ) in DiffLogicNet to O(2n ), thereby making large-scale
+and then applying a softmax function to create a probability                   LUTs feasible.
+distribution over these logic functions.                                         Unlike DiffLogicNet, which relies on static pseudo-random
+   DiffLogicNet’s methodology revolves around defining each                    mappings, DWN employs learnable mapping, allowing the
+neuron as a probabilistic mixture of logic gates. Given binary                 network to dynamically optimize LUT connections, thereby
+inputs a1 , a2 , the output is computed as:                                    improving adaptability and efficiency. To mitigate the area
+                                                                               overhead introduced by the popcount computations in Dif-
+             15                         15                                     fLogicNet, DWN incorporates learnable reduction, utilizing
+             X                          X    ewi
+      a′ =         pi fi (a1 , a2 ) =       P w fi (a1 , a2 ),         (14)    pyramidal LUT layers to optimize activation computations.
+                                             je
+                                                 j
+             i=0                        i=0                                    Figure 17 illustrates DWN’s learnable mapping and learnable
+where fi denotes one of the 16 logic operations (e.g., AND,                    reduction techniques.
+OR, XOR), and pi represents a probability distribution learned                   To address the overfitting issues in DiffLogicNet, DWN
+via softmax.                                                                   employs spectral regularization by constraining the spectral
+    This relaxation enables differentiability, allowing standard               norm of LUT functions to enhance generalization. For an
+backpropagation to optimize the network structure. However,                    input-output mapping f : {0, 1}n → R, its spectral norm is
+the cost of this method scales double-exponentially (O(22 ))
+                                                             n
+                                                                               defined as:
+with the number of inputs to each LUT (e.g., 16 different
+functions for 2 variables), requiring an astonishing 18.4 quin-                                                         1      Y
+                                                                                  specnorm(L) = ∥LC∥2 ,        Cij =                      (2ja − 1),
+tillion parameters to represent a single LUT-6s. Additionally,                                                         2n
+                                                                                                                            a∈{b|ib =1}
+it relies on pseudorandom connections, leading to suboptimal                                                                              (16)
+network structures, and uses popcounts for activation, which                   where L represents the data matrix storing LUT values,
+significantly increases hardware overhead. Finally, its binary                 containing either binary or computed numerical values. Cij
+LUT-based architecture prevents the use of traditional DNN                     is a precomputed coefficient matrix that constructs the
+regularization techniques, making it prone to overfitting.                     spectral  norm of LUT computations. The product term
+                                                                               Q
+                                                                                 a∈{b|ib =1} (2ja −1) reflects the relationship between LUT in-
+K. DWN                                                                         put binary patterns and stored values, while the normalization
+                                                                               factor 21n ensures numerical stability. By constraining the L2
+   To overcome the limitations of DiffLogicNet, DWN [16]
+introduces a series of enhancements that systematically ad-
+dress its drawbacks. DWN employs the Extended Finite Dif-
+ference (EFD) method to efficiently compute the gradients
+of LUTs. This method approximates the LUT gradient using
+the mathematical formulation in Equation 15, eliminating the
+need to store all possible logic mappings. For a function
+        n
+A : R2 × {0, 1}n → R that maps binary input a to a LUT
+output, the EFD gradient approximation is given by:
+
+  ∂A                   X
+      (U, a) =                 (−1)(1−kj ) A(U, k) · H(k, a, j) + 1,
+  ∂aj
+                    k∈{0,1}n
+                                                                       (15)    Fig. 17. Learnable Mapping & Learnable Reduction in DWNs [16].
+                                                                                                                                               11
+
+
+
+norm of L after transformation by C, DWN prevents LUTs
+from excessively relying on specific input patterns, thereby
+improving model generalization.
+   Although DWN effectively leverages the computational
+power of LUTs, its overhead still grows exponentially with
+LUT size. Furthermore, while EFD enables gradient-based
+training, it remains an approximation method, which may lead
+to suboptimal learning dynamics.
+
+L. TreeLUT
+                                                                   Fig. 18. The architecture of a decision tree [17].
+   TreeLUT [17] presents a significant advancement over pre-
+vious LUT-based DNN architectures by leveraging Gradient
+Boosted Decision Trees (GBDTs) as an alternative to DNNs
+for inference acceleration on FPGAs. Unlike previous LUT-
+based DNNs, which relies on LUT-based approximations of
+DNNs neurons and requires extensive quantization that can
+degrade accuracy, TreeLUT inherently avoids the computa-
+tional complexity of DNNs by using decision trees, which are
+natively interpretable and efficiently mapped onto LUTs. Fur-
+thermore, TreeLUT employs a novel quantization strategy that
+optimizes decision thresholds and leaf values before training,
+eliminating the need for post-training transformations.            Fig. 19. The overall TreeLUT architecture for binary classification tasks [17].
+   The methodology of TreeLUT is centered around the effi-
+cient quantization and hardware mapping of GBDTs. Given
+                                                                   Figure 19 demonstrates the overall TreeLUT architecture for
+an input feature vector X, a trained GBDT model consists of
+                                                                   binary classification tasks. The TreeLUT hardware architecture
+M decision trees, each performing a series of comparisons at
+                                                                   consists of three key layers: a key generator, which performs
+internal nodes and outputting continuous leaf values. The final
+                                                                   parallel comparisons between input features and decision
+prediction is computed as the sum of all tree outputs:
+                                                                   thresholds; a decision tree layer, which represents trees as
+                                  M
+                                  X                                Boolean expressions implemented using LUTs; and an adder
+                  F (X) = f0 +          fm (X),             (17)   tree, which accumulates outputs efficiently.
+                                  m=1                                 Despite its efficiency, TreeLUT has several limitations that
+where f0 is an initial prediction score, and fm (X) is the         affect its scalability and applicability. While decision trees are
+output of the m-th decision tree. In binary classification, the    inherently well-suited for tabular data, they may struggle with
+probability is obtained using a sigmoid function, while in         highly unstructured inputs such as images or sequential data,
+multiclass classification, a one-vs-all strategy followed by a     where DNNs excel due to their ability to learn hierarchical
+softmax function is applied. To make this structure hardware-      feature representations. Furthermore, TreeLUT’s lack of adap-
+friendly, TreeLUT introduces pre-training quantization of input    tive learning mechanisms means that unlike DNNs, which can
+features and post-training quantization of leaf values, ensur-     be fine-tuned via backpropagation, its models must be entirely
+ing that all computations remain integer-based. The feature        retrained from scratch when updated.
+quantization step maps continuous input values into discrete
+levels:                                                                      IV. E XPERIMENTAL R ESULTS C OMPARISON
+                                                                   A. Datasets
+     Xquantized = round (Xnormalized × (2wfeature − 1)) ,   (18)      Table I presents a comparison of the efficiency of various
+                                                                   methods applied to different datasets (MNIST [18], JSC [1],
+where wfeature is a quantization hyperparameter. Similarly, leaf
+                                                                   and NID [19]) on the implementations of DNNs and decision
+values are adjusted to fit within a reduced bit-width:
+                                                                   trees on FPGAs, including LogicNets [3], PolyLUT [4], Neu-
+                                  M
+                                  X                                raLUT [9], PolyLUT-Add [8], DWN [16], ReducedLUT [13],
+                  F ′ (X) = b +          ′
+                                        fm (X),             (19)   AmigoLUT [10], and TreeLUT [17]. Here are the descriptions
+                                  m=1                              of the used datasets:
+         ′
+where fm   (X) = fm (X) − min(fm ) ensures non-negative               1) Handwritten Digit Recognition: Advancements in au-
+values, and b is a bias term.                                            tonomous driving, augmented reality, and edge comput-
+  To further optimize hardware implementation, TreeLUT                   ing have significantly increased the demand for real-time
+represents decision trees using multiplexer-based logic, where           image classification. The ability to achieve low-latency
+each path from root to leaf is encoded as a Boolean function.            inference enables a wide range of emerging applications
+As illustrated in Figure 18, an adder tree structure efficiently         in these rapidly evolving fields. The MNIST dataset,
+aggregates the tree outputs, minimizing critical path delay.             widely used as a benchmark in image classification,
+                                                                                                                                                     12
+
+
+
+                                                            TABLE I
+C OMPARISON OF LUT- BASED DNN S AND DT S IN TERMS OF ACCURACY AND HARDWARE COSTS . T HE RESULTS WERE QUOTED DIRECTLY FROM THEIR
+                                                        ORIGINAL PAPERS .
+
+
+                                                                                                      Hardware Costs
+ Dataset   Method                                   Model    Accuracy
+                                                                           LUT       FF     DSP   BRAM    Fmax (MHz)   Latency (ns)   Area × Delay
+           TreeLUT (I) [17]                           DT       97%        4,478     597      0      0         791          2.5           1.12e+4
+           TreeLUT (II) [17]                          DT       96%        3,499     759      0      0         874          2.3           8.05e+3
+           AmigoLUT-LogicNet-XS (2 models) [10]      DNN      94.7%       9,711    9,047     0      0         569          12.3           1.2e+4
+           AmigoLUT-NeuraLUT (4 models) [10]         DNN      95.5%       16,081   13,292    0      0         925          7.6           1.19e+4
+           ReducedLUT (HDR-5L) [13]                  DNN      95.7%       47,484     —       0      0         295           17           8.07e+5
+ MNIST
+           DWN (sm) [16]                             DNN       97%         692      422      0      0         827          2.4           1.66e+3
+           DWN (md) [16]                             DNN      97.9%       1,413    1,143     0      0         827          3.6           5.08e+3
+           DWN (lg) [16]                             DNN      98.3%       4,082    3,385     0      0         827          6.0           2.45e+4
+           PolyLUT-Add (HDR-Add2) [8]                DNN       96%        14,810   2,609     0      0         625           10           1.48e+5
+           NeuraLUT (HDR-5L) [9]                     DNN       96%        54,798   3,757     0      0         431           12           6.58e+5
+           PolyLUT (HDR) [4]                         DNN       96%        70,673   4,681     0      0         378           16           1.13e+6
+           PolyLUT (HDR)1                            DNN       96%        61,500   4,237     0      0         294           20           1.13e+6
+           TreeLUT (I) [17]                           DT       76%        2,234     347      0      0         735          2.7           6.03e+3
+           TreeLUT (II) [17]                          DT       75%         796       74      0      0         887          1.1           8.76e+2
+           AmigoLUT-NeuraLUT-S (32 models) [10]      DNN      74.4%       42,742   4,717     0      0         520          9.6            4.1e+5
+           ReducedLUT (JSC-5L) [13]                  DNN      74.9%       58,409     —       0      0         302           17           9.92e+5
+ JSC-H     DWN (md) [16]                             DNN      75.6%        720      457      0      0         827          3.6           2.59e+3
+           DWN (lg) [16]                             DNN      76.3%       4,972    3,305     0      0         827          7.3           3.63e+4
+           PolyLUT-Add (JSC-XL-Add2) [8]             DNN       75%        36,484   1,209     0      0         315           16           5.84e+5
+           NeuraLUT (JSC-5L) [9]                     DNN       75%        92,357   4,885     0      0         368           14           1.29e+6
+           PolyLUT (JSC-XL) [4]                      DNN       75%       236,541   2,775     0      0         235           21           4.97e+6
+           PolyLUT (JSC-XL)1                         DNN       75%       168,746   8,793     0      0         204           24           4.97e+6
+           AmigoLUT-NeuraLUT-XS (4 models) [10]      DNN      71.1%        320      482      0      0        1445          3.5           1.12e+3
+           AmigoLUT-NeuraLUT-XS (16 models) [10]     DNN      72.9%       1,243    1,240     0      0        1008          5.0           6.21e+3
+           ReducedLUT (JSC-2L) [13]                  DNN      72.5%       2,786      —       0      0         408          4.9           1.36e+4
+           DWN (sm) [16]                             DNN      71.1%         20       22      0      0        3030          0.6           1.30e+1
+ JSC-L     DWN (sm) [16]                             DNN       74%         110       72      0      0        1094          1.5           1.65e+2
+           PolyLUT-Add (JSC-M Lite-Add2) [8]         DNN       72%         895      189      0      0         750            4           3.58e+3
+           NeuraLUT (JSC-2L) [9]                     DNN       72%        4,684     341      0      0         727            3           1.40e+4
+           PolyLUT (JSC-M Lite) [4]                  DNN       72%        12,436    773      0      0         646            5           6.22e+4
+           PolyLUT (JSC-M Lite)1                     DNN       72%        10,482    629      0      0         465            7           7.34e+4
+           LogicNets [3]                             DNN       72%        37,900    810      0      0         384           13           4.93e+5
+           TreeLUT (I) [17]                           DT       93%         345       33      0      0         681          1.5           5.18e+2
+           TreeLUT (II) [17]                          DT       92%          89       19      0      0        1,047         1.0           8.90e+1
+  NID      PolyLUT-Add (NID-Add2) [8]                DNN       92%        1,649     830      0      0         620            8           1.32e+4
+           PolyLUT (NID Lite) [4]                    DNN       92%        3,336     686      0      0         529            9           3.00e+4
+           PolyLUT (NID Lite)1                       DNN       92%        3,361    1,215     0      0         372           19           6.38e+4
+           LogicNets [3]                             DNN       91%        15,900     —       0      0         471           11           1.75e+5
+ 1 These results were reproduced by the author using Xilinx FPGA xcku060ffva1156-2-i.
+
+
+
+
+    consists of handwritten digits represented as 28×28                             real-time threat detection. Additionally, privacy con-
+    pixel grayscale images. These images are flattened into                         cerns necessitate on-chip FPGA-based implementations,
+    a 784-dimensional input vector, while the classification                        which offer a secure and efficient alternative to cloud-
+    task involves mapping each input to one of 10 output                            based solutions. The NID dataset is designed for binary
+    categories, corresponding to digits 0 through 9.                                classification, where network packets are labeled as
+ 2) Jet Substructure Classification: Efficient real-time infer-                     either safe (0) or malicious (1) based on 49 extracted
+    ence and optimized resource utilization are critical for                        features.
+    advancing high-energy physics research at the CERN
+    Large Hadron Collider (LHC). Due to the high collision                   B. Comparison of LUT-based DNNs and DTs
+    rate at the LHC, initial-stage data processing requires ex-                 The detailed model configurations for each method are
+    ceptional throughput to efficiently refine large volumes                 provided in the Appendix. The performance of each approach
+    of sensor data. The jet substructure classification task in-             across different datasets is analyzed as follows:
+    volves analyzing 16 substructure properties to categorize                   1) Handwritten digit recognition: For the handwritten digit
+    jets into five distinct types. The JSC dataset is further                recognition task, compared to PolyLUT, the area-delay product
+    divided into two categories based on accuracy: JSC-H                     was reduced by factors of 1.7×, 7.6×, 706.6×, 1.4×, 94.6×,
+    (high accuracy, >74%) and JSC-L (lower accuracy).                        and 140.3× by NeuraLUT, PolyLUT-Add, DWN (sm), Re-
+ 3) Network Intrusion Detection: Ultra-low-latency DNNs                      ducedLUT, AmigoLUT-LogicNet-XS (2 models), and Tree-
+    play a crucial role in cybersecurity, particularly in net-               LUT (II), respectively. DWN [16] achieved the highest accu-
+    work intrusion detection systems (NIDS), which contin-                   racy of 98.3%, the lowest LUT resource utilization, and the
+    uously monitor network traffic to identify and mitigate                  best area-delay product by training LUT-based models using
+    potential security threats. Given that fiber-optic networks              gradient-based methods, which presents the improvements of
+    can operate at speeds of up to 940 Mbps, NIDS solutions                  fully leveraging the computational capabilities of LUTs. For
+    must support high-throughput processing while ensuring                   the LUT compression method, ReducedLUT reduces the P-
+                                                                             LUT utilization by up to 11% compared to NeuraLUT. This
+                                                                                                                                13
+
+
+
+smaller reduction stems from the fact that MNIST’s L-LUT                ReducedLUT, mainly rely on sub-table decomposition
+output bitwidth is limited to two, which restricts the ability          and don’t-care term optimization but are still limited
+of ReducedLUT to separate local variations into distinct sub-           by the similarity within individual LUT patterns. Future
+tables. TreeLUT [17] demonstrated the lowest latency among              research can explore inter-layer redundancies in DNNs,
+all evaluated models while maintaining high accuracy, making            analyzing similarities across multiple LUTs to improve
+it particularly suitable for applications that require ultra-low        overall compression efficiency through logic merging or
+latency without strict resource constraints.                            partial LUT sharing.
+   2) Jet substructure classification: For the jet substructure      4) Neural Architecture Search (NAS) for LUT Optimiza-
+tagging task, compared to PolyLUT (JSC-XL), the area-delay              tion. Current LUT structure designs rely heavily on
+product was reduced by factors of 3.8×, 8.5×, 1911.5×, 5.5×,            human expertise or predefined rules, making it difficult
+12.1×, and 5673.5× by NeuraLUT, PolyLUT-Add, DWN                        to achieve optimal configurations. Future research can
+(md), ReducedLUT, AmigoLUT-NeuraLUT-S (32 models),                      leverage NAS (Neural Architecture Search) to automate
+and TreeLUT (II), respectively. Similarly, when compared to             LUT structure optimization and identify the most ef-
+PolyLUT (JSC-M Lite), the area-delay product was reduced                ficient LUT compositions. For example, FPGA-NAS
+by factors of 4.4×, 17.7×, 4769.2×, 4.7×, 448.1×, and                   [20] has demonstrated automatic CNN structure search
+56.3× by NeuraLUT, PolyLUT-Add, DWN (sm), Reduced-                      for FPGA, providing a reference for LUT-based DNN
+LUT, AmigoLUT-NeuraLUT-XS (4 models), and TreeLUT                       design automation.
+(II), respectively. DWN [16] achieved the highest accuracy           5) Scalability. While existing LUT-based DNNs are pri-
+while utilizing the fewest LUTs for both JSC-L and JSC-H.               marily applied to small-scale networks, a key future
+Notably, DWN DWN attained 71.1% accuracy with a latency                 direction is deploying Large Language Model (LLM)
+of only 0.6 ns using just 20 LUTs, demonstrating excep-                 on FPGA to expand its applications. The feasibility of
+tional efficiency. In terms of LUT compression techniques,              FPGA-accelerated LLMs hinges on both model opti-
+ReducedLUT decreased P-LUT utilization by up to 36% and                 mization and efficient hardware utilization. On the one
+39% for JSC-L and JSC-H when compared to NeuraLUT,                      hand, reducing LLM size through advanced optimization
+with minimal impact on test accuracy. TreeLUT exhibited                 techniques, such as those proposed in DeepSeek R1
+the highest area-delay product while maintaining competitive            [21], can make FPGA deployment more feasible. On
+classification accuracy and low latency with compact hardware           the other hand, minimizing FPGA resource consumption
+utilization.                                                            requires exploring FPGA-specific quantization methods,
+   3) Network intrusion detection: For the network intrusion            such as the Microscaling (MX) data format [22], which
+task, compared to PolyLUT and PolyLUT-Add, TreeLUT (II)                 has been implemented and optimized by Ebby Samson
+achieved reductions in the area-delay product by factors of             et al. [23]. Additionally, improving FPGA computational
+2.3× and 337.0×, respectively. TreeLUT (I) achieved the                 performance and designing architectures specifically tai-
+highest accuracy of 93% among all evaluated models, surpass-            lored for LLM deployment are crucial. When a single
+ing previous state-of-the-art approaches and demonstrating a            FPGA cannot accommodate LLM requirements, further
+powerful alternative to DNNs for inference acceleration on              research is needed on resource allocation and com-
+FPGAs                                                                   munication strategies across multiple FPGAs to enable
+                                                                        scalable and efficient deployment.
+                   V. F UTURE D IRECTIONS
+  Despite significant advancements in LUT-based DNNs,
+many challenges remain in this field. The following are                                   VI. S UMMARY
+potential future research directions:
+  1) Development of Advanced Mathematical Tools for                   The increasing demand for low-latency and energy-efficient
+      FPGA. Given FPGA’s highly parallel computing capabil-        DNN inference has driven the development of FPGA-based
+      ities and low power consumption, future research can ex-     accelerators, which provide a balance between reconfigurabil-
+      plore mathematical tools specifically tailored for FPGA      ity, power efficiency, and real-time performance. Traditional
+      to enhance the computational efficiency and adaptability     FPGA-based DNN implementations rely heavily on DSP
+      of bio-inspired DNNs.                                        blocks for multiply-accumulate operations, limiting scalability
+  2) Configurable and Learnable Activation Functions. Tradi-       due to resource constraints. LUT-based DNNs have emerged
+      tional DNN activation functions (e.g., ReLU, Sigmoid,        as an alternative approach, leveraging FPGA LUTs to enhance
+      Tanh) are typically fixed, whereas activation functions      computational efficiency and reduce inference latency. This
+      in biological DNNs dynamically change based on neu-          survey examines the evolution of LUT-based DNN architec-
+      rons and environmental conditions. Future research can       tures, analyzing key design methodologies, trade-offs, and
+      focus on adaptive activation functions that allow FPGA       performance optimizations. Comparative evaluations across
+      hardware to dynamically adjust their shapes based on         different application domains highlight both the benefits and
+      input distributions, thereby improving the generalization    limitations of these techniques. Future research directions are
+      ability of DNNs.                                             discussed, including advanced LUT compression strategies,
+  3) Further Compression of LUT Resources. Existing LUT            scalable architectures, and the potential application of LUT-
+      compression techniques, such as CompressedLUT and            based methods in accelerating LLMs.
+                                                                                                                                                              14
+
+
+
+                               R EFERENCES                                               J. Chen, K. Dong, K. Hu, K. Gao, K. Guan, K. Huang, K. Yu, L. Wang,
+                                                                                         L. Zhang, L. Zhao, L. Wang, L. Zhang, L. Xu, L. Xia, M. Zhang,
+ [1] J. Duarte, S. Han, P. Harris, S. Jindariani, E. Kreinar, B. Kreis,                  M. Zhang, M. Tang, M. Li, M. Wang, M. Li, N. Tian, P. Huang, P. Zhang,
+     J. Ngadiuba, M. Pierini, R. Rivera, N. Tran, and Z. Wu, “Fast inference             Q. Wang, Q. Chen, Q. Du, R. Ge, R. Zhang, R. Pan, R. Wang, R. J.
+     of deep neural networks in FPGAs for particle physics,” J. Inst., vol. 13,          Chen, R. L. Jin, R. Chen, S. Lu, S. Zhou, S. Chen, S. Ye, S. Wang,
+     no. 07, pp. P07 027–P07 027, Jul. 2018.                                             S. Yu, S. Zhou, S. Pan, S. S. Li, S. Zhou, S. Wu, S. Ye, T. Yun, T. Pei,
+ [2] M. M. H. Shuvo, S. K. Islam, J. Cheng, and B. I. Morshed, “Efficient                T. Sun, T. Wang, W. Zeng, W. Zhao, W. Liu, W. Liang, W. Gao, W. Yu,
+     Acceleration of Deep Learning Inference on Resource-Constrained Edge                W. Zhang, W. L. Xiao, W. An, X. Liu, X. Wang, X. Chen, X. Nie,
+     Devices: A Review,” Proc. IEEE, vol. 111, no. 1, pp. 42–91, Jan. 2023.              X. Cheng, X. Liu, X. Xie, X. Liu, X. Yang, X. Li, X. Su, X. Lin, X. Q.
+ [3] Y. Umuroglu, Y. Akhauri, N. J. Fraser, and M. Blott, “LogicNets: Co-                Li, X. Jin, X. Shen, X. Chen, X. Sun, X. Wang, X. Song, X. Zhou,
+     Designed Neural Networks and Circuits for Extreme-Throughput Appli-                 X. Wang, X. Shan, Y. K. Li, Y. Q. Wang, Y. X. Wei, Y. Zhang, Y. Xu,
+     cations,” in 2020 30th International Conference on Field-Programmable               Y. Li, Y. Zhao, Y. Sun, Y. Wang, Y. Yu, Y. Zhang, Y. Shi, Y. Xiong,
+     Logic and Applications (FPL), Aug. 2020, pp. 291–297.                               Y. He, Y. Piao, Y. Wang, Y. Tan, Y. Ma, Y. Liu, Y. Guo, Y. Ou, Y. Wang,
+ [4] M. Andronic and G. A. Constantinides, “PolyLUT: Learning Piecewise                  Y. Gong, Y. Zou, Y. He, Y. Xiong, Y. Luo, Y. You, Y. Liu, Y. Zhou, Y. X.
+     Polynomials for Ultra-Low Latency FPGA LUT-based Inference,” in                     Zhu, Y. Xu, Y. Huang, Y. Li, Y. Zheng, Y. Zhu, Y. Ma, Y. Tang, Y. Zha,
+     2023 International Conference on Field Programmable Technology                      Y. Yan, Z. Z. Ren, Z. Ren, Z. Sha, Z. Fu, Z. Xu, Z. Xie, Z. Zhang,
+     (ICFPT), Dec. 2023, pp. 60–68.                                                      Z. Hao, Z. Ma, Z. Yan, Z. Wu, Z. Gu, Z. Zhu, Z. Liu, Z. Li, Z. Xie,
+ [5] Y. Umuroglu, N. J. Fraser, G. Gambardella, M. Blott, P. Leong, M. Jahre,            Z. Song, Z. Pan, Z. Huang, Z. Xu, Z. Zhang, and Z. Zhang, “DeepSeek-
+     and K. Vissers, “FINN: A Framework for Fast, Scalable Binarized                     R1: Incentivizing Reasoning Capability in LLMs via Reinforcement
+     Neural Network Inference,” in Proceedings of the 2017 ACM/SIGDA                     Learning,” Jan. 2025.
+     International Symposium on Field-Programmable Gate Arrays, Feb.                [22] B. D. Rouhani, R. Zhao, A. More, M. Hall, A. Khodamoradi, S. Deng,
+     2017, pp. 65–74.                                                                    D. Choudhary, M. Cornea, E. Dellinger, K. Denolf, S. Dusan, V. Elango,
+ [6] E. Wang, J. J. Davis, P. Y. K. Cheung, and G. A. Constantinides,                    M. Golub, A. Heinecke, P. James-Roxby, D. Jani, G. Kolhe, M. Lang-
+     “LUTNet: Rethinking Inference in FPGA Soft Logic,” Apr. 2019.                       hammer, A. Li, L. Melnick, M. Mesmakhosroshahi, A. Rodriguez,
+ [7] M. Nazemi, G. Pasandi, and M. Pedram, “Energy-efficient, low-latency                M. Schulte, R. Shafipour, L. Shao, M. Siu, P. Dubey, P. Micikevicius,
+     realization of neural networks through boolean logic minimization,” in              M. Naumov, C. Verrilli, R. Wittig, D. Burger, and E. Chung, “Microscal-
+     Proceedings of the 24th Asia and South Pacific Design Automation                    ing Data Formats for Deep Learning,” Oct. 2023.
+     Conference, Jan. 2019, pp. 274–279.                                            [23] E. Samson, N. Mellempudi, W. Luk, and G. A. Constantinides, “Explor-
+ [8] B. Lou, R. Rademacher, D. Boland, and P. H. W. Leong, “PolyLUT-Add:                 ing FPGA designs for MX and beyond,” Jul. 2024.
+     FPGA-based LUT Inference with Wide Inputs.”
+ [9] M. Andronic and G. A. Constantinides, “NeuraLUT: Hiding Neural
+     Network Density in Boolean Synthesizable Functions,” in 2024 34th In-                                         A PPENDIX
+     ternational Conference on Field-Programmable Logic and Applications
+     (FPL), Sep. 2024, pp. 140–148.
+[10] O. Weng, J. Chen, M. Andronic, C. Geniesse, D. Zuberi, G. A.
+     Constantinides, N. Tran, N. J. Fraser, J. M. Duarte, and R. Kastner,
+     “Greater than the Sum of its LUTs: Scaling Up LUT-based Neural
+     Networks with AmigoLUT,” 2025.
+[11] X. Dong, Z. Yu, W. Cao, Y. Shi, and Q. Ma, “A survey on ensemble
+     learning,” Front. Comput. Sci., vol. 14, no. 2, pp. 241–258, Apr. 2020.
+[12] A. Khataei and K. Bazargan, “CompressedLUT: An Open Source Tool
+     for Lossless Compression of Lookup Tables for Function Evaluation
+     and Beyond,” in Proceedings of the 2024 ACM/SIGDA International
+     Symposium on Field Programmable Gate Arrays, Apr. 2024, pp. 2–11.
+[13] O. Cassidy, M. Andronic, S. Coward, and G. A. Constantinides, “Re-
+     ducedLUT: Table Decomposition with ”Don’t Care” Conditions,” Dec.
+     2024.
+[14] F. Petersen, C. Borgelt, H. Kuehne, and O. Deussen, “Deep Differen-
+     tiable Logic Gate Networks,” Oct. 2022.
+[15] H. C. C. Carneiro, C. E. Pedreira, F. M. G. França, and P. M. V. Lima,
+     “The Exact VC Dimension of the WiSARD n-Tuple Classifier,” Neural
+     Computation, vol. 31, no. 1, pp. 176–207, Jan. 2019.
+[16] A. T. L. Bacellar, Z. Susskind, M. B. Jr, E. John, L. K. John,
+     P. M. V. Lima, and F. M. G. França, “Differentiable Weightless Neural
+     Networks,” Dec. 2024.
+[17] A. Khataei and K. Bazargan, “TreeLUT: An Efficient Alternative to Deep
+     Neural Networks for Inference Acceleration Using Gradient Boosted
+     Decision Trees,” Jan. 2025.
+[18] Li Deng, “The MNIST Database of Handwritten Digit Images for
+     Machine Learning Research [Best of the Web],” IEEE Signal Process.
+     Mag., vol. 29, no. 6, pp. 141–142, Nov. 2012.
+[19] N. Moustafa and J. Slay, “UNSW-NB15: A comprehensive data set for
+     network intrusion detection systems (UNSW-NB15 network data set),”
+     in 2015 Military Communications and Information Systems Conference
+     (MilCIS), Nov. 2015, pp. 1–6.
+[20] M. S. Abdelfattah, L. Dudziak, T. Chau, R. Lee, H. Kim, and N. D.
+     Lane, “Codesign-NAS: Automatic FPGA/CNN Codesign Using Neural
+     Architecture Search,” in Proceedings of the 2020 ACM/SIGDA Interna-
+     tional Symposium on Field-Programmable Gate Arrays, Feb. 2020, pp.
+     315–315.
+[21] DeepSeek-AI, D. Guo, D. Yang, H. Zhang, J. Song, R. Zhang, R. Xu,
+     Q. Zhu, S. Ma, P. Wang, X. Bi, X. Zhang, X. Yu, Y. Wu, Z. F. Wu,
+     Z. Gou, Z. Shao, Z. Li, Z. Gao, A. Liu, B. Xue, B. Wang, B. Wu,
+     B. Feng, C. Lu, C. Zhao, C. Deng, C. Zhang, C. Ruan, D. Dai, D. Chen,
+     D. Ji, E. Li, F. Lin, F. Dai, F. Luo, G. Hao, G. Chen, G. Li, H. Zhang,
+     H. Bao, H. Xu, H. Wang, H. Ding, H. Xin, H. Gao, H. Qu, H. Li, J. Guo,
+     J. Li, J. Wang, J. Chen, J. Yuan, J. Qiu, J. Li, J. L. Cai, J. Ni, J. Liang,
+                                                                                                                                            15
+
+
+
+
+                                                      TABLE II
+                                             M ODEL SETUPS OF L OGIC N ETS
+
+                 Dataset          Model Name       Nodes per Layer           β       F             Exceptions
+             Jet substructure       JSC-L         32, 64, 192, 192, 16       3       4       βi = 4, βo = 7, Fo = 5
+              UNSW-NB 15            NID-L          593, 100, 100, 100        3       5           βi = 2, Fi = 7
+
+
+
+
+                                                      TABLE III
+                                              M ODEL SETUPS OF P OLY LUT
+
+              Dataset           Model Name          Nodes per Layer                  β       F        D        Exceptions
+              MNIST                HDR         256, 100, 100, 100, 100, 10           2       6        4
+          Jet substructure        JSC-XL            128, 64, 64, 64, 5               5       3        4
+          Jet substructure      JSC-M Lite              64, 32, 5                    3       4        6       βo = 7, Fo = 2
+           UNSW-NB15             NID Lite          686, 147, 98, 49, 1               2       7        4           βo = 1
+
+
+
+
+                                                      TABLE IV
+                                            M ODEL SETUPS OF P OLY LUT-A DD
+
+    Dataset          Model Name                Nodes per Layer               β       F       D                   Exceptions
+    MNIST             HDR-Add2            256, 100, 100, 100, 100, 10        2       4       3
+Jet substructure     JSC-XL-Add2               128, 64, 64, 64, 5            5       2       3                  βi = 7, Fi = 1
+Jet substructure   JSC-M Lite-Add2                 64, 32, 5                 3       2       3
+ UNSW-NB 15            NID-Add2               100, 100, 50, 50, 1            2       3       1    βi = 1, Fi = 6, βo = 2, Fo = 7
+
+
+
+
+                                                     TABLE V
+                                    M ODEL SETUPS OF N EURA LUT & R EDUCED LUT
+
+           Dataset           Model Name        Nodes per Layer           β       F       L       N        S       Exceptions
+           MNIST              HDR-5L         256, 100, 100, 100, 10      2       6       4       16       2
+       Jet substructure        JSC-2L                32, 5               4       3       4        8       2
+       Jet substructure        JSC-5L         128, 128, 128, 64, 5       4       3       4       16       2     βo = 7, Fo = 2
+
+
+
+
+                                                       TABLE VI
+                                                 M ODEL SETUPS OF DWN
+
+                   Dataset          Model Name          Layers                     Learning Rate
+                                   DWN (sm; n=2)       2x 6000          1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+                   MNIST           DWN (md; n=6)      1000, 500         1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+                                   DWN (lg; n=6)      2000, 1000        1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+                                     DWN (sm)           1x 10                1e-2(14), 1e-3(14), 1e-4(4)
+                                     DWN (sm)           1x 50                1e-2(14), 1e-3(14), 1e-4(4)
+               Jet substructure
+                                    DWN (md)            1x 360               1e-2(14), 1e-3(14), 1e-4(4)
+                                     DWN (lg)          1x 2400               1e-2(14), 1e-3(14), 1e-4(4)
+
+
+
+
+                                                      TABLE VII
+                                             M ODEL SETUPS OF A MIGO LUT
+
+Dataset              Model Name                         Nodes per Layer              β       F        Layer bit width       Layer fan-in
+                 AmigoLUT-LogicNet-XS                  1024, 1024, 128, 10           1       8          1, 1, 1, 4           8, 8, 8, 8
+MNIST        AmigoLUT-NeuraLUT (width = 16)             600, 300, 300, 10            2       4          2, 2, 2, 2           4, 4, 4, 4
+              AmigoLUT-PolyLUT (degree = 3)             600, 300, 300, 10            2       4          2, 2, 2, 2           4, 4, 4, 4
+                  AmigoLUT-LogicNet-S                   64, 32, 32, 32, 5            2       3         2, 2, 2, 2, 2        3, 3, 3, 3, 3
+           AmigoLUT-NeuraLUT-XS (width = 16)                  64, 5                  2       3             2, 2                 3, 3
+ JSC       AmigoLUT-NeuraLUT-S (width = 16)                   64, 5                  4       3             2, 2                 3, 3
+           AmigoLUT-PolyLUT-XXS (degree = 3)                  64, 5                  2       3             2, 2                 3, 3
+            AmigoLUT-PolyLUT-XS (degree = 3)                  64, 5                  2       3             2, 2                 3, 3
+                                                                                                                          16
+
+
+
+
+                                                    TABLE VIII
+                                             M ODEL SETUPS OF T REE LUT
+
+Dataset   Model Name     n estimators   max depth   eta   scale pos weight   w feature   w tree   Pipelining Parameters
+          TreeLUT (I)         30            5       0.8           -             4          3              [0,1,1]
+MNIST
+          TreeLUT (II)        30           4        0.8           -             4          3              [0,1,1]
+          TreeLUT (I)         13            5       0.8           -             8          4              [0,1,1]
+ JSC
+          TreeLUT (II)        10           5        0.3           -             8          2              [0,1,0]
+          TreeLUT (I)         40            3       0.6          0.3            1          5              [0,0,1]
+ NID
+          TreeLUT (II)        10           3        0.8          0.2            1          5              [0,0,1]
+

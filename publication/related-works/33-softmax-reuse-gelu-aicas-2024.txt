@@ -1,0 +1,321 @@
+                                                     Reusing Softmax Hardware Unit for GELU
+                                                           Computation in Transformers
+                                                                  Christodoulos Peltekis, Kosmas Alexandridis and Giorgos Dimitrakopoulos
+                                                                    Electrical and Computer Engineering, Democritus University of Thrace, Xanthi, Greece
+
+
+                                            Abstract—Transformers have improved drastically the per-
+                                         formance of natural language processing (NLP) and computer
+                                         vision applications. The computation of transformers involves
+                                         matrix multiplications and non-linear activation functions such
+                                         as softmax and GELU (Gaussion Error Linear Unit) that are
+                                         accelerated directly in hardware. Currently, function evaluation
+arXiv:2402.10118v2 [cs.AR] 16 Feb 2024
+
+
+
+
+                                         is done separately for each function and rarely allows for
+                                         hardware reuse. To mitigate this problem, in this work, we map
+                                         the computation of GELU to a softmax operator. In this way,
+                                         the efficient hardware units designed already for softmax can be
+                                         reused for computing GELU as well. Computation of GELU can
+                                         enjoy the inherent vectorized nature of softmax and produce in
+                                         parallel multiple GELU outcomes. Experimental results show
+                                         that computing GELU via a pre-existing and incrementally
+                                         modified softmax hardware unit (a) does not reduce the accuracy             Fig. 1. An encoder-only transformer layer. For instance, BERT-base [5]
+                                         of representative NLP applications and (b) allows the reduction             consists of twelve such layers.
+                                         of the overall hardware area and power by 6.1% and 11.9%,
+                                         respectively, on average.
+                                                                                                                        In this work, our goal is to leverage state-of-the-art softmax
+                                                                I. I NTRODUCTION                                     architectures and their inherent parallelism for computing
+                                            Transformers are a deep learning model used for natural                  other activation functions such as GELU (Gaussion Error Lin-
+                                         language processing [1], [2] and computer vision tasks [3].                 ear Unit). To achieve this goal, we first map the computation of
+                                         They utilize “self-attention” mechanism to process sequential               GELU to a softmax operator. Then, we show how to incremen-
+                                         input data. Transformers can process the entire input data                  tally modify a state-of-the-art softmax hardware unit to a dual-
+                                         capturing context and relevance.                                            mode unit that computes both GELU and softmax functions.
+                                            Transformer networks are composed of encoder and decoder                 Most importantly, we guarantee that the computation of GELU
+                                         blocks [4] that include mainly matrix multiplications as well as            can enjoy the inherent vectorized (parallel) nature of softmax
+                                         softmax, normalization and GELU operations. Fig. 1 depicts                  and compute multiple GELU outcomes in parallel.
+                                         a layer of an encoder-only transformer [5], [6]. The input                     To quantify the accuracy of computing GELU via soft-
+                                         embedding is first projected to Query (Q), Key (K) and Value                max, we computed inference on various BERT-based applica-
+                                         (V ) matrices through a linear transformation. Then, Q and                  tions [15]–[19] using three GELU variants. The proposed one,
+                                         K matrices are multiplied and scaled to calculate, for each                 a fully accurate one that uses floating point arithmetic and a
+                                         embedding, the importance of its neighbors. The result is                   state-of-the-art integer GELU [20]. In all cases, the proposed
+                                         passed through a softmax operator and the output is multiplied              approach achieves the same accuracy as compared to the rest
+                                         with matrix V to compute the attention matrix. To complete                  models.
+                                         self-attention the output is normalized and added to the input                 To assess hardware complexity we implemented the pro-
+                                         of the attention block. The self-attention block is followed by a           posed combined design and compared it to the integer
+                                         feed-forward block that consists of two fully-connected layers              GELU [20] assuming the same degree of available parallelism.
+                                         that are separated by a GELU activation function. Decoder and               The combined GELU-softmax hardware unit leads to more
+                                         encoder blocks follow a similar structure. Their difference is              area and power efficient designs than the ones that compute
+                                         that the decoder consists of two self-attention blocks followed             softmax and GELU separately. The savings achieved are
+                                         by a feed-forward block [4].                                                3.8%–8.4% for area and 10.7%–13.2% for power.
+                                            In transformers, the time spent for function evaluation, such
+                                         as softmax, is not negligible [7]. Therefore, to mitigate this                 II. GELU COMPUTATION VIA A SOFTMAX OPERATOR
+                                         performance overhead, transformer accelerators are equipped                   Softmax transforms a vector of N values ⃗x =
+                                         with specialized softmax hardware units [8]–[14]. Although                  [x1 , x2 , . . . , xn ] to a vector of probabilities. The ith element
+                                         the available state-of-the-art softmax hardware units adopt                 of the resulting output vector ⃗y = softmaxN (⃗x) equals
+                                         different architectures, they all share an inherently parallel
+                                         operation: They receive an input vector of data elements and                                                     exi
+                                                                                                                                     yi = softmaxN
+                                                                                                                                                 i (⃗
+                                                                                                                                                    x) = PN                            (1)
+                                         compute in parallel an output vector of probabilities according                                                              xj
+                                                                                                                                                                 j=1 e
+                                         to the definition of softmax.
+                                            This work was supported by a research grant of Siemens EDA to Democri-   In its simplest form, the first element of the output of softmax
+                                         tus University of Thrace for “HLS Research for Systems-on-Chip”.            when applied on a two-element vector [x1 , x2 ] (i.e., N = 2),
+equals                                                             A. Softmax with configurable vector width
+                                       ex1
+               softmax21 ([x1 , x2 ]) =                 (2)           Softmax (1) receives a vector of N input values and returns
+                                   e + ex2
+                                    x1
+                                                                   a vector of N probabilities. To have a stable result, the
+   GELU follows a different form and is computed via the           maximum of all elements of ⃗x is identified first and subtracted
+error function as follows [21]:                                    from the rest values of ⃗x:
+                                           
+                           1             z                                                              exi −max ⃗x
+              GELU(z) = z 1 + erf √                     (3)                      yi = softmaxN
+                           2               2                                                 i (⃗
+                                                                                                x ) = PN
+                                                                                                             xj −max ⃗
+                                                                                                                     x
+                                                                                                                                           (9)
+                                                                                                       j=1 e
+   In [21] it was shown that GELU can be approximated via
+the tanh function as follows:                                      In this way, the powers seen at each exponent exi −max ⃗x refer
+                             "r                      #!            to zero or negative values. This simplifies the approximation
+               1                2                3
+                                                   
+  GELU(z) = z 1 + tanh             z + 0.044715z        (4)        of the exponents that can be performed either through table
+               2                π                                  lookup, polynomial approximations or piece-wise linear ap-
+              q                                                    proaches.
+Setting k = π2 z + 0.044715z 3 , we get that
+                                 
+                                                                      The next step after approximating input exponents
+                             1                                    exi −max  ⃗
+                                                                             x
+                                                                           PN, is the   addition of the exponents of all input ele-
+               GELU(z) =       z 1 + tanh(k)              (5)      ments i=1 exi −max ⃗x . This can be done either using a tree
+                             2                                     of adders [8], [9], [10] or following an online approach [22],
+   Expressing tanh function in exponential form, we can write      [7] that computes this sum in parallel to the identification of
+the term in the parenthesis of (5) as follows:                     the maximum value of ⃗x needed in the first step.
+                             ek − e−k       2ek                       The last step for computing softmax involves the normal-
+         1 + tanh(k) = 1 +             =               (6)         ization of the input exponents, where each input exponent is
+                             ek + e−k    ek + e−k
+By replacing (6) in (5), we effectively replace tanh from          divided by the sum of all other exponents. This last step is
+the approximate computation of GELU (4) with a fraction of         either performed using a divider unit per vector element [7]1 ,
+exponentials:                                                      or performing computation in the logarithm domain where
+                                                                   division is turned into a subtraction [8].
+                                    ek
+                                         
+                                                                      In this work, following the architecture of [8], [9], [10], we
+                 GELU(z) = z                           (7)
+                                 ek + e−k                          perform division in the logarithm domain. Thus, we consider
+The fraction of exponentials in (7) has exactly the same           for softmax the following implementation:
+form as the first output element of softmax when applied                                                        P x −max ⃗
+                                                                                                                         x
+                                                                                                                           
+                                                                                                  xi −max ⃗
+                                                                                                          x−log  j e
+                                                                                                                     j
+
+on a two-element vector [k, −k] (see Eq. (2)). Following                yi = softmaxN i  (⃗
+                                                                                          x ) = e                               (10)
+this observation, we can compute GELU via a two-element            For each exponentiation step we adopt the piecewise linear ap-
+softmax operator as follows:                                       proximations (PWL) similar to [24]. To do this, each ex−max ⃗x
+               GELU(z) = z softmax21 [k, −k]                       is written as 2(x−max ⃗x) log2 e = 2u · 2v , where u is the integer
+                                             
+                                                       (8)
+                                                                   part of the number and v is the fraction [12], [24]. Integer
+   To minimize cost, we aim at computing the two-element           powers of 2 such as 2u are implemented as shifts, while 2v is
+softmax (i.e., softmax2 ) needed in (8) by reusing a generic       computed as an eight-piece PWL approximation on the range
+softmax hardware unit that operates on N input values              [0, 1). The coefficients are derived using [25] on the said range.
+[x1 , x2 , . . . , xn ]. This goal can be satisfied in two ways:   For computing the logarithm of the sum of exponents, we use
+   • Set x1 = k, x2 = −k, and the rest xi , with i > 2 equal       exactly the same architecture as the PWL forward logarithm
+      to the minimum possible value. Keep only the first output    converter of [26].
+      element y1 of softmax.                                          In this work, we need a configurable softmax module
+   • Modify the N -element softmax hardware operator to            that operates in two different modes. When in normal mode
+      operate independently on N/2 two-element subvectors.         softmax operates in all N input elements at once. On the
+   In this work, we follow the second approach and show how        contrary, when in GELU mode, it operates independently on
+a representative softmax hardware operator can be transformed      N/2 two-element vectors thus maximizing parallelism. To
+to N/2 independent softmax operators that each one operates        achieve this property we need to apply three incremental
+on two-element subvectors. As shown in the next Section III        changes to a softmax module that computes (10):
+this choice also simplifies the parallelization of GELU com-          1) When in normal mode, the module that identifies the
+putations.                                                         maximum of all input elements should return one output. In
+    III. C OMBINED GELU-S OFTMAX H ARDWARE U NIT                   GELU mode, the same module should return one maximum
+                                                                   element for every pair of elements (N/2 in total). This feature
+   The reuse of a softmax hardware unit for computing GELU         adds only a minimum multiplexing cost, since computing
+according to (8) requires two hardware modifications. The first    the global maximum of a vector already involves comparing
+one refers to the extra hardware needed “around” softmax for       locally all pairs of vector elements. Then, according to the
+computing k for each input and for finalizing the GELU result      chosen mode, the appropriate maximum value is subtracted
+after multiplying the input with the result of the two-element     from the input elements.
+softmax. The second one involves the modifications needed in
+softmax itself to operate in parallel and independently across       1 The number of dividers can be less than the output vector size depending
+multiple two-element vectors of the form [k, −k].                  on the output throughput requirements [23].
+                                                                             Fig. 3. The combined GELU/softmax hardware unit. When in normal mode,
+                                                                             softmax is driven by N inputs zi and produces N output probabilities. When
+                                                                             in GELU mode, half of the inputs and outputs are used to compute N/2
+                                                                             GELU outcomes in parallel.
+
+                                                                                The N/2 inputs zi , with an odd index i, are passed to a
+                                                                             datapath of multipliers and adders that computes the corre-
+                                                                             sponding values ki and −ki , respectively. Then, the N/2 two-
+                                                                             element vectors [ki , −ki ] are given to the softmax unit that
+Fig. 2. The dual-mode softmax hardware unit. Computation follows Eq. (10)    is configured to operate in GELU mode. Following (8), to
+that implements division in the logarithm domain. The extra logic required
+for supporting the dual-mode of operation is highlighted in blue.            finish the computation of each GELU(zi ), we need to multiply
+                                                                             each zi with the first output produced by softmax for each
+   2) The adder tree that computes the sum of all exponents                  two-element subvector. In this way, we are able to compute
+should return both the final sum (when in normal mode), as                   multiple GELU outcomes in parallel using extra multipliers
+well as, the N/2 sums of consecutive pairs (when in GELU                     and adders around a shared dual-mode softmax unit.
+mode). This functionality is readily available in the design,
+since any adder tree computes the sum of consecutive pairs                                     IV. E XPERIMENTAL RESULTS
+at the first level of the tree and the full-length sum at the last              The experimental evaluation is twofold: First, we explore
+level of addition.                                                           the accuracy of computing GELU using a dual-mode softmax
+   3) The computed sums are driven to separate logarithm unit.               unit in representative BERT-based applications [15]–[19]. Sec-
+In normal mode, only one logarithm unit is needed for the                    ond, we quantify the savings achieved by using the combined
+whole softmax. On the contrary, when in GELU mode, N/2                       GELU-softmax hardware unit shown in Fig. 3 relative to state-
+logarithms are computed independently. Besides necessary                     of-the-art implementations that employ independent designs
+multiplexing logic, these logarithm units are the only extra                 for GELU and a single-mode softmax unit. For all designs
+hardware needed for designing this dual-mode softmax unit.                   under comparison, we assume 16-bit fixed-point inputs with
+   To complete computation of (10) the output of each log-                   five integer bits and 32-bit integer arithmetic for all internal
+arithm unit is subtracted from the corresponding difference                  operations similar to the one employed for i-GELU in [20].
+xi − max ⃗x that is already available in both operating modes.
+At the end, to return from the logarithm domain, the result of               A. Accuracy of GELU function in BERT applications
+each subtraction is passed to a separate exponent unit.                         We evaluate the accuracy of the proposed GELU com-
+   Fig. 2 highlights the overall architecture of the dual-mode               putation by executing inference on the BERT model [5]
+softmax unit that implements the required changes (steps 1–                  using eight tasks of the GLUE dataset [27]. For comparisons,
+3). The experimental results presented in the next Section IV                we considered three transformer implementations: (a) Model
+show that the transformation of a state-of-the-art single-mode               ’FP32’ computes all operations including matrix multipli-
+softmax unit [10] to a dual-mode one, incurs only marginal                   cations and function evaluation using single-precision float-
+costs in area and power.                                                     ing point arithmetic; (b) Model ’i-GELU’ employs single-
+                                                                             precision floating point arithmetic for all parts of the trans-
+B. Computing multiple GELUs using dual-mode softmax unit                     former except for the GELU function, where computations
+   The dual-mode softmax unit allows us to compute indepen-                  are done in integer arithmetic according to [20]; (c) The
+dently the softmax of N/2 two-element vectors. We leverage                   ’Proposed’ model that employs floating point arithmetic for
+this property to compute N/2 GELU outcomes in parallel. The                  all parts of the transformer except for GELU and softmax
+organization of this combined GELU-softmax unit is depicted                  functions that are computed using the proposed combined
+in Fig. 3.                                                                   integer GELU-softmax unit.
+                                                          TABLE I
+              P ERFORMANCE OF THE APPROXIMATE GELU FUNCTIONS ON BERT MODEL FOR 8 TASKS OF THE GLUE DATASET [27].
+                                         STS2   MNLI-m MNLI-mm         QQP    QNLI     CoLA    MRPC     RTE
+                                 FP32     92.7    79.1        84.2     90.8    94.1     72.4    85.8     73.8
+                 Accuracy (%)  i-GELU     92.4    79.0        84.0     90.7    94.1     72.1    86.6     73.7
+                               Proposed   92.5    79.1        84.1     90.7    94.0     72.3    85.7     73.8
+                Mean Absolute  i-GELU    0.054   0.0824      0.094     0.098   0.064    0.076  0.1204   0.179
+                    Error      Proposed  0.0039  0.0057     0.0061    0.0083  0.0045   0.0067  0.0109  0.0154
+
+
+
+   The results gathered are depicted in Table I. In terms
+of inference accuracy the performance of all three methods
+is indistinguishable. To have a more clear insight on the
+arithmetic performance of the proposed design and ‘i-GELU’
+relative to ‘FP32’, we measured the mean absolute error of the
+outputs of the model in those two cases and compared it to
+that of ‘FP32’. In all cases, the proposed design that follows
+the original tanh approximation that is computed via softmax,
+exhibits a smaller error that ranges between 10−2 – 10−3 for
+the various applications.
+                                                                    Fig. 4. The area and power of the combined GELU-softmax unit introduced
+                                                                    in this work and the design that employs N/2 i-GELU [20] units and a state-
+B. Hardware Complexity Evaluation                                   of-the-art single-mode softmax unit [10]. The dual-mode softmax unit used
+  The hardware implementation of the proposed module has            in the proposed design is an enhanced derivative of the same single-mode
+                                                                    softmax unit.
+two goals. First, we aim at quantifying the cost of transforming
+a state-of-the-art single-mode softmax hardware unit [10] to        organization shown in Fig. 3 in each case. This unit can either
+a dual-mode one that could operate on two different vector          produce N output elements of a softmaxN operation, or it
+widths. Second, we need to assess how much hardware area            can produce in parallel N/2 GELU outcomes. To have a fair
+and power is saved when using the combined GELU-softmax             comparison, we compared this architecture with a design that
+unit relative to state-of-the-art designs that use separate hard-   uses N/2 i-GELU units [20] that compute multiple GELUs in
+ware modules for GELU and softmax.                                  parallel and one single-mode softmax unit [8], [9], [10]. The
+  All designs that are open-sourced in Github [28] were             single-mode softmax unit, used in comparisons, is the same
+implemented in C++ and synthesized to Verilog RTL using             design from which the dual-mode softmax unit, used in the
+Catapult HLS for a target clock frequency of 500 MHz driven         proposed design, was derived. By using N/2 i-GELU units,
+by a 45-nm standard-cell library. The final timing/area results     this alternative design matches the computation throughput of
+were derived from the Oasys logic synthesis tool. The power         the proposed design.
+consumption was estimated after synthesis using the PowerPro           Fig. 4 depicts the area and power of both designs under
+power analysis and optimization tool. The input data used for       comparison. For N = 8, the proposed unit requires 8.4% less
+power estimation come from traces derived by the applications       area and 10.7% less power. While for N = 32 elements, we
+examined in Section IV-A.                                           report a 3.8% decrease in area and 13.2% decrease in power.
+                                                                    In both cases, the majority of the power and area is due to
+                              TABLE II
+T HE AREA AND POWER OF A SINGLE - MODE AND A DUAL - MODE SOFTMAX
+                                                                    the softmax units used in each case. The power reductions
+                   UNIT FOR TWO VECTOR WIDTHS .                     observed are a result of the smaller dynamic power used by
+                   Area (µm2 )              Power (mW )             the datapath used ’around’ the dual-mode softmax relative to
+      N     single     dual
+                                Diff.
+                                       single   dual
+                                                        Diff.       the polynomial evaluations employed in i-GELU [20].
+            mode      mode             mode    mode
+       8   92309     100675     9.1%   13.51   13.95   3.3%
+      32   363703 403025       10.8%   57.74   58.84   1.9%                                   V. C ONCLUSIONS
+                                                                       GELU and softmax are two critical components of mod-
+   Table II depicts the area and power results of a single-mode     ern transformer architectures and their efficient acceleration
+and a dual-mode softmax unit for two input sizes, e.g., N =         in hardware is of paramount importance. In this work, we
+8 and N = 32. The results show that the hardware cost               leverage the benefits of state-of-the-art softmax architectures
+for enhancing the functionality of a state-of-the-art single-       and their inherent vector-parallel operation to design efficient
+mode softmax unit [8], [9], [10] is marginal and scales well        vector-parallel combined GELU-softmax units. This combined
+for both small and large input vector sizes. The average area       operation made possible by (a) a new mathematical transfor-
+and power overhead of adding an extra mode of operation to          mation that computes GELU using a two-element softmax
+softmax for the two examined vector sizes is 9.9% and 2.6%,         operator and additional multiplication and additions, as well
+respectively.                                                       as (b) the low-cost design of a softmax operator with config-
+   To quantify the textbfarea-power savings earned when fol-        urable vector width. The proposed combined GELU-softmax
+lowing the combined GELU-softmax architecture, we per-              hardware unit not only reduces area and power consumption
+formed the following comparison. We designed a combined             but also offers the same accuracy for representative NLP
+GELU-softmax unit for N = 8 and N = 32 following the                applications.
+                              R EFERENCES                                         [15] A. Williams, N. Nangia, and S. R. Bowman, “A broad-coverage
+                                                                                       challenge corpus for sentence understanding through inference,” in
+ [1] H. Touvron, T. Lavril, G. Izacard, X. Martinet, M.-A. Lachaux,                    Intern. Conf. of the North American Chapter of the Association for
+     T. Lacroix, B. Rozière, N. Goyal, E. Hambro, F. Azhar et al.,                    Computational Linguistics, 2018.
+     “Llama: Open and efficient foundation language models,” arXiv preprint
+     arXiv:2302.13971, 2023.                                                      [16] A. Warstadt, A. Singh, and S. R. Bowman, “Neural network accept-
+ [2] C. Raffel, N. Shazeer, A. Roberts, K. Lee, S. Narang, M. Matena,                  ability judgments,” Transactions of the Association for Computational
+     Y. Zhou, W. Li, and P. J. Liu, “Exploring the limits of transfer                  Linguistics, vol. 7, pp. 625–641, 2019.
+     learning with a unified text-to-text transformer,” The Journal of Machine    [17] R. Socher, A. Perelygin, J. Wu, J. Chuang, C. D. Manning, A. Y. Ng, and
+     Learning Research, vol. 21, no. 1, pp. 5485–5551, 2020.                           C. Potts, “Recursive deep models for semantic compositionality over a
+ [3] A. Dosovitskiy, L. Beyer, A. Kolesnikov, D. Weissenborn, X. Zhai,                 sentiment treebank,” in Intern. Conf. on Empirical Methods in Natural
+     T. Unterthiner, M. Dehghani, M. Minderer, G. Heigold, S. Gelly,                   Language Processing, 2013, pp. 1631–1642.
+     J. Uszkoreit, and N. Houlsby, “An image is worth 16x16 words: Trans-
+     formers for image recognition at scale,” in Intern. Conf. on Learning        [18] B. Dolan and C. Brockett, “Automatically constructing a corpus of sen-
+     Representations (ICLR), 2021.                                                     tential paraphrases,” in Intern. Workshop on Paraphrasing (IWP2005),
+ [4] A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez,           2005.
+     Ł. Kaiser, and I. Polosukhin, “Attention is all you need,” Advances in       [19] L. Bentivogli, P. Clark, I. Dagan, and D. Giampiccolo, “The fifth pascal
+     neural information processing systems, vol. 30, 2017.                             recognizing textual entailment challenge.” in Text Analysis Conference
+ [5] J. Devlin, M.-W. Chang, K. Lee, and K. Toutanova, “BERT: Pre-training             (TAC), 2009.
+     of deep bidirectional transformers for language understanding,” in North     [20] S. Kim, A. Gholami, Z. Yao, M. W. Mahoney, and K. Keutzer, “I-BERT:
+     American Chapter of the Association for Computational Linguistics,                Integer-only bert quantization,” in Proc. of Machine Learning Research
+     2019.                                                                             (PMLR), 18–24 Jul 2021, pp. 5506–5518.
+ [6] Z. Lan, M. Chen, S. Goodman, K. Gimpel, P. Sharma, and R. Soricut,
+     “ALBERT: A lite bert for self-supervised learning of language represen-      [21] D. Hendrycks and K. Gimpel, “Gaussian error linear units (gelus),” arXiv
+     tations,” in Intern. Conf. on Learning Representations (ICLR), 2020.              preprint arXiv:1606.08415, 2016.
+ [7] J. R. Stevens, R. Venkatesan, S. Dai, B. Khailany, and A. Raghunathan,       [22] M. Milakov and N. Gimelshein, “Online normalizer calculation for
+     “Softermax: Hardware/software co-design of an efficient softmax for               softmax,” arXiv preprint arXiv:1805.02867, 2018.
+     transformers,” in Design Automation Conference (DAC), 2021, pp. 469–         [23] G. Islamoglu, M. Scherer, G. Paulin, T. Fischer, V. J. Jung, A. Garofalo,
+     474.                                                                              and L. Benini, “Ita: An energy-efficient attention and softmax accelerator
+ [8] B. Yuan, “Efficient hardware architecture of softmax layer in deep neural         for quantized transformers,” in IEEE Intern. Symp. on Low Power
+     network,” in IEEE Intern. System-on-Chip Conference (SOCC), 2016.                 Electronics and Design (ISLPED), 2023.
+ [9] Z. Wei, A. Arora, P. Patel, and L. John, “Design space exploration for       [24] D. Zhu, S. Lu, M. Wang, J. Lin, and Z. Wang, “Efficient precision-
+     softmax implementations,” in IEEE, Intern. Conf. on Application-specific          adjustable architecture for softmax function in deep learning,” Transac-
+     Systems, Architectures and Processors (ASAP), 2020.                               tions on Circuits and Systems II: Express Briefs, vol. 67, pp. 3382–3386,
+[10] T. Tambe, C. Hooper, L. Pentecost, T. Jia, E.-Y. Yang, M. Donato,                 2020.
+     V. Sanh, P. Whatmough, A. M. Rush, D. Brooks, and G.-Y. Wei, “Edge-
+     BERT: Sentence-level energy optimizations for latency-aware multi-           [25] C. F. Jekel and G. Venter. (2019) PWLF: a python library for
+     task nlp inference,” in IEEE/ACM Intern. Symp. on Microarchitecture               fitting 1d continuous piecewise linear functions. [Online]. Available:
+     (MICRO), 2021, p. 830–844.                                                        https://github.com/cjekel/piecewise linear fit py
+[11] I. Kouretas and V. Paliouras, “Hardware implementation of a softmax-         [26] H. Kim, B.-G. Nam, J.-H. Sohn, J.-H. Woo, and H.-J. Yoo, “A 231-mhz,
+     like function for deep learning,” Technologies, vol. 8, p. 46, 2020.              2.18-mw 32-bit logarithmic arithmetic unit for fixed-point 3-d graphics
+[12] N. A. Koca, A. T. Do, and C.-H. Chang, “Hardware-efficient softmax                system,” IEEE journal of solid-state circuits, vol. 41, no. 11, pp. 2373–
+     approximation for self-attention networks,” in IEEE Intern. Symposium             2381, 2006.
+     on Circuits and Systems (ISCAS), 2023.
+[13] H. C. Prashanth and M. Rao, “Somalib: Library of exact and ap-               [27] A. Wang, A. Singh, J. Michael, F. Hill, O. Levy, and S. R. Bowman,
+     proximate activation functions for hardware-efficient neural network              “GLUE: A multi-task benchmark and analysis platform for natural
+     accelerators,” in IEEE Intern. Conf. on Computer Design (ICCD), 2022,             language understanding,” in Intern. Conf. on Learning Representations
+     pp. 746–753.                                                                      (ICLR), 2019.
+[14] J. Kim, J. Lee, J. Choi, J. Han, and S. Lee, “Range-invariant approxi-       [28] C. Peltekis, K. Alexandridis, and G. Dimitrakopoulos. (2024)
+     mation of non-linear operations for efficient bert fine-tuning,” in Design        SIMD-Softmax. [Online]. Available: https://github.com/ic-lab-duth/
+     Automation Conference (DAC), 2023.                                                SIMD-Softmax.git
+

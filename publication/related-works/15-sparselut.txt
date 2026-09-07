@@ -1,0 +1,695 @@
+                                            SparseLUT: Sparse Connectivity Optimization for
+                                              Lookup Table-based Deep Neural Networks
+                                                                                       Binglei Lou, Ruilin Wu, Philip Leong
+                                                                                  School of Electrical and Computer Engineering
+                                                                                     The University of Sydney, 2006, Australia
+                                                                             Email: {binglei.lou,ruilin.wu,philip.leong}@sydney.edu.au
+
+                                            Abstract—The deployment of deep neural networks (DNNs) on            where N is the number of inputs, xi are the inputs, wi are
+                                         resource-constrained edge devices such as field-programmable            the weights, b is a bias term and σ(·) is the activation func-
+arXiv:2503.12829v1 [cs.AR] 17 Mar 2025
+
+
+
+
+                                         gate arrays (FPGAs) requires a careful balance of latency,              tion. Lookup Table (LUT)-based DNNs (LUT-DNN) exploit
+                                         power, and resource usage while maintaining high accuracy.
+                                         Existing Lookup Table (LUT)-based DNNs, including LogicNets,            FPGA-native elements to achieve exceptional area efficiency
+                                         PolyLUT, PolyLUT-Add, and NeuraLUT, exploit native FPGA                 and latency. This is done by combining the multiplication,
+                                         resources with random sparse connectivity. This paper introduces        sum, and activation operations of Figure 1 (Equation 1 in
+                                         SparseLUT, a connectivity-centric training technique tailored for       a single LUT). Recent approaches, including LogicNets [2],
+                                         LUT-based DNNs. SparseLUT leverages a non-greedy training               PolyLUT [3], PolyLUT-Add [4], and NeuraLUT [5], introduce
+                                         strategy that prioritizes the pruning of less significant connections
+                                         and strategically regrows alternative ones, resulting in efficient      a priori weight sparsity by constraining each neuron’s fan-
+                                         convergence to the target sparsity. Experimental results show           in, F . Put another way, we constrain the weight vector W =
+                                         consistent accuracy improvements across benchmarks, including           {w1 , w2 , . . . , wN } ∈ RN to be determined a priori, sparse and
+                                         up to a 2.13% increase on MNIST and a 0.94% improvement                 have a maximum of F non-zero values (0 < F ≪ N ). To note,
+                                         for Jet Substructure Classification compared to random sparsity.        the terms sparsity and connectivity are used interchangeably
+                                         This is done without any hardware overhead and achieves state-
+                                         of-the-art results for LUT-based DNNs.                                  in this paper.
+                                            Index Terms—Dynamic Sparsity, FPGA, Neural Network,                     Weight sparsity is crucial for managing resource consump-
+                                         Lookup Table                                                            tion in LUT-DNNs as the hardware cost grows exponentially
+                                                                                                                 with F . Previous works choose the F out of N connections
+                                                                   I. I NTRODUCTION                              randomly [2–5], inherently limiting the potential of such net-
+                                            Deep neural networks (DNNs) have significantly improved              works to achieve higher accuracy. While some methods, such
+                                         our ability to solve pattern recognition problems across diverse        as post-training pruning [6–9] and sparsity optimization during
+                                         data formats, including images, video, speech, audio and                training [10–13], introduce sparsity and have proven effective
+                                         text [1]. Field-Programmable Gate Arrays (FPGAs) provide a              for conventional DNNs, they control sparsity at the model or
+                                         unique implementation platform for deploying DNNs as they               layer level and do not address the unique challenges of LUT-
+                                         enable better integration with other system components such             based neural networks with neural-level fan-in constraints.
+                                         as networks and video decoders, allow signal processing to be           This highlights a significant gap and opportunity.
+                                         combined with DNNs, and can operate with lower energy and                  SparseLUT addresses the unique challenges outlined
+                                         latency than graphics processing units, particularly in real-time       through careful selection of the non-zero wk values in Equa-
+                                         inference tasks.                                                        tion 1. Figure 2, to be elaborated in Section III, illustrates our
+                                            In an artificial neural network, the output of a neuron is           approach to training wherein active connections are gradually
+                                         given by                  X                                           modified to ultimately achieve a target fan-in of F = 2. As
+                                                                         N                                       training progresses, new connections are added to neurons
+                                                            y=σ             w k xk + b                  (1)
+                                                                         k=1                                     with fewer than F active connections (Case ①), while neurons
+                                                                                                                 with active connections exceeding F (Case ②) are deactivated.
+                                                                                                                 Over the training process, the target fan-in is achieved for all
+                                                              x1 w                                               neurons.
+                                                                  1      b                                          The main contributions of this work are as follows:
+                                                              x2 w2                   y
+                                                                         ¦       V                                  1) We introduce the first architecture for LUT-based neural
+                                                                    wN
+                                                              ...
+
+
+
+
+                                                                                                                        networks that optimizes connectivity of neuron inputs
+                                                              xN                                                        during training. It can be applied to any LUT-DNN
+                                                                                                                        without LUT or routing resource overhead as it only
+                                         Fig. 1: Neuron computation with fan-in N . LUT-DNNs typ-                       affects how the F inputs in Figure 1 are chosen.
+                                         ically select a random subset (size F ≪ N ) of the inputs.                 2) We present SparseLUT, an accompanying non-greedy
+                                         SparseLUT is a training scheme to select the inputs while                      training algorithm for sparsifying dense or sparse net-
+                                         maximizing accuracy.                                                           works. This is a modification of the Deep Rewiring
+                                                                        trainable constant
+                                                                 weight parameter   sign                             sign of T
+
+                                                                  ª w1 º     ªT1 º          ª s1 º         ªif (T1 ! 0) 1, otherwise 0 º
+                                                                  « w2 »     «T 2 »         « s2 »         «if (T 2 ! 0)
+                                                                                                                       0 1, otherwise 0 »
+                                                                  « w3 »     «T3 »          « s3 »         «if (T3 ! 0)0 1, otherwise 0 »
+                                                                  ¬« w4 ¼»   ¬«T 4 ¼»       ¬« s4 ¼»       ¬«if (T 4 ! 0) 1, otherwise 0 ¼»
+
+
+                   case ķ : number of active connections < fan-in (F=2)                                       case ĸ : number of active connections > fan-in (F=2)
+
+
+
+                      ª0 º        ª 0.4º     ª1 º      ª0º                                                        ª0 º        ª 0.4º     ª 1º     ª0º
+                      «0.6»       «0.6 »      «1 »      «1 »                                                       «0.6 »      «0.6 »      «1 »      «1 »
+                      «0 »        « 0.8»     « 1»     «0 »                                                       « 0.8»     «0.8 »      « 1»     «1 »
+                      «¬0 »¼      «¬ 0.1»¼   «¬ 1»¼   «¬0»¼                                                      «¬0.1 »¼    «¬0.1 »¼    «¬1 »¼    «¬1 »¼
+
+
+
+                                                                                                                       Ь select k4 from ݇={2,3,4}based on the
+                            Ь select k4 randomly from k={1,3,4}                                                        probabilities assigned by {T2 ,T3 ,T4}
+
+                                                                                                                       Ь deactivate k4 by applying penalty: T4 T4  H 2
+                            Ь activate k4 by setting: T4           H1                                                  ( H 2 can be considered as 0.2 here for simplicity in
+                                                                                                                       visualization)
+
+
+                      ª0 º        ª 0.4 º     ª1 º      ª0º                                                      ª0 º        ª 0.4º     ª 1º     ª0º
+                      «0.6 »      «0.6 »      «1 »      «1 »                                                      «0.6 »      «0.6 »      «1 »      «1 »
+                      «0 »        « 0.8 »    « 1»     «0»                                                       « 0.8»     «0.8 »      « 1»     «1 »
+                      «¬ H1 »¼   «¬H1 »¼     «¬ 1»¼   «¬1 »¼                                                    «¬0 »¼      «¬ 0.1»¼   «¬1 »¼    «¬0»¼
+                                                                              H 1
+
+
+
+
+Fig. 2: Example iteration showing SparseLUT adjusting neuron connections to reach a target fan-in of 2, introducing new
+ones to increase the fan-in from 1 to 2 and eliminating connections to reduce the fan-in from 3 to 2. Note the ϵ2 parameter is
+typically set to a much smaller value, requiring multiple iterations to deactivate a connection.
+
+
+     (DeepR) [11] approach where we ensure each neuron                                                                            II. BACKGROUND
+     has F inputs and relax the requirement that the number                                                A. A priori Random Sparsity DNN for LUT inference
+     of dropped and regrown connections must always match.
+                                                                                                              The top part of Figure 3 shows a generalized LUT-DNN
+  3) We evaluate our method on a diverse set of representa-
+                                                                                                           approach; a maximum of F inputs are randomly selected from
+     tive LUT-DNN models, including LogicNets [2], Poly-
+                                                                                                           N nodes of the current layer to connect to each neuron of the
+     LUT [3], PolyLUT-Add [4], and NeuraLUT [5]. Com-
+                                                                                                           next layer (only a single neuron of the next layer is demon-
+     pared to the original designs, our optimized connectivity
+                                                                                                           strated here). Additionally, the bit width of each neuron’s
+     consistently achieves superior accuracy across all evalu-
+                                                                                                           inputs and outputs are quantized as β, and the rest of the
+     ated baselines. The work in this paper is reproducible to
+                                                                                                           parameters inside the neuron transfer function are maintained
+     facilitate experimentation with our design. Source code
+                                                                                                           in full precision. Therefore, after training, the transfer function
+     and data to reproduce our results are available from
+                                                                                                           mapping an input vector [x1 , x2 , . . . , xF ] to the output node
+     Github1 .
+                                                                                                           can be implemented using βF inputs in hardware, and hence
+    ķ                                                                                   ĸ                  its implementation requires O(2βF ) LUTs in a pre-calculated
+   The remainder of this paper is organized as follows: Sec-                                               truth table.
+tion II reviews related work, including LUT-based DNNs                                                        Several LUT-DNN approaches have been proposed and are
+and deep sparsification techniques. Section III describes the                                              summarised in the bottom part of Figure 3. LogicNets [2],
+proposed method in detail, including the neuron-level spar-                                                introduced by Umuroglu et al., incorporates a sum of products
+sity optimization and non-greedy sparsification strategies.                                                and activation functions in the neuron transfer function. Tech-
+Section IV presents experimental results, showing accuracy                                                 niques to improve the accuracy of LogicNets can be split into
+and resource utilization improvements over existing methods.                                               two categories: (1) improve the representation ability of each
+Finally, Section V concludes the paper and outlines future                                                 LUT, and (2) improve the fan-in of each neuron. PolyLUT [3]
+research directions.                                                                                       and NeuraLUT [5] proposed by Andronic et al. utilize the
+                                                                                                           former approach. Specifically, PolyLUT enhanced accuracy
+                                                                                                           by introducing piecewise polynomial functions. NeuraLUT [5]
+                                                                                                           employs the network-in-network technique [14] and, therefore,
+ 1 SparseLUT: https://github.com/bingleilou/SparseLUT                                                      maps entire sub-nets to a single LUT, enabling a deeper NN
+
+
+
+                                                                                                       2
+                                                                                 After Training
+                    1
+                                         fan-in (F), word length( E )                                                          FPGA
+                    2
+                                                                                                               input                         output
+
+
+
+
+                                         Connectivity
+                    3                                                                                          wires                         wires
+                                                                                                                            pre-calculated
+
+
+
+
+                                          Random
+                    4                                             Neuron                                                      truth table
+                    5                                        Transfer Function                                 E uF                            E
+                N-1
+                           ...                                                                                                 2E uF
+                 N
+
+
+
+                            x1                                                       x1
+                                      uw1                                                                           Quant
+                           x2
+                                      uw2
+                                                   ¦       Quant
+                                                          Activation
+                                                                                     x2
+
+
+                                              (a) LogicNets                                        (b) NeuraLUT
+
+                                       x1                                                                      sub-neuron-1
+                                           uw1                                        x1            x1
+                    Expansion (D=2)
+
+
+
+
+                                                                                                         uw1
+
+
+
+
+                                                                                           (D=1)
+                                       x12                                                                        ¦
+
+
+                                                                                            PE
+               x1                                                                                                         Quant
+                      polynomial
+
+
+
+
+                                                                                      x2            x2                                       adder
+                                           uw                                                            uw2
+                                      x1 x2 2
+               x2
+                                       x2
+                                           uw3           ¦      Quant
+                                                               Activation
+                                                                                      x3            x3         sub-neuron-2            ¦       Quant
+                                                                                                                                              Activation
+                                           uw4                                                           uw3
+
+                                                                                           (D=1)
+                                       x22
+                                           uw5                                        x4
+                                                                                            PE
+                                                                                                    x4
+                                                                                                         uw4
+                                                                                                                  ¦       Quant
+
+
+                                             (c) PolyLUT                                           (d) PolyLUT-Add
+
+
+                        Fig. 3: Illustration of the generalized LUT-DNN architectures with sparse connectivity.
+
+
+and better accuracy. As the polynomial computations and sub-                                   with a pre-trained, densely connected model and perform
+nets are absorbed within the LUT, the number of entries in                                     weight removal, where unimportant weights are identified
+the lookup tables generated does not change. In contrast, the                                  and set to zero. Various approaches have been used as the
+PolyLUT-Add [4] proposed by Lou et al. can be categorized                                      removal criteria. For example, early work in 1989, Optimal
+as the latter approach, addressing the fan-in constraint of LUT-                               Brain Damage [6], removed non-salient weights as determined
+based DNNs using multiple PolyLUT neurons. The technique                                       via the diagonals of the Hessian matrix. In 1995, Thimm et
+enhances neuron connectivity by combining A PolyLUT sub-                                       al. [7] demonstrated that removing weights based on their
+neurons via addition to improve accuracy (A = 2 and poly-                                      magnitude was a simple yet effective technique. Gale et al. [8]
+nomial expansion (PE) with D = 1 is used in this example).                                     further examined alternative pruning criteria on large-scale
+It generates multiple decoupled truth tables to reduce the total                               learning of transformers trained on WMT2014 English-to-
+number of LUTs to O(A × 2βF + 2A(β+1) ) with its later                                         German and ResNet-50 trained on ImageNet. They concluded
+O(2A(β+1) ) LUTs consumed by an adder layer.                                                   that complex techniques such as L0 regularization [15] and
+                                                                                               Variational Dropout [16] achieve similar accuracy-sparsity
+B. Sparsification                                                                              trade-offs compared to magnitude-based pruning.
+  In practice for most dense DNNs, a significant fraction
+of weights are redundant and removable [9]. Research on                                          Gale et al. [8] also observed that unstructured sparse ar-
+sparsifying neural networks, known as network pruning, dates                                   chitectures learned through pruning alone cannot achieve as
+back to the late 1980s and mid-1990s. These techniques begin                                   good performance as a model trained with joint sparsification
+
+                                                        TABLE I: Summary of dynamic sparsification approaches.
+         Method                                 Training                    Drop (Prune) ↘                 Regrowth ↗               a priori fixed fan-in constrain
+       GMP [10]                          dense-to-sparse                    magnitudes                            ✗                                   ✗
+      DeepR [11]                         sparse-to-sparse                    stochastic                        random                                 ✗
+        RigL [12]                        sparse-to-sparse                   magnitudes                         gradient                               ✗
+       SRigL [13]                        sparse-to-sparse                   magnitudes                         gradient                               ✗
+    SparseLUT (ours)                         flexible                  stochastic+magnitudes                   random                                 ✓
+
+
+
+                                                                                           3
+and optimization. Thus more recent methods commence from                      •A trainable connection parameter θk ∈ R, which
+scratch rather than a pre-trained model, i.e., they (1) start                  controls both the magnitude of the connection and its
+from the original initial training conditions and (2) update                   status (active or inactive).
+connectivity by doing weight removal and weight re-growth                   • A predefined, non-trainable constant sign sk ∈
+(optional) simultaneously. This can be further divided into two                {−1, 1}, initialized randomly, which encodes the fixed
+subcategories with representatives listed in Table I: (1) The                  polarity of the connection.
+training starts with a dense model and gradually removes con-               Referring to Figure 2, we use W = {w1 , w2 , . . . , wN } ∈
+nections during training to achieve the desired sparsity [10].           RN to denote the weight vector of a neuron in Equations 1.
+(2) The training begins with a sparse model to minimize                     Algorithm 1 outlines the procedure for determining the
+training memory overhead, and during training, connections               effective weight vector for each neuron in SparseLUT. The
+are dropped and regrown during training, guided by criteria              algorithm begins with an initial weight vector W0 ∈ RN ,
+such as weight magnitudes, gradients, or stochastically [11–             where the magnitude of each element is used as the initial
+13].                                                                     value for θk . This ensures dense connectivity under the initial
+   Gradual Magnitude Pruning (GMP) [10], removes connec-                 conditions, with all connections corresponding to θk being
+tivity from a dense initial solution during training until the           non-negative. The initial sparsity of the network is determined
+desired sparsity is reached. It begins with a dense network              by the element-wise product of |W0 | and a binary sparsity
+and removes weights with the smallest magnitudes. Its sparsity           mask vector is con, where only the element Fi is set to 1, and
+decreases monotonically until the target sparsity is reached.            all other elements are set to 0. To finalize the effective weight
+   In contrast, there are approaches that employ dynamic                 vector W , an indicator function 1(·) is applied to the product
+rewiring of neural networks [11–13]. This strategy is inspired           θk ⊙ sk , controlling the active status of each connection.
+by the human brain, where the majority of brain volume
+is occupied by white matter—the network of connections                       Algorithm 1: Weight Mapping Procedure
+between neurons. In the brain, synaptic connectivity is highly                Input: Weight dimensions for W , initial fan-in Fi .
+dynamic, with the continuous formation and reorganization of             1 W0 ← Randomly initialize weights W0 from a
+synapses, particularly during learning [17–20].                             standard normal distribution with the same
+   Deep Rewiring (DeepR) [11] introduces a stochastic frame-                dimensions as W ;
+work for dynamic rewiring. At initialization, DeepR employs a            2 is con ← Generate a binary sparsity mask is con
+network with a limited number of random connections. During                 such that each output neuron is connected to Fi
+training, at each iteration, connections are removed if their               randomly chosen input neurons;
+weight updates lead to a sign change. A new connection is                3 θ ← |W0 | ⊙ is con (Compute the initial θ values as
+then randomly activated to preserve the target sparsity level.              the element-wise product);
+Our work extends this random walk mechanism, and further                 4 sign ∈ {−1, +1} Randomly initialize weight signs
+details are provided in subsequent sections. Rigged Lottery                 with uniform probability;
+(RigL) [12] removes weights with the smallest magnitudes                 5 W ← θ · sign · 1(θ > 0) (Compute the final weights,
+and regrows connections based on gradient magnitude during                  where 1(·) is the indicator function that sets negative
+training. At each iteration, the number of dropped connections              values of θ to zero);
+equals the number of regrown connections, maintaining a
+consistent sparsity level. RigL is designed to handle standard           6    return Final weight vector W
+unstructured sparsity constraints at the layer level. Structured
+RigL (SRigL) [13] extends RigL by incorporating constant
+                                                                         B. Model Training
+fan-in structured sparsity, which facilitates a compact weight
+matrix representation. Specifically, after training, the non-zero           The SparseLUT training procedure, as outlined in Algo-
+weights in each matrix exhibit a rectangular pattern. SRigL              rithm 2 is a non-greedy algorithm. Each iteration updates the
+achieves its target fan-in target on average, rather than this           connection parameters and adjusts the network’s sparsity to
+being enforced on a per-neuron basis.                                    enforce the target fan-in Fo sparsity during training.
+                                                                            At each backpropagation training step [21], only the param-
+                                                                         eters θk of active connections (θk > 0) are updated according
+                     III. M ETHODOLOGY                                   to the rule in Line 6. Given that the learning rate is η, the term
+                                                                         η ∂E(θ)
+                                                                            ∂θk represents the derivative of the error function, while
+A. Model Structure
+                                                                         ηα is regularization term (α is any regularization function).
+   Unlike conventional DNNs, which focus solely on updating              The final term, ηvk , originally introduced in DeepR [11],
+the network weights and biases, SparseLUT also incorporates              implements a random walk scheme in the parameter space.
+weight removal and regrowth under a set of predefined con-               Here, vk ∼ N (0, G2 ) denotes a noise matrix with the same
+straints. A key factor enabling this is its weight representation.       dimensions as θk , a mean of 0, and a standard deviation of G.
+We follow the approach of DeepR [11] where each connection               Following this update, any connection for which θk becomes
+k in the network is represented by two components:                       negative is deactivated.
+
+
+
+                                                                     4
+     Algorithm 2: SparseLUT Training Procedure                                   becomes negative, these connections are eliminated. This
+      Input: Target fan-in Fo , sparse-to-sparse training                        stage relaxes the strict requirement that the number of
+             starting point T , learning rate η, regularization                  dropped and regrown connections must always match,
+             coefficient α, and noise vk ∼ N (0, G2 ).                           as used in conventional regrowth approaches such as
+      Output: Feature mask M                                                     DeepR [11], RigL [12], and SRigL [13]. We will later
+                                                                                 show that this greater flexibility during training leads to
+ 1    Initialization:
+                                                                                 consistently improved accuracy.
+ 2    W ← defined in Algorothm 1;
+                                                                             2) fine-tuning phase: In the later stage of training (t ≥ T ),
+ 3 Training:                                                                     the model strictly enforces the fan-in constraint. Connec-
+ 4 for each training step t do                                                   tions are directly deactivated when |R| > 0 (Line 20).
+ 5     for all active connections k (θk > 0) do                                  This phase focuses on fine-tuning the remaining con-
+ 6         Update θk ← θk − η ∂E(θ)
+                                 ∂θk − ηα + ηvk ;
+                                                                                 nections through periodically rewiring eliminated con-
+ 7         if θk < 0 then set connection k non-active ;                          nections and selecting the same number of alternatives
+                                                                                 to maintain the fan-in constraint for each neuron.
+ 8        R ← number of active connections - Fo ;
+ 9        if R < 0 then                                                      Upon completing the training process, the final generated
+10            Select |R| non-active connections k ′ with                   output of the algorithm is formed as the feature mask M,
+                uniform probability and activate them;                     where each element Mk indicates the status of connection k
+11            Set θk′ ← ϵ1 ;                                               (Line 21).
+12        else
+13            if t < T then                                                C. SparseLUT Training Flow and Dynamics
+14                 Rank the θ values of all active connections;
+15                 Select |R| active connections k ′ with the
+                                                                                                       SparseLUT
+                    lowest rank probabilities and apply
+                    penalties;
+16                 Update θk′ ← θk′ − ϵ2 ;                                                    connectivity   dataset&model
+17            else
+18                 Rank the θ values of all active connections;                                   LUT-DNN Training
+19                 Select |R| active connections k ′ with the
+                    lowest rank probabilities and deactivate                                   Neuron to LUT Conversion
+                    them;
+20                 Set θk′ ← 0;                                                                   RTL Files Generation
+
+                                                                                                         FPGA
+21    return Feature mask M, where Mk = 1 if θk > 0,
+       otherwise Mk = 0;                                                                  Fig. 4: Workflow of SparseLUT.
+
+                                                                              Figure 4 illustrates the overall workflow of the Sparse-
+   For each neuron, the difference between the existing number             LUT framework, which can be easily applied to existing
+of active connections and the target fan-in is computed as R.              LUT-DNN designs [2–5]. SparseLUT begins with the same
+A negative R indicates that the number of active connections               DNN model configuration, ensuring compatibility with the
+is smaller than the target fan-in, prompting the activation                LUT-DNN training pipeline. It generates the connectivity
+of |R| inactive connections k ′ selected uniformly at random               feature mask M, compatible with existing LUT-DNNs, and
+(Line 10). These connections are initialized with a small value            directly replaces the random connectivity in Figure 2. The
+ϵ1 to allow them to rejoin the backpropagation process without             subsequent steps, including DNN re-training, neuron-to-LUT
+dominating the updates immediately after reactivation.                     conversion, and RTL file generation, remain unchanged, facil-
+   Conversely, a positive R means that |R| active connections              itating smooth integration and ensuring there is no additional
+need to be deactivated to meet the fan-in constraint. Different            hardware overhead.
+from approaches in Table I, SparseLUT employs a two-phase
+                                                                                                    IV. R ESULTS
+training strategy for this deactivation process:
+      1) progressive sparsification phase: During the early stages         A. Datasets
+         of training (t < T ), a small penalty term ϵ2 is subtracted          We evaluated the proposed SparseLUT design using two
+         from θk′ in each iteration (Line 16). This gradual penalty        widely adopted datasets for ultra-low latency inference. These
+         reduces the values of smaller parameters to a greater ex-         datasets align with the evaluation benchmarks of existing
+         tent, under the assumption that connections with smaller          techniques, including PolyLUT [3], PolyLUT-Add [4], and
+         weights contribute less to the neuron’s output. As θk′            NeuraLUT [5].
+
+
+
+                                                                       5
+                                                TABLE II: Setups of baseline models.
+        Dataset                Method                   Model                       Neurons per layer           β        F         D
+                            PolyLUT                 HDR                         256, 100, 100, 100, 100, 10     2        6        1,2
+        MNIST               PolyLUT-Add             HDR-Add2                    256, 100, 100, 100, 100, 10     2        4        1,2
+                            NeuraLUT                HDR-5L                        256, 100, 100, 100, 10        2        6        —
+                            PolyLUT                 JSC-XL1                         128, 64, 64, 64, 5          5        3        1,2
+           JSC
+     (high accuracy)        PolyLUT-Add             JSC-XL-Add22                    128, 64, 64, 64, 5          5        2        1,2
+                            NeuraLUT                JSC-5L1                        128, 128, 128, 64, 5         4        3        —
+                            PolyLUT                 JSC-M Lite                           64, 32, 5              3        4        1,2
+          JSC
+     (low accuracy)         PolyLUT-Add             JSC-M Lite-Add2                      64, 32, 5              3        2        1,2
+                            NeuraLUT                JSC-2L                                 32, 5                4        3        —
+  PolyLUT with D = 1 is equivenlent to LogicNets.
+  Remarks: 1 βi = 7, Fi = 2; 2 βi = 7, Fi = 1;
+
+
+
+  1) Handwritten Digit Recognition: In timing-critical sectors                               TABLE III: Sparsity Modes
+     such as healthcare, medical imaging, and real-time ob-                              Mode                 Fixed fan-in constrain
+     ject tracking, low-latency is crucial. These applications
+                                                                                    Fully Connected                    —
+     underscore the necessity for swift and accurate decision-                     Random Sparsity                     ✓
+     making, where even minimal delays can have significant                          DeepR∗ [11]                       ✓
+     repercussions. Unfortunately, there is no public dataset                      SparseLUT (ours)                    ✓
+     specialized for low-latency image classification tasks
+     so the MNIST [22] is utilized to compare our work
+     with other LUT-based DNNs. MNIST is a dataset for                    in PolyLUT. LogicNets is a special case of PolyLUT where
+     handwritten digit recognition tasks with 28 × 28 pixels              D = 1, and we utilize D ∈ {1, 2} to evaluate the performance
+     as input and 10 classes as outputs.                                  of LogicNets, PolyLUT, and PolyLUT-Add.
+  2) Jet Substructure Classification: Real-time decision-
+                                                                             The hardware evaluation is compiled using Vivado
+     making is often important for physics experiments such
+                                                                          2020.1 on the xcvu9p-flgb2104-2-i FPGA part; the
+     as the CERN Large Hadron Collider (LHC). Jet Sub-
+                                                                          Flow_PerfOptimized_high settings configured to per-
+     structure Classification (JSC) is one of its applications
+                                                                          form synthesis in the Out-of-Context (OOC) mode and
+     that requires high-throughput data processing. Prior
+                                                                          Default values were used as the Place & Route settings. All
+     works [23–26] employed neural networks on FPGA for
+                                                                          results in this section are obtained by retraining the models
+     this task to provide real-time inference capabilities. We
+                                                                          using their publicly available implementations.
+     also use the JSC dataset formulated from Ref. [24] to
+                                                                             In Step 1, we evaluate three sparse modes with a fully
+     evaluate our work, with the dataset having 16 substruc-
+                                                                          connected baseline, as shown in Table III:
+     ture properties as input and 5 types of jets as outputs.
+     FPGA-based classification in this task must be pipelined               • Random Sparsity: Reflects the approach currently em-
+     to manage a data rate of 40 MHz while ensuring the                       ployed by existing techniques [2–5].
+                                                                                     ∗
+     response latency remains under microsecond.                            • DeepR : The original DeepR [11] cannot be directly
+                                                                              applied to our problem. We have developed a revised
+B. Experimental Methodology                                                   version DeepR∗ that supports fixed fan-in, which we use
+   To evaluate the proposed SparseLUT as a general approach                   as a comparison baseline.
+for improving the accuracy of LUT-based DNNs, we tested its                 • SparseLUT: Reflects the proposed method.
+
+performance across several state-of-the-art methods, namely                  All modes follow the same training setup to ensure con-
+LogicNets [2], PolyLUT [3], PolyLUT-Add [4], and Neura-                   sistency. The AdamW optimizer [27] in PyTorch is used,
+LUT [5]. In particular we compare the effectiveness of random             and each model is trained for 300 epochs. The threshold
+connectivity versus the optimized connectivity of SparseLUT.              T is set to 240 epochs, corresponding to 80% of the total
+   The experiment comprises two steps: (1) derive the opti-               training duration. The hyperparameters ϵ1 = 10−12 and
+mized connectivity feature mask M. (2) replace the original               10−5 ≤ ϵ2 ≤ 10−4 are employed. The Fi is set to N to set
+random connectivity in the baseline models with M and                     the training starts from a dense model. The primary objective
+retrain the baselines.                                                    is to obtain the optimized sparsity pattern M. Full-precision
+   To ensure a fair comparison, the configurations and training           training is used for faster convergence and better precision
+hyperparameters in Step 2 are consistent with the baseline                in identifying critical connections. The results presented in
+setups as reported in the original papers and summarized in               this section are based on these configurations, though further
+Table II. Note that polynomial degree D = 1 and D = 2 corre-              optimization or additional training techniques may enhance
+spond to the linear and quadratic representations, respectively           performance for specific applications.
+
+
+
+                                                                      6
+                      Random                        DeepR*              SparseLUT (ours)                              Fully-Connected         0.7
+
+                                                                                                                                              0.6
+
+
+
+
+                                                                                                                                               Pixel Weight
+                                                                                                                                              0.5
+
+                                                                                                                                              0.4
+
+                                                                                                                                              0.3
+
+
+Fig. 5: Heatmaps of the average weight matrix for the first layer in three sparse modes: Random Sparsity, DeepR∗ , and
+SparseLUT, with a Fully Connected mode as a baseline.
+
+
+C. Case Study: MNIST                                                                        98      SparseLUT
+   We conducted a case study on the MNIST dataset, focusing                                         DeepR*
+                                                                                            97      Random
+on two analyses: (1) visualizing the connectivity learned by
+
+
+
+
+                                                                        Test Accuracy (%)
+SparseLUT using heatmaps to evaluate its quality and (2)
+comparing test accuracy between LUT-DNN models utilizing                                    96
+learned versus random connectivity.
+   1) Connectivity Distribution Visualization: We lack ground                               95
+truth to evaluate connectivity quality before testing its perfor-
+mance in LUT-DNNs. However, for the MNIST dataset, where                                    94
+handwritten digits typically appear centered 2 , it is reasonable                                PolyLUT        PolyLUT   PolyLUT-Add PolyLUT-Add NeuraLUT
+to expect the most important connections to concentrate in the                                    (D=1)          (D=2)       (D=1)       (D=2)
+central region.
+                                                                         Fig. 6: Test accuracy for five models with random sparsity (5
+   We adopted a fully connected model and three sparse
+                                                                         seeds), DeepR∗ , and SparseLUT.
+models (random, DeepR∗ , SparseLUT) with layer neurons
+{256, 100, 100, 100, 10}, consistent with the HDR-5L model
+from Table II. After training, we averaged the absolute values              The results show that both DeepR∗ and SparseLUT out-
+of the first-layer weight matrix |W | ∈ R784×256 along the               perform random sparsity, but the advantages of SparseLUT
+second axis and reshaped it into Wave ∈ R28×28 , aligning                are more pronounced. DeepR∗ achieves limited improvements
+with the input image dimensions.                                         over random sparsity in certain cases, such as PolyLUT
+   Figure 5 is a visualization of Wave as heatmaps. The fully            (D = 1) and PolyLUT-Add (D = 2), where its accuracy
+connected model (last sub-figure) shows higher weights con-              points overlap with the box regions of random sparsity, despite
+centrated in the central region, aligning with our assumptions.          being slightly above the mean line. In contrast, SparseLUT
+   The first three sub-figures in Figure 5 show heatmaps for             consistently delivers significant gains, exceeding the random
+sparse models, where only F = 6 elements in each row of                  sparsity range by 1.4%–2.1%. This performance gap high-
+|W | are non-zero. The random sparsity model shows a uni-                lights the effectiveness of SparseLUT’s non-greedy training
+form distribution, reflecting unstructured connectivity. DeepR∗          approach, which provides a larger parameter search space in
+exhibits a trend of concentrated central connectivity, suggest-          the early stages, allowing the model to explore a broader range
+ing meaningful adaptation to the task. SparseLUT’s heatmap               of sparsity patterns.
+more closely resembles the fully connected case, indicating
+that SparseLUT effectively learns an optimized connectivity              D. Evaluations
+pattern, prioritizing the central region in alignment with the              In this subsection, we present the performance of Sparse-
+dataset’s structure.                                                     LUT across various baseline models. The accuracy values for
+   2) Test Accuracy Analysis: Figure 6 further compares the              random sparsity are sourced from referenced papers and open-
+test accuracy of applying different connectivity patterns to five        source projects. As shown in Table IV, SparseLUT consis-
+models—PolyLUT (D = 1), PolyLUT (D = 2), PolyLUT-                        tently outperforms random sparsity configurations across all
+Add (D = 1), PolyLUT-Add (D = 2), and NeuraLUT—under                     baseline models.
+three sparsity configurations: random sparsity (boxplots with               To assess the ceiling for accuracy improvement achievable
+five seeds), DeepR∗ , and SparseLUT. For DeepR∗ and Sparse-              through optimized sparsity, we use the fully connected model
+LUT, the optimized accuracy points are plotted separately for            of LogicNets (i.e., polynomial degree D = 1) as a fair
+each model.                                                              comparison point for PolyLUT (D = 1) and PolyLUT-Add
+                                                                         (D = 1) configurations. For models with D > 2 or Neura-
+  2 The handwritten digits dataset visualization:                        LUT’s network-in-network architecture, fully connected im-
+
+
+
+                                                                    7
+                          TABLE IV: Performance comparison with accuracy reported from prior works.
+        Dataset                       Setup                     Model            Accuracy               Model            Accuracy          Dense
+                           HDR(D=1) [3]                      PolyLUT                 93.76%      SparseLUT-PolyLUT       95.89%
+                           HDR(D=2) [3]                      PolyLUT                 95.42%      SparseLUT-PolyLUT       97.13%
+                                                                                                                                           98.55%
+        MNIST              HDR-Add2(D=1) [4]                 PolyLUT-Add             95.09%      SparseLUT-PolyLUT-Add   96.52%
+                           HDR-Add2(D=2) [4]                 PolyLUT-Add             95.87%      SparseLUT-PolyLUT-Add   97.26%
+                           HDR-5L [5]                        NeuraLUT                95.20%      SparseLUT-NeuraLUT      96.96%            98.61%
+                           JSC-XL(D=1) [3]                   PolyLUT                 74.48%      SparseLUT-PolyLUT       74.65%
+                           JSC-XL(D=2) [3]                   PolyLUT                 74.94%      SparseLUT-PolyLUT       75.01%
+                                                                                                                                           75.46%
+   JSC (high accuracy)     JSC-XL-Add2(D=1) [4]              PolyLUT-Add             74.64%      SparseLUT-PolyLUT-Add   74.74%
+                           JSC-XL=Add2(D=2) [4]              PolyLUT-Add             74.98%      SparseLUT-PolyLUT-Add   75.04%
+                           JSC-5L [5]                        NeuraLUT                74.93%      SparseLUT-NeuraLUT      74.98%            75.31%
+                           JSC-M Lite(D=1) [3]               PolyLUT                 71.65%      SparseLUT-PolyLUT       72.10%
+                           JSC-M Lite(D=2) [3]               PolyLUT                 71.98%      SparseLUT-PolyLUT       72.15%
+                                                                                                                                           72.48%
+   JSC (low accuracy)      JSC-M Lite-Add2(D=1) [4]          PolyLUT-Add             71.53%      SparseLUT-PolyLUT-Add   71.96%
+                           JSC-M Lite-Add2(D=2) [4]          PolyLUT-Add             71.90%      SparseLUT-PolyLUT-Add   72.24%
+                           JSC-2L [5]                        NeuraLUT                72.01%      SparseLUT-NeuraLUT      72.95%            73.34%
+  LogicNets [2] cases are equivalent to all baselines with D = 1.
+
+
+
+plementations result in an exponential increase in parameters,
+                                                                                 300000
+rendering such implementations impractical. Consequently, the                                                              Random(LUT) 6000
+dense accuracy shown in the last column of Table IV for these                                                              SparseLUT(LUT)
+                                                                                 200000                                    Random(FF)     4000
+configurations is considered a reasonable indicator rather than                                                            SparseLUT(FF)
+                                                                               LUT
+
+
+
+
+                                                                                                                                                FF
+an upper bound.                                                                  100000                                                     2000
+   The results highlight notable differences in accuracy deltas
+(δ = Dense Accuracy - Random Sparsity Accuracy) across                                       0                                              0
+datasets and models. For MNIST, SparseLUT achieves a                                       800
+substantial accuracy boost, attributed to the large δ exceeding
+                                                                                 F_max (MHz)
+
+
+
+3%. In contrast, for most models in the JSC dataset, this δ is                             600
+much smaller—approximately 0.8%—explaining the compara-                                    400
+tively modest accuracy improvements achieved with optimized                                                                    Random
+connectivity. A notable exception within the JSC dataset is                                200                                 SparseLUT
+the JSC-2L model on NeuraLUT (last row), which exhibits                                                         Models
+a δ of 1.33%. SparseLUT significantly boosts its accuracy
+                                                                               Fig. 7: Post place & route hardware comparison between
+from 72.01% to 72.95%, likely due to the higher word length
+                                                                               models (in the same order from left to right as Table IV)
+(β = 4) of the JSC-2L model compared to the 3-bit word
+                                                                               with/without connectivity from SparseLUT.
+length (β = 3) in other JSC-M Lite models.
+   These findings reveal that SparseLUT’s effectiveness is
+closely tied to the connectivity optimization potential of
+the underlying model, as reflected in the δ between dense                      DNNs deployed on FPGAs. SparseLUT simply changes the
+and sparse configurations. This highlights the critical role of                connectivity between neurons in an FPGA implementation,
+dataset characteristics and model architecture in determining                  and incurs no LUT or routing fabric overhead.
+the extent of accuracy improvements achievable with Sparse-                       It was found that existing methods, such as LogicNets [2],
+LUT.                                                                           PolyLUT [4], PolyLUT-Add [4], and NeuraLUT [5], rely
+   SparseLUT does not alter the number of LUT entries                          on random sparse connectivity patterns, limiting their accu-
+in the generated RTL design; Figure 7 illustrates the post-                    racy potential. SparseLUT addresses this gap with a non-
+Place&Route results for area (LUTs and flip-flops (FFs)) and                   greedy training strategy that transitions from the progressive
+maximum frequency (F max) from Vivado, constrained within                      sparsification phase to fine-tuning while enforcing fixed fan-
+the same clock cycle. Notably, SparseLUT achieves similar                      in constraints. Experimental results showed that SparseLUT
+hardware consumption, and the F max comparison shows                           outperformed all baseline methods, achieving up to a 2.13%
+no speed penalty. Therefore, we conclude that the accuracy                     accuracy improvement on MNIST and 0.94% on Jet Substruc-
+improvements achieved by SparseLUT are realized without                        ture Classification. We further demonstrated that SparseLUT
+incurring additional hardware and latency overhead.                            consistently achieved better results than the state-of-the-art
+                                                                               DeepR∗ technique by relaxing the requirement that the number
+                         V. C ONCLUSION                                        of dropped and regrown connections must always match.
+   This paper presented SparseLUT, a general dynamic sparsity                  Moreover, we used the dense LogicNets baseline as a trget for
+training framework that improves the accuracy of LUT-based                     accuracy, providing a means to assess the benefits of optimized
+
+
+
+                                                                           8
+connectivity.                                                       [14] Min Lin, Qiang Chen, and Shuicheng Yan. Network
+   Future work could enhance SparseLUT by replacing its ran-             In Network. In International Conference on Learning
+dom regrowth mechanism with guided criteria, further improv-             Representations (ICLR) 2014, pages 1–10, Banff, AB,
+ing accuracy. Integrating SparseLUT with advanced features               Canada, April 2014.
+such as the polynomial degree optimization of PolyLUT and           [15] Christos Louizos, Max Welling, and Diederik P Kingma.
+the network-in-network structure of NeuraLUT during training             Learning sparse neural networks through L 0 regulariza-
+could unlock additional potential for optimized sparsity.                tion. arXiv preprint arXiv:1712.01312, 2017.
+                                                                    [16] Dmitry Molchanov, Arsenii Ashukha, and Dmitry Vetrov.
+                       R EFERENCES                                       Variational dropout sparsifies deep neural networks. In
+ [1] Yann LeCun, Yoshua Bengio, and Geoffrey Hinton. Deep                International conference on machine learning, pages
+     learning. nature, 521(7553):436, 2015.                              2498–2507. PMLR, 2017.
+ [2] Yaman Umuroglu, Yash Akhauri, Nicholas James Fraser,           [17] Anthony JGD Holtmaat, Joshua T Trachtenberg, Linda
+     and Michaela Blott. LogicNets: Co-designed neural                   Wilbrecht, Gordon M Shepherd, Xiaoqun Zhang, Gra-
+     networks and circuits for extreme-throughput applica-               ham W Knott, and Karel Svoboda. Transient and persis-
+     tions. In 2020 30th International Conference on Field-              tent dendritic spines in the neocortex in vivo. Neuron,
+     Programmable Logic and Applications (FPL), pages                    45(2):279–291, 2005.
+     291–297. IEEE, 2020.                                           [18] Dan D Stettler, Homare Yamahachi, Wu Li, Winfried
+ [3] Marta Andronic and George A Constantinides. PolyLUT:                Denk, and Charles D Gilbert. Axons and synaptic bou-
+     learning piecewise polynomials for ultra-low latency                tons are highly dynamic in adult visual cortex. Neuron,
+     FPGA LUT-based inference. In 2023 International                     49(6):877–887, 2006.
+     Conference on Field Programmable Technology (ICFPT),           [19] Alessio Attardo, James E Fitzgerald, and Mark J
+     pages 60–68. IEEE, 2023.                                            Schnitzer. Impermanence of dendritic spines in live adult
+ [4] Binglei Lou, Richard Rademacher, David Boland, and                  CA1 hippocampus. Nature, 523(7562):592–596, 2015.
+     Philip H.W. Leong. PolyLUT-Add: FPGA-based LUT                 [20] Anna R Chambers and Simon Rumpel.              A stable
+     Inference with Wide Inputs. 2024 34th International                 brain from unstable components: Emerging concepts
+     Conference on Field-Programmable Logic and Applica-                 and implications for neural computation. Neuroscience,
+     tions (FPL), pages 149–155, 2024.                                   357:172–184, 2017.
+ [5] Marta Andronic and George A Constantinides. Neura-             [21] Shiliang Sun, Zehui Cao, et al. A survey of optimization
+     LUT: Hiding Neural Network Density in Boolean Syn-                  methods from a machine learning perspective. IEEE
+     thesizable Functions. arXiv preprint arXiv:2403.00849,              transactions on cybernetics, 50(8):3668–3681, 2019.
+     2024.                                                          [22] Li Deng. The MNIST database of handwritten digit
+ [6] Yann LeCun, John Denker, and Sara Solla. Optimal brain              images for machine learning research [best of the web].
+     damage. Advances in neural information processing                   IEEE signal processing magazine, 29(6):141–142, 2012.
+     systems, 2, 1989.                                              [23] Jennifer Ngadiuba, Vladimir Loncar, Maurizio Pierini,
+ [7] Georg Thimm and Emile Fiesler. Evaluating pruning                   Sioni Summers, Giuseppe Di Guglielmo, Javier Duarte,
+     methods. In Proceedings of the International Symposium              Philip Harris, Dylan Rankin, Sergo Jindariani, Mia Liu,
+     on Artificial neural networks, pages 20–25, 1995.                   et al. Compressing deep neural networks on FPGAs
+ [8] Trevor Gale, Erich Elsen, and Sara Hooker. The state                to binary and ternary precision with hls4ml. Machine
+     of sparsity in deep neural networks. arXiv preprint                 Learning: Science and Technology, 2(1):015001, 2020.
+     arXiv:1902.09574, 2019.                                        [24] Javier Duarte, Song Han, Philip Harris, Sergo Jindariani,
+ [9] Vivienne Sze, Yu-Hsin Chen, Tien-Ju Yang, and Joel S                Edward Kreinar, Benjamin Kreis, Jennifer Ngadiuba,
+     Emer. Efficient processing of deep neural networks.                 Maurizio Pierini, Ryan Rivera, Nhan Tran, et al. Fast
+     Springer, 2020.                                                     inference of deep neural networks in FPGAs for particle
+[10] Michael Zhu and Suyog Gupta. To prune, or not to prune:             physics. Journal of Instrumentation, 13(07):P07027,
+     exploring the efficacy of pruning for model compression.            2018.
+     arXiv preprint arXiv:1710.01878, 2017.                         [25] Claudionor N Coelho, Aki Kuusela, Shan Li, Hao
+[11] Guillaume Bellec, David Kappel, Wolfgang Maass, and                 Zhuang, Jennifer Ngadiuba, Thea Klaeboe Aarrestad,
+     Robert Legenstein. Deep rewiring: Training very sparse              Vladimir Loncar, Maurizio Pierini, Adrian Alan Pol, and
+     deep networks. arXiv preprint arXiv:1711.05136, 2017.               Sioni Summers. Automatic heterogeneous quantization
+[12] Utku Evci, Trevor Gale, Jacob Menick, Pablo Samuel                  of deep neural networks for low-latency inference on the
+     Castro, and Erich Elsen. Rigging the lottery: Making all            edge for particle detectors. Nature Machine Intelligence,
+     tickets winners. In International conference on machine             3(8):675–686, 2021.
+     learning, pages 2943–2952. PMLR, 2020.                         [26] Farah Fahim, Benjamin Hawks, Christian Herwig, James
+[13] Mike Lasby, Anna Golubeva, Utku Evci, Mihai Nica, and               Hirschauer, Sergo Jindariani, Nhan Tran, Luca P Carloni,
+     Yani Ioannou. Dynamic Sparse Training with Structured               Giuseppe Di Guglielmo, Philip Harris, Jeffrey Krupa,
+     Sparsity. arXiv preprint arXiv:2305.02299, 2023.                    et al. hls4ml: An open-source codesign workflow to
+
+
+
+                                                                9
+     empower scientific low-power machine learning devices.        Martin Raison, Alykhan Tejani, Sasank Chilamkurthy,
+     arXiv preprint arXiv:2103.05579, 2021.                        Benoit Steiner, Lu Fang, Junjie Bai, and Soumith Chin-
+[27] Adam Paszke, Sam Gross, Francisco Massa, Adam Lerer,          tala. PyTorch: An Imperative Style, High-Performance
+     James Bradbury, Gregory Chanan, Trevor Killeen, Zem-          Deep Learning Library. In Advances in Neural Informa-
+     ing Lin, Natalia Gimelshein, Luca Antiga, Alban Des-          tion Processing Systems 32, pages 8024–8035. Curran
+     maison, Andreas Kopf, Edward Yang, Zachary DeVito,            Associates, Inc., 2019.
+
+
+
+
+                                                              10
+

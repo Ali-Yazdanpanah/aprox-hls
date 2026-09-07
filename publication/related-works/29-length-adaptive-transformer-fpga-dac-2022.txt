@@ -1,0 +1,687 @@
+                                                 A Length Adaptive Algorithm-Hardware Co-design of
+                                             Transformer on FPGA Through Sparse Attention and Dynamic
+                                                                     Pipelining
+                                              Hongwu Peng1,+ , Shaoyi Huang1,+ , Shiyang Chen2 , Bingbing Li1 , Tong Geng3 , Ang Li3 , Weiwen
+                                                               Jiang4 , Wujie Wen5 , Jinbo Bi1 , Hang Liu2 and Caiwen Ding1
+                                                                                             + These authors contributed equally.
+                                                1 University of Connecticut, USA. 2 Stevens Institute of Technology, USA. 3 Pacific Northwest National
+
+                                                                Laboratory, USA. 4 George Mason University, USA. 5 Lehigh University, USA.
+arXiv:2208.03646v2 [cs.LG] 20 Aug 2022
+
+
+
+
+                                                       1 {hongwu.peng, shaoyi.huang, bingbing.li, jinbo.bi, caiwen.ding}@uconn.edu, 2 {schen94, hliu77}@stevens.edu,
+                                                                        3 {tong.geng, ang.li}@pnnl.gov, 4 wjiang8@gmu.edu, 5 wuw219@lehigh.edu
+
+                                                                                                                                                                                    Self-attention: Linear    Self-attention: MatMul
+                                         ABSTRACT                                                                       LayerNorm
+                                                                                                                                                            Linear transformation   Self-attention: Scale     Self-attention: Masking
+
+
+
+
+                                                                                                                                            Feedforward
+                                                                                                                                                                                    Self-attention: Softmax   Self-attention: MatMul
+                                                                                                                    Linear transformation                                           Self-attention: Linear    Other: 2xLayerNorm
+                                         Transformers are considered one of the most important deep learn-                                                             MatMul
+                                                                                                                                                                                    Other: 2xLinear           Other: Activation
+                                                                                                                        Activation
+                                         ing models since 2018, in part because it establishes state-of-the-art                                              SoftMax
+                                         (SOTA) records and could potentially replace existing Deep Neural          Linear transformation
+                                                                                                                                                             Masking
+                                         Networks (DNNs). Despite the remarkable triumphs, the prolonged                LayerNorm
+                                         turnaround time of Transformer models is a widely recognized                                                         Scale
+
+                                         roadblock. The variety of sequence lengths imposes additional com-            Self-attention
+                                                                                                                                                             MatMul
+                                         puting overhead where inputs need to be zero-padded to the max-                                                     Q       K        V
+                                                                                                                           Input                            Linear transformation
+                                         imum sentence length in the batch to accommodate the parallel
+                                         computing platforms. This paper targets the field-programmable           (a) Encoder workflow                    (b) Self-attention workflow (c) Time consumption breakdown
+                                         gate array (FPGA) and proposes a coherent sequence length adap-          Figure 1: The architecture of a four-head encoder. The
+                                         tive algorithm–hardware co-design for Transformer acceleration.          time consumption is measured on for TensorRT [15] on
+                                         Particularly, we develop a hardware-friendly sparse attention oper-      WikiText-2 dataset [16], where the input sequence has 128
+                                         ator and a length-aware hardware resource scheduling algorithm.          tokens.
+                                         The proposed sparse attention operator brings the complexity of          Briefly, one encoder takes the word embeddings of a sequence as in-
+                                         attention-based models down to linear complexity and alleviates          put. These embeddings pass through the self-attention mechanism
+                                         the off-chip memory traffic. The proposed length-aware resource          to produce an attention matrix. This matrix is fed through layer
+                                         hardware scheduling algorithm dynamically allocates the hardware         normalization, linear transformation, and activation operations to
+                                         resources to fill up the pipeline slots and eliminates bubbles for       derive the output. Various Transformer model variants often stack
+                                         NLP tasks. Experiments show that our design has very small ac-           different numbers of encoders and decoders together [3]. The bad
+                                         curacy loss and has 80.2 × and 2.6 × speedup compared to CPU             news is that the time consumption of a single encoder in Fig. 1
+                                         and GPU implementation, and 4 × higher energy efficiency than            could easily reach 100s of 𝜇s, which is ∼10× slower than a typical
+                                         state-of-the-art GPU accelerator optimized via CUBLAS GEMM.              CNN model. Of such a long latency, around 60% of the time is spent
+                                         KEYWORDS                                                                 in the self-attention workflow. According to our preliminary study,
+                                                                                                                  the time consumption ratio of self-attention is projected to climb if
+                                         Transformer, Attention, BERT, Length adaptive, FPGA                      the number of tokens in the input sequence increases, especially in
+                                                                                                                  the NLP field [8] further. There exist several initial attention-aware
+                                         1   INTRODUCTION                                                         optimization attempts, such as sparse attention [9] and attention
+                                         Transformers are considered as one of the most important deep            approximation [10–14], to leverage runtime approximations or do-
+                                         learning models since 2018 [1], in part because it could potentially     main knowledge, i.e., tokens only attend their nearby tokens & a
+                                         replace existing Deep Neural Networks (DNNs), such as Convo-             few sampled tokens as the summary of the sentence instead of at-
+                                         lutional Neural Networks (CNN) and Recurrent Neural Networks             tending all tokens. However, these explorations, unfortunately, fall
+                                         (RNN) [2]. By leveraging self-attention [3], Transformers have es-       short by either lacking generality or high computation overheads.
+                                         tablished state-of-the-art (SOTA) records (beyond human level) in           To make it worse, Transformer brings the challenge of a wide
+                                         various fields. Using computer vision as an example, CNNs were the       variety of input lengths, where inputs need to be zero-padded to the
+                                         first choice previously [4]; but nowadays, Transformer is gradually      maximum sentence length in the batch to accommodate the parallel
+                                         becoming the potential alternative, both from theoretical demon-         computing platforms such as GPU and Field-Programmable Gate
+                                         stration and empirical explorations, e.g., [2, 5–7].                     Array (FPGA) [17]. By nature, RNN-based models, e.g., GRU and
+                                             Despite the remarkable triumphs, the prolonged turnaround            LSTM, process the inputs sequentially. Thus, the inputs could be
+                                         time of Transformer models is a widely recognized roadblock that         divided into unified fixed-length sub-inputs and processed indepen-
+                                         concerns real-world applications. Fig.s 1(a) and (b) depict the archi-   dently. Transformers leverages parallel processing and therefore
+                                         tecture of one encoder a.k.a. the building block for Transformers.       cannot enjoy the benefit of fixed-length sub-inputs. Existing works
+                                                                                                                          Peng and Huang, et al.
+
+
+on sequence length standardization fall into two categories. The       tokens, to reduce computation and memory consumption during
+first one is padding or truncation, which forces the sequence length   self-attention computation. Such design requires a pre-determined
+to be the same. It leads to enormous computation overhead due to       attention mask that lacks generality.
+the unnecessary computation of the padding part. The second cate-         Approximation-based attention leverages runtime approxima-
+gory divides a sequence batch into micro-batches (padding within       tions to derive sparse attention which faces non-trivial overheads.
+the micro-batch) to mitigate the computation overhead. However,        BP-Transformer [10] and Reformer [11] convert the self-attention
+the various and irregular sequence length undermines overall per-      computation into a nearest neighbor search problem and use either
+formance and throughput at the inter micro-batch level. Together       tree-based search, Locality Sensitive Hashing (LSH), or low-rank
+with the prolonged turnaround time, achieving fast and efficient       approximationto find similar tokens for attention. A3 [12] embraces
+Transformer models becomes a grand challenge.                          architecture innovation to estimate the closeness between tokens.
+    Across all the popular hardware, e.g., CPUs, GPUs, FPGAs, and      However, the estimation process still requires full access to original
+Application-Specific Integrated Circuits (ASICs), FPGAs strike an      matrices and does not alleviate memory bottleneck for attention
+effective balance among massive parallelism, high energy efficiency    computation according to SpAtten [13]. ELSA [14] uses LSH dis-
+and short development cycle, hence lend themselves as the top          tance for attention rank approximation, but it again suffers signifi-
+choice to expedite the Transformer architecture. In this paper, we     cant overheads for LSH.
+believe that the ideal Transformers acceleration should have a co-     Sequence length standardization. TensorRT [15] utilized the
+herent algorithm–hardware co-design. We believe that (i) Trans-        padding and truncation [17] to standardize the sequence length
+formers should have their dedicated efficient algorithm de-            for parallel computing. It makes the hardware design regularized
+signs. Since self-attention cares more about the value relativity      but leads to enormous computation overhead due to the unneces-
+of all the attention scores than the absolute value of any specific    sary computation of the zero-padding part. TurboTransformer [20]
+attention score, we propose an efficient scheme to exploit two         divided a batch into micro-batches with similar lengths; however,
+different self-attention approximations adaptively. Note, our ap-      within the micro-batch, it still required maximum sequence length
+proximation mechanisms are quantization-based designs that are         padding. To make things worse, when we implement this method
+not only computation-efficient but also hardware-friendly. We also     on FPGA, it introduces significant pipeline bubbles.
+think that (ii) Transformers should efficiently support vari-
+ous sequence length inputs. For instance, SQuAD v2.0 [8] has           3 SPARSE ATTENTION ALGORITHM
+an average and maximum sequence length of 171 and 975, respec-         3.1 Overview
+tively. When padding the sequence with 975, it causes 5.7× compu-      Approximation-based attention leverages run-time approximations
+tational and memory bandwidth overhead on average. The inputs          to derive sparse attention which faces non-trivial overheads. BP-
+are sorted and processed according to the order of length. Com-        Transformer [10] and Reformer [11] convert the self-attention com-
+pared to existing works, we achieve 4 × higher energy efficiency       putation into a nearest neighbor search problem and use either
+than GPU accelerator optimized through CUBLAS GEMM routine             tree-based search, Locality Sensitive Hashing (LSH), or low-rank
+[18, 19] with small accuracy loss, and comparable energy efficiency    approximation to find similar tokens for attention. A3 [12] embraces
+compared to ASIC accelerator designs [12, 13]. Our contributions       architecture innovation to estimate the closeness between tokens.
+are:                                                                   However, the estimation process still requires full access to original
+    • We propose sparse attention which is computation-efficient       matrices and does not alleviate memory bottleneck for attention
+      and hardware-friendly to reduce the need for computational       computation according to SpAtten [13].
+      resources and memory bandwidth.                                     We propose to compute sparse self-attention via rapid attention
+    • We propose a sequence length adaptive design to allocate         rank approximation and sparse attention computation. We firstly
+      coarse pipeline stages dynamically to eliminate pipeline bub-    quantize the full precision Q and K into low bits representation, i.e.,
+      bles and achieve the highest possible throughput under dif-      1 bit or 4 bits. Then we conduct matrix multiplication on quantized
+      ferent sequence length inputs.                                   value and get the Top-𝑘 candidates index. At last, we conduct full
+    • Transformer exhibits a highly skewed distribution of compu-      precision sparse attention computation based on Top-𝑘 candidates.
+      tation complexity among the operators. We further develop        The algorithm reduces the attention complexity from 𝑂 (𝑛 2 )
+      a loop fusion to orchestrate the multiple attention operators    to 𝑂 (𝑛), where 𝑛 is sequence length.
+      and re-arrange various Transformer computations to en-
+      hance temporal locality and efficient hardware design with       3.2    Sparse Attention Via Q & K Quantization
+      finer granularity.                                               In self-attention, the input is transformed into three matrices Q,
+2   RELATED WORK                                                       K and V. Then Q and K are multiplied to arrive at S = Q · K𝑇 ,
+                                                                       where each element in the resultant matrix is an attention score. A
+Attention-aware Optimization. We also notice several recent            row of attention scores in S represent the dot-product between a
+attention-aware optimization attempts, such as sparse attention [9]    row vector in Q and all row vectors in K respectively. Step 0 in
+and attention approximation [10–14], which unfortunately fall short    Fig. 3 illustrates one row of Q multiplying with K, where q is one
+by either lack of generality or high computation overheads. Partic-    row in matrix Q. Subsequently, we perform a softmax operation
+ularly, sparse attention mechanisms [9] leverage domain knowledge,                               exp(qk𝑖 )
+i.e., tokens only attend their nearby tokens and a few sampled         on S, which is S𝑖 = Í4              , i.e., step 1 in Fig. 3. The key
+                                                                                                𝑗 =1 exp(qk 𝑗 )
+tokens as the summary of the sentence instead of attending all         observation is: since softmax is a normalization method, it is the
+A Length Adaptive Algorithm-Hardware Co-design of
+Transformer on FPGA Through Sparse Attention and Dynamic Pipelining
+
+       HBM(PC0-31)
+          Xin Wq |Wk|Wv                                 Stage 1: Linear Transformation (MatMul (MM) | Attention                                 headi
+                                                                                                                                                  …
+
+
+
+
+                                                                                                                                                                                                     Stage 3: Feedforward (FdFwd) (MM Unit)
+                                                                     candidate pre-selection (At-Sel)
+      MatMul (MM) Unit                                                                                                                         head2
+       Input Data Buffer                                                           FIFO                                                                                                                                                                 Working
+
+
+
+
+                                                                                         Comptr
+                                                                                                                                              head1
+        Buf0      Buf1                                            +                                                                                                Stage 2.2 Stage 2.3                                                                     Idle
+                                                                                                                    FIFO                      Stage 2.1
+          Cross Bar                                                                                                                                                    LUT
+                                                                                FIFO                                                           Qrow1
+
+
+
+
+                                                                                              Comptr
+                                                                       +
+
+
+
+
+                                                                                                                             Comptr
+                                                                               FIFO                                  FIFO                                                                                                                             MM | At-Sel Idle
+
+
+
+
+                                                                                                Comptr
+                                                                                                                                                                     1 ex
+                                                             ++
+
+
+
+
+                                                                                                                                                                                           MM Unit
+                                                                                                                                                              MM Unit
+      × × × ×     × × × ×
+                            V   Bits Seletor
+                                                                                  FIFO
+                                                                                                                   FIFO
+                                                                                                                     FIFO
+                                                                                                                                                                                                                                                        StateMM
+              ...                                                                                                 FIFO                                                                                                                        Start
+
+
+
+
+                                                                                                  Comptr
+                                                                  +
+
+
+
+
+                                                                                                                                                                                  buffer
+        + +         + +
+         +           +                         Buffer                                                                                          Ks1                                                                                                    Idle     At-Comp
+                                                                  ++
+
+
+
+
+                                                                                                                                  Comptr
+          Tiled PEs         K                                                                                      FIFO
+
+
+
+
+                                                                                                                                                     buffer
+                                                                                                                                    Comptr
+                                                                                    FIFO                          FIFO
+                                                                                                                     FIFO                                                                                                                     End             StateAtten
+          Cross Bar                                                                                                                                                     ∑
+                            Q                                                   FIFO                              FIFO                                                      1/x
+
+
+
+
+                                                                                                       Comptr
+                                                                                                                                               Vs2
+                                                             ++
+                                                                               FIFO                               FIFO                                                                                                                                FdFwd StateFF
+
+
+
+
+                                                                                                         Comptr
+       Buf0      Buf1
+                                                                                  FIFO                            FIFO
+                                                                                                                  FIFO                                         Loop fusion
+      Output Data Buffer                                                         FIFO
+                                                                                                                                             Stage 2: Attention computation (At-Comp)
+                                                                       (a)                                                                                                                                                                                  (b)
+                                                                  Figure 2: (a) Sparse attention on FPGA; (b) State machine.
+                                   qk qk qk qk
+    q 0.41 1.09 0.11 𝐐 0
+                                  1.17 0.30 1.05 -0.83
+                                                        Softmax S       S    S S
+                                                                  0.41 0.17 0.37 0.05
+                                                                                                                            4         HARDWARE ACCELERATOR DESIGN AND
+    k 0.66 1.88 0.11 𝐐 ⋅ 𝐊 𝐓                                1
+    k -1.95 1.13 1.41                                                                                                                 SCHEDULING ALGORITHM
+    k 1.48 1.33 0.41 𝐊 𝟏⁄ 𝐝
+    k -1.24 -0.85 -2.08                                                                                                     The proposed quantization-based sparse attention system design
+                           q′    3 7 1 𝐐′                   (qk )′(qk )′(qk )′ (qk )′                                       is more fit on FPGAs than general-purpose processors because
+            2              k′    2 5 7            𝐐′ ⋅ 𝐊′𝐓 48       10    41 -29
+        4-bit Quantization k′   -5 3 4 𝐊′             3                                                                     the latter are instruction-driven architecture. At the same time,
+                           k′    4 4 1
+                           k′   -3 -2 -6
+                                                                                                                            FPGAs are data-driven architecture that avoids instruction fetch
+                                                   Top-k rank & Select 4
+                                                                                                                            and related memory access. When compared to the popular GPU
+      S S       S    S     Softmax qk qk          𝐐 ⋅ 𝐊 𝐓 ⁄ 𝐝 k 0.66 1.88 0.11
+     0.53 0 0.47 0            6
+                                     1.17 1.05
+                                                        5     k 1.48 1.33 0.41
+                                                                                                                            accelerators, FPGAs excel for the following reasons: (1) The on-chip
+                                 : original attention computation                                                           memory capacity of FPGAs is much higher (360×) than that of GPUs
+    Figure 3: Candidate selection from quantized result.                                                                    (i.e., 35 MB in Xilinx Alveo U200 vs. 96 KB in V100). The FPGA
+                                                                                                                            on-chip memory features its high memory bandwidth (31 TB/s) and
+                                                                                                                            low access latency (single clock cycle), enabling higher throughput
+                                                                                                                            and lower latency design [21–28]. With more on-chip memory
+                                                                                                                            size, we can achieve a better computation to communication (CTC)
+                                                                                                                            ratio for the same operations, i.e., matrix multiply and matrix add.
+value relativity of all the attention scores, as opposed to the absolute                                                    (2) FPGA provides more design opportunities on fine-grained and
+value of any specific attention score, that matters.                                                                        coarse-grained pipelining and loop fusion techniques. We can have
+   We propose to quantize Q and K from the full-precision repre-                                                            better data locality optimization, and design space freedom on
+sentation (usually 32-bit floating-point) into a low-precision integer                                                      FPGA through polyhedral analysis and proper loop reschedule. (3)
+representation. Because both quantization and exponential opera-                                                            FPGAs are more power-efficient, and therefore more suitable for
+tions used in softmax are monotonically increasing operators, the                                                           resource-constrained scenarios.
+quantized results maintain the order of attention scores. We use our                                                            The FPGA platform enables better intra-attention coarse grain
+fast quantized matrix multiplication to extract dominant attention                                                          pipelining design and leaves more freedom on FPGA resource allo-
+values. Afterward, we perform accurate attention computation only                                                           cation. The commonly used way for NLP tasks with variable length
+for dominant attention scores. The design is depicted in Fig. 3.                                                            inputs is to unify input sequence to a fixed length through padding
+   Particularly, we first find out the suitable scaling factor 𝑀 for                                                        and cutting. However, length padding introduces unnecessary over-
+                                                                  3
+the given tensor to quantization, then perform 𝑥 ′ = 𝑟𝑜𝑢𝑛𝑑 ( 2|𝑀−1| 𝑥),                                                     head, and length cutting leads to information loss. To accelerate
+                                                                                                                            the NLP tasks with variable sequence length, we propose sequence
+which casts all the floating point values into a desired integer. For
+                                                                                                                            length adaptive Transformer hardware design on the FPGA plat-
+example, the scaling factor 𝑀 of K in Figure 3 is 0.77, so each ele-
+                               3 −1                                                                                         form and the corresponding hardware scheduling algorithms to
+ment is be multiplied with 20.77    and rounded to the nearest integer.                                                     optimize the coarse-grained stage throughput. Compared to com-
+We follow a similar procedure to quantize q into q’. Subsequently,                                                          monly used padding and cutting methods, our proposed method
+we again use a look-up table to perform the multiplication. For                                                             has higher hardware throughput and less information loss.
+instance, if we multiply two 4-bit integers, the look-up table only
+needs 256 entries. We can easily estimate the multiplied value. At                                                          4.1              Sparse Attention Accelerator Design
+the end of step 2 , we derive the Q ′ · K ′𝑇 . As the examples indicate,
+                                                                                                                            We break down the original single Transformer Encoder stage
+the quantized results keep the same rank and distribution compared
+                                                                                                                            pipeline into three coarse-grained pipelines and overlap their exe-
+with their full-precision counterpart.
+                                                                                                                            cution time by inserting buffers for each concatenated pipeline pair,
+   We conduct Top-𝑘 sort and select the Top-𝑘 ranked attention
+                                                                                                                            as shown in Fig. 2(a). Stage 1 contains the linear transformation
+scores for exact matrix multiplication, which derives more accurate
+                                                                                                                            (using MatMul (MM)) and quick attention approximations (a.k.a,
+softmax values. This is faster than the original design because we
+                                                                                                                            pre-selection) (At-Sel) hardware. The MM result is directly fed into
+only need to compute Top-𝑘 attention scores. In step 4 in Fig. 3,
+                                                                                                                            the bits selector hardware for ultra-low bit quantization. The result
+we select Top-2 element 𝑘 1 and 𝑘 3 to perform matrix multiplication
+                                                                                                                            is stored in the on-chip buffer for candidate pre-selection computa-
+and softmax, which is used as an approximation of the result of
+                                                                                                                            tion (utilizing LUT hardware for approximate distance calculation).
+self-attention. Subsequently, we will perform full-precision Q · K𝑇
+                                                                                                                            The approximate distance output and address are then fed to the
+for the selected attention scores at 5 and final softmax at step 6 .
+                                                                                                                                                                                Peng and Huang, et al.
+
+
+                          Load buffer       Loop fusion (p = 1)
+
+
+
+
+                                                                  clk15
+                                                                  clk16
+   Ks 0.4 0.2 0.7 0.9
+
+
+
+
+                                                                  ……
+                                                                  ……
+                                                                  ……
+                                                                  ……
+                                                                  ……
+                                                                  clk1
+                                                                  clk2
+        0.5 0.6 1.1 0.7
+                                                                                                      Algorithm 1: Encoder coarse-grained Stage Allocation.
+                    Qrowi 0.1 0.7 0.5 0.3
+        1.3 0.5 0.7 0.8                Loop 1: Srowi, 1=0.04      3       X X X                         Input: Encoder operator graph 𝐺 = (𝑉 , 𝐸) , Encoder operator weight set 𝑊 (𝑉 , 𝑠𝑎𝑣𝑔 ) ,
+                        Loop fusion    Loop 2: Srowi, 2=0.05          3        X X X                           and Encoder priority set 𝑃 (𝑉 , 𝑠𝑎𝑣𝑔 ) ;
+      for i = 1 to Ks.dim2:            Loop 3: Srowi, 3=0.13                                            Output: operator subgraph of each Encoder computation stage 𝐺𝑘 = (𝑉𝑘 , 𝐸𝑘 ) ;
+
+
+
+
+                                                                           ……
+       for j = 1 to Ks.dim1:           Loop 4: Srowi, 1=0.18                                            Traverse 𝐺 = (𝑉 , 𝐸) and compute priority set 𝑃 (𝑉 , 𝑠𝑎𝑣𝑔 ) for the Encoder;
+   #pragma HLS PIPELINE II = 1         Loop 5: Srowi, 2=0.47                                            𝑘 ← 1, 𝑁 (𝑉 ) ← {1 }, 𝐺 1 ← 𝑣1 ; // add a operator to a new stage
+
+
+
+
+                                                                                ……
+   #pragma HLS UNROLL factor = p Loop 6: S                                                              foreach 𝑣𝑖 ∈ V in decreasing order of 𝑃 (𝑣, 𝑠𝑎𝑣𝑔 ) do
+                                                rowi, 3=0.48
+                                  T
+         Srowi, j += Qrowi, iꞏKs j, i                                                                        foreach 𝑁 ′ (𝑣 𝑗 ) ∈ 𝐺𝑘 do
+                                       Loop 7: Srowi, 1=0.53
+
+
+
+
+                                                                                     ……
+                                                                                                                                             𝑊 (𝑣 𝑗 ,𝑠𝑎𝑣𝑔 )
+         if i == Ks.dim2               Loop 8: Srowi, 2=1.02                                                         𝑁 ′ (𝑣 𝑗 ) ← 𝑁 (𝑣 𝑗 ) · ⌈ 𝑊 (𝑣 ,𝑠      ⌉;
+             Srowi, j ꞏ =𝟏/ 𝐝                                                                                                                    𝑖 𝑎𝑣𝑔 )
+                                       Loop 9: Srowi, 3=0.83                                                  end
+             Srowi, j = mask(Srowi, j) Loop 10: Srowi, 1= 1.5              3        2 4 5.1                   if resource constraints are satisfied then
+             Srowi, j = eSrowi, j      Loop 11: Srowi, 2= 1.8                   3        2 4 5.1                    𝐺 𝑗 ← 𝑣 ; // add a operator to current stage
+    Srowi 1.5 1.8 0.0     Store buffer Loop 12: Srowi, 3= 0.0                        3     2 4 5.1                  𝑁 (𝑉 ) ← 𝑁 ′ (𝑉 ) ; // update operator parallelisms
+                                                                                                              else
+         Figure 4: An attention kernel fusion example.                                                              𝑘, 𝐾 ← 𝑘 + 1;
+merge sort hardware for high throughput (II=1) scalable Top-𝑘 sort                                                  𝐺𝑘 ← 𝑣𝑖 ; // add a operator to a new stage
+[29]. The Top-𝑘 results (e.g., index and value pairs) are stored back                                         end
+                                                                                                        end
+to HBM for inter-stage buffering. Stage 2 is attention computation                                      return {𝐺 1 , 𝐺 2 , ..., 𝐺 𝐾 };
+(At-Comp) and Stage 3 is feedforward (FdFwd). Stage 2 is divided
+into three sub-stages and implemented with the intra-layer coarse-
+grained pipeline to enhance hardware utilization. Stage 2.1, the data
+                                                                                                     (𝑉 , 𝐸), each vertex 𝑣𝑖 ∈ 𝑉 represents an operator and the edge 𝑒𝑖 𝑗
+loading stage, utilizes the Top-𝑘 results from stage 1 to choose the
+                                                                                                     represents the data dependency between 𝑣𝑖 and 𝑣 𝑗 . Each vertex 𝑣𝑖
+attention candidates. As discussed in Section. 3.2, each 𝑄𝑟𝑜𝑤𝑖 have
+                                                                                                     has a weight 𝑊 (𝑤𝑖 , 𝑠𝑎𝑣𝑔 ) which is the associated arithmetic com-
+selected candidates 𝐾𝑠𝑖 and 𝑉𝑠𝑖 matrix for attention computation.
+                                                                                                     putational complexity. It takes the 𝐺 and Encoder operator weight
+Stage 2.2 is implemented with loop fusion and is composed of oper-
+                                                                                                     set 𝑊 (𝑉 , 𝑠𝑎𝑣𝑔 ) at average sequence length 𝑠𝑎𝑣𝑔 , and Encoder op-
+ators 4 to 6 in Fig. 3. Stage 2.3 is composed of 𝑍𝑖 = 𝑆𝑖 ·𝑉 /𝑠𝑢𝑚(𝑆𝑖 )
+                                                                                                     erator priority set at average sequence length 𝑃 (𝑉 , 𝑠𝑎𝑣𝑔 ) as input
+operation for each row 𝑖. The double-buffers added between stages
+                                                                                                     and outputs operator subgraph of each Encoder computation stage
+buffer the data produced/consumed by the previous/current stage
+                                                                                                     𝐺𝑘 = (𝑉𝑘 , 𝐸𝑘 ) shown in Eq. 1, where 𝑊 (𝑣𝑖 , 𝑠𝑎𝑣𝑔 ) and 𝑃 (𝑣𝑖 , 𝑠𝑎𝑣𝑔 )
+for coarse-grained pipelining. Stage 2.3 conduct the final MM oper-
+                                                                                                     denote their value at vertex (𝑣𝑖 , 𝑠𝑎𝑣𝑔 ). To fully utilize the resources
+ation between 𝑍𝑖 and 𝑉 Stage 3 (feedforward) is composed of MM,
+                                                                                                     of a certain FPGA chip for sequence length adaptive design, we
+add, layer normalization, and GELU unit.
+                                                                                                     further adjust the operator parallelism 𝑁 (𝑣𝑖 , 𝑠𝑖 ) for intra coarse-
+   In stage 2, We divide the softmax 6 in Fig. 3 into two operations:
+                                                                                                     grained pipeline stages and enumerate pipeline replication factor
+exponent calculation and normalization. We leverage the FPGA’s
+                                                                                                     𝑅(𝐺𝑘 , 𝑠𝑖 ) to obtain the optimal setting with the help of analytical
+fine-grained pipelining characteristic to fuse multiple attention
+                                                                                                     performance and resource models.
+operators (i.e., 5 to 6.1 ) into a single loop. An example is given in
+                                                                                                                            𝑊 (𝑣𝑖 , 𝑠𝑎𝑣𝑔 ) +            max       𝑃 (𝑣 𝑗 , , 𝑠𝑎𝑣𝑔 ), 𝑣𝑖 ≠ 𝑣𝑠𝑖𝑛𝑘
+                                                                                                                            
+Fig. 4, the scaling, mask, and exponential operations are conducted
+                                                                                                                            
+                                                                                                                            
+                                                                                                      𝑃 (𝑣𝑖 , 𝑠𝑎𝑣𝑔 ) =                           𝑣 𝑗 ∈𝑆𝑢𝑐𝑐 (𝑣𝑖 )                                   (1)
+at the last loop iterations. 𝑄𝑟𝑜𝑤𝑖 is the processed row and 𝐾𝑠 is                                                           𝑊 (𝑣𝑠𝑖𝑛𝑘 , 𝑠),
+                                                                                                                                                                   otherwise
+the corresponding selected candidate for the attention. 𝐾𝑠 .𝑑𝑖𝑚 1
+                                                                                                                            
+
+and 𝐾𝑠 .𝑑𝑖𝑚 2 are the size of 1st and 2st dimension of 𝐾𝑠 . 𝑆𝑟𝑜𝑤𝑖 is                                    Length-aware Coarse-grained Pipeline Algorithm. We then
+the processed attention score result. Thanks to the reconfigurable                                   develop a length adaptive resource scheduling method to dynami-
+architecture of FPGAs, we enable fusing the loops with different                                     cally patch the pipeline bubbles for a batch of tasks with different
+iteration trip counts while GPU designs (e.g., TensorRT) only can                                    sequence lengths. The effectiveness of the proposed scheduling
+fuse specific loops (e.g., scale + matrix multiply). Both Stage 1 and                                method relies on the fact that all operators have O(n) complex-
+3 leverage on-chip memory and proper loop allocation to mitigate                                     ity. The batch inputs are sorted and processed according to the
+communication bottlenecks between the on and off-chip memory.                                        decreasing order of length, under the control of a dedicated state
+                                                                                                     machine (three states shown in Fig. 2(b): 𝑆𝑡𝑎𝑡𝑒𝑀𝑀, 𝑆𝑡𝑎𝑡𝑒𝐴𝑡𝑡𝑒𝑛 and
+4.2      Length-aware Scheduling Algorithm                                                           𝑆𝑡𝑎𝑡𝑒𝐹 𝐹 ) during its Encoder activation period. The state machines
+Different length sequences tasks consume different computational                                     dynamically allocate hardware resources (stages and buffers) to
+resources and have different latency, which introduces pipeline                                      eliminate pipeline bubbles and ensure a high hardware utilization
+bubbles due to irregular and unpredictable dataflow. Because all                                     for batch sentences with varying lengths. Each stage has almost
+operators have 𝑂 (𝑛) complexity where n is sequence length, we                                       100% utilization, and there is no pipeline bubble. We could signifi-
+proposed a novel length-aware coarse-grained pipeline algorithm to                                   cantly reduce the latency (denoted as "saved").
+dynamically adjust the hardware resource allocation to illuminate                                       A length-aware scheduling timing diagram example is given in
+the pipeline bubble. We leverage FPGA characteristics to adjust the                                  Fig. 5, where the batch size is 5, and the input sequence length
+resource allocation according to stages’ computation complexity,                                     varies from 72 to 140. The batch inputs are sorted and fed into
+eliminate redundant computation and achieve ultra-high through-                                      the Encoder coarse-grained stages in decreasing order of sequence
+put. We propose the techniques detailed below.                                                       length. Fig. 5(a) shows how each of the Encoder coarse-grained
+   Resource Scheduling Algorithm. The slowest stage constrains                                       stages processes each sequence input. Most attention-based models
+the throughput of the coarse-grained pipeline. We first develop a                                    have multiple Encoder layers, so the batch input is processed by
+Encoder coarse-grained stage allocation algorithm (Algorithm 1)                                      the layer order. Fig. 5(b) shows the hardware resource occupation
+to schedule operators efficiently. For original operator graph 𝐺 =                                   of Encoder coarse-grained stages. With the state machine-based
+A Length Adaptive Algorithm-Hardware Co-design of
+Transformer on FPGA Through Sparse Attention and Dynamic Pipelining
+
+                                                Attention             Encoder layer 1                                                                   Encoder layer 2   ……
+ Sorted batch input:
+I1       140            MM1|At-Sel1                 At-Comp1               FdFwd1                      MM1|At-Sel1                                  At-Comp1        ……
+I2     100                                       MM2|At-Sel2          At-Comp2                FdFwd2      Saved                                MM2|At-Sel2         At-Comp2
+I3    82                                                      MM3|At-Sel3             At-Comp3              FdFwd3                               Saved
+I4    78                                                                  MM4|At-Sel4              At-Comp4                                    FdFwd4           Saved
+I5    72                                                                               MM5|At-Sel5           At-Comp5                                    FdFwd5    ……
+                                                                                     (a)
+           I1                              I2              I3         I4          I5
+MM & At-Sel:            MM1|At-Sel1              MM2|At-Sel2 MM3|At-Sel3 MM4|At-Sel4 MM5|At-Sel5        MM1|At-Sel1                             MM2|At-Sel2   ……
+  At-Comp:                                          At-Comp1          At-Comp2        At-Comp3     At-Comp4 At-Comp5                                At-Comp1          At-Comp2
+    FdFwd:                                                                 FdFwd1             FdFwd2        FdFwd3                              FdFwd4    FdFwd5      ……
+          R1.1 MM1.1 Sel1.1 W1.1                            R2.1 At2.1.1 At2.1.2 W2.1                                      R3.1 FF3.1 W3.1
+                R1.2 MM1.2 Sel1.2 W1.2 …                          R2.2 At2.2.1 At2.2.2 W2.2 …                                   R3.1 FF3.1 W3.1 …
+                      R1.3 MM1.3 Sel1.3 W1.3                              R3.3 At3.3.1 At3.3.2 W3.3                                   R3.1 FF3.1 W3.1
+                                                                                                      (b)
+    Figure 5: Length-aware coarse-grained dynamic pipeline algorithm example: (a) timing diagram; (b) hardware utilization.
+scheduling algorithm implemented, the pipeline stages of different                                          quantized models are directly used without model fine-tuning. For
+sequence length inputs and different Encoder layers are patched                                             SQuAD v1.1 and MRPC datasets, we use the F1 score as our accuracy
+together without pipeline bubble, so both stages have almost 100%                                           measure. For the RTE dataset, the raw accuracy is reported. Experi-
+hardware utilization. The intra-layer coarse-grained pipeline is                                            mented are conducted on the corresponding validation dataset.
+implemented in each stage to exploit the trade-off between spatial                                             Fig. 6 shows the accuracy test of evaluated models and datasets.
+& temporal data locality and hardware resource occupation. The                                              We choose 𝑘 value from 10 to 50 to assess the effectiveness of
+communication and computation are overlapped with each other                                                sparse attention, where the 𝑘 value determines the degree of ap-
+through coarse-grained pipeline and data prefetching.                                                       proximation for sparse attention computation. Generally, smaller 𝑘
+                                                                                                            indicates aggressive approximation and leads to a higher accuracy
+5     EXPERIMENT
+                                                                                                            drop. For most of the evaluation, Top-10 sparse attention lead to
+We evaluate several well-known self-attention centric models to                                             non-negligible performance degradation. Top-30 provides a good
+demonstrate the algorithm & hardware design performance. For                                                trade-off between the accuracy drop and sparsity ratio, whereas all
+NLP models, we choose four of the most popular ones: BERT-base                                              evaluations have less than 2% accuracy drop. With a Top-30 sparse
+[30], BERT-large, and DistilBERT [31], and RoBERTa [32]. Model                                              attention, the attention computation complexity can be reduced by
+configurations are given in Table 1. These models are self-attention-                                       more than 80% in average.
+centric and have a similar structure. For BERT-base, DistilBERT                                             5.2    Cross-platform Throughput Evaluation
+and RoBERTa, we run 3 representative datasets to evaluate the
+                                                                                                            Based on the model accuracy evaluation, we choose a sweet point
+performance: SQuAD v1.1 [33], RTE [34], and MRPC [35]. For BERT-
+                                                                                                            𝑘 = 30 for Top-𝑘 pre-selection, then we mapped models into FPGA
+large, we run SQuAD v1.1 for evaluation. The minimum sequence
+                                                                                                            hardware coarse-grained stages through Algorithm 1. We exploit
+length, average sequence, and maximum sequence of those datasets
+                                                                                                            the design space to maximize the hardware throughput and CTC ra-
+are also given. Max/Avg ratio also corresponds to the computational
+                                                                                                            tio for the hardware design. The attainable FPGA design frequency
+overhead introduced through padding.
+                                                                                                            is 200 MHz, and most of the hardware resources (BRAM, FF, LUT)
+              Table 1: Model & evaluation dataset.
+                                                                                                            consumption are congested inside the SLR0 of the Alveo U280 board
+            Model                  Layers       Hidden dim       Num. of Heads                              since the only SLR0 is connected to HBM channels. HBM channels
+          DistilBERT                 6             768                12
+                                                                                                            provide a maximum of 460 GB/s bandwidth. The batch size is set
+      BERT-base, RoBERTa             12            768                12
+                                                                                                            as 16 to maximize the hardware utilization.
+          BERT-large                 24            1024               16
+                                                                                                               For the FPGA platform, 8 bits fixed-point number multiply &
+       Evaluation dataset            Avg           Max                Max/Avg
+                                                                                                            accumulate consumes 1 DSP unit. And there are 3000 DSP units
+         SQuAD v1.1                  177           821                  4.6
+                                                                                                            within the SLR0 in total. So the maximum attainable computation
+             RTE                      68           253                  3.7
+                                                                                                            throughput of the FPGA platform is 1.2 TFLOPS. Thanks to the
+            MRPC                      53            86                  1.6
+                                                                                                            reconfiguration structure, the FPGA design can efficiently map
+   The FPGA hardware design and evaluation are conducted on                                                 variable sequence length computation into hardware through the
+the Alveo U280 platform. We also evaluate the hardware perfor-                                              scheduling algorithm discussed in Sec. 4.2. The FPGA design can
+mance on CPU, edge GPU, and GPU server platforms for cross-                                                 surpass GPU server performance in all the models & tasks evalua-
+platform comparison: Intel(R) Xeon(R) Gold 5218 CPU, Jetson TX2,                                            tion through efficient scheduling. BERT-base on SQuAD v1.1, RTE,
+and Quadro RTX 6000. The FPGA design is conducted on software                                               and MRPC, and BERT-large model on SQuAD v1.1 are used for hard-
+version Vivado 2020.1, whereas GPU and CPU design is completed                                              ware design demonstration. DistilBERT and RoBERTa has similar
+on Pytorch 1.10.0 and Transformers 4.13.0.dev0.                                                             structure and thus similar hardware performance to BERT-base.
+5.1      Sparse Attention Accuracy Evaluation                                                                  The end-to-end hardware throughput comparison is given in
+We evaluate the models mentioned above and datasets on the Top-𝑘                                            Fig. 7a. FPGA baseline indicates the FPGA design without length-
+sparse attention algorithm. The state-of-the-art models are quan-                                           ware scheduling and sparse attention algorithm implemented. The
+tized into 8 bits fixed-point representation without accuracy drop                                          sequence length is padded to the maximum sequence length for the
+[36]. The 𝑄 & 𝐾 quantization is conducted based on 1-bit quantiza-                                          CPU and GPU design to evaluate the tasks. The geomean speedup of
+tion, which is a sign function. For the sparse attention algorithm, the                                     the FPGA length-aware sparse attention design is 80.2 ×, 41.3 ×, 2.6
+                                                                                                                                                                                            Peng and Huang, et al.
+
+
+                                                                Baseline             Top-50               Top-40                     Top-30          Top-20        Top-10
+                 100
+  Accuracy (%)
+
+
+
+
+                  80
+                  60
+                  40
+                  20
+                                 BERT-base       BERT-base      BERT-base BERT-large DistilBERT DistilBERT DistilBERT  RoBERTa                                              RoBERTa            RoBERTa
+                                SQuAD v1.1         RTE            MRPC     SQuAD v1.1 SQuAD v1.1   RTE       MRPC     SQuAD v1.1                                              RTE               MRPC
+                                                                Figure 6: Accuracy evaluation of Top-𝑘 sparse attention.
+                          CPU       Jetson TX2      RTX 6000      FPGA Baseline       FPGA length-aware                                 CPU     Jetson TX2    RTX 6000      FPGA Baseline        FPGA sparse attention
+                102                                                                                                            103
+Speed up (X)
+
+
+
+
+                                                                                                               Speed up (X)
+                101
+                                                                                                                               101
+                100
+               10 1      BERT-base        BERT-base      BERT-base       BERT-large        Geomean                            10 1      BERT-base      BERT-base    BERT-base       BERT-large          Geomean
+                         SQuAD v1.1         RTE            MRPC          SQuAD v1.1                                                     SQuAD v1.1       RTE          MRPC          SQuAD v1.1
+                          (a) End to end cross platform throughput comparison                                                        (b) Cross platform attention throughput comparison
+                                                                       Figure 7: Cross platform hardware evaluation.
+
+    ×, 3.1 × than CPU, edge GPU, GPU server, and FPGA baseline design.                                                memory access, we further develop an attention kernel fusion to
+    As for the self-attention computation, the hardware throughput is                                                 process the attention computation. We exploit temporal data local-
+    also recorded during the evaluation, and the corresponding speedup                                                ity through the on-chip buffer to enhance the CTC ratio and push
+    is given in Fig. 7b. The FPGA sparse attention hardware achieves                                                  the hardware design to the computation roof. Experimental results
+    a geomean speedup of 1073 ×, 550 ×, 35 ×, 41 × than CPU, edge                                                     show that we achieve 80.2 × and 2.6 × speedup compared to CPU
+    GPU, GPU server, and FPGA baseline design. Our FPGA design                                                        and GPU implementation with 1.8% accuracy loss. Our FPGA design
+    achieves an equivalent hardware throughput of 3.6 TFLOPS on                                                       has more than 4 × higher energy efficiency than GPU accelerator
+    8 bits fixed-point operations with length-aware scheduling and                                                    optimized through CUBLAS GEMM routine and has comparable
+    sparse attention algorithm implemented.                                                                           energy efficiency compared to state-of-the-art ASIC designs.
+    5.3                Cross-work Energy Efficiency Comparison
+                                                                                                                      ACKNOWLEDGEMENT
+    We further conduct cross-platform and cross-work energy efficiency
+    comparison between GPU baseline, GPU design optimized through                                                    This work was in part supported by the NSF CRII Award No. 2000722,
+    CUBLAS GEMM routine [18], FPGA [37], and ASIC implementa-                                                        CAREER Award No. 2011236, No. 2006748, No. 2046102, and DOE
+    tions [12, 13] of Transformer accelerator. The result is shown in                                                Award No. 66150. Any opinions, findings and conclusions, or rec-
+    Table 2. Our FPGA surpasses GPU baseline implementation and                                                      ommendations expressed in this material are those of the authors
+    existing state-of-the-art FPGA design in terms of both throughput                                                and do not necessarily reflect the views of the funding agencies.
+    and energy efficiency with an acceptable accuracy drop. With the
+    length-aware scheduling and sparse attention algorithms imple-                                                    REFERENCES
+                                                                                                                       [1] Nikolas Adaloglou. Why Multi-head Self Attention Works: Math, Intuitions and
+    mented, our work has a comparable energy efficiency to existing                                                        10+1 Hidden Insights. https://theaisummer.com/self-attention/, 2021. [Online;
+    ASIC designs dedicated to transformer acceleration.                                                                    accessed August 30, 2021].
+                                                                                                                       [2] Jean-Baptiste Cordonnier, Andreas Loukas, and Martin Jaggi. On the Relationship
+                                                                                                                           Between Self-Attention and Convolutional Layers. In ICLR, 2019.
+                 Table 2: Energy efficiency & throughput comparison.                                                   [3] Ashish Vaswani et al. Attention is All You Need. In Advances in neural information
+                                                                                                                           processing systems, pages 5998–6008, 2017.
+                      Work/platform          Throughput        Energy eff.        Accuracy drop                        [4] Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun. Deep Residual Learning
+                                               (GOPS)           (GOP/J)            (average)(%)                            for Image Recognition. In CVPR, 2016.
+                   GPU RTX 6000                 1380               8                    1.8                            [5] Alexey Dosovitskiy, Lucas Beyer, Alexander Kolesnikov, Dirk Weissenborn, Xi-
+                                                                                                                           aohua Zhai, Thomas Unterthiner, Mostafa Dehghani, Matthias Minderer, Georg
+                 GPU V100: E.T. [18]            7550               25                   2.1                                Heigold, Sylvain Gelly, Jakob Uszkoreit, and Neil Houlsby. An Image is Worth
+                    Ours FPGA                   3600              102                   1.8                                16× 16 Words: Transformers for Image Recognition at Scale. In ICLR, 2021.
+                  FPGA design [37]               76               N/A                   3.8                            [6] Ze Liu, Yutong Lin, Yue Cao, Han Hu, Yixuan Wei, Zheng Zhang, Stephen Lin,
+                                                                                                                           and Baining Guo. Swin Transformer: Hierarchical Vision Transformer using
+                    ASIC: A3 [12]                221              269                   1.6                                Shifted Windows. In CVPR, 2021.
+                 ASIC: SpAtten [13]              360              382                   1.1                            [7] Kevin Lin, Lijuan Wang, and Zicheng Liu. End-to-End Human Pose and Mesh
+                                                                                                                           Reconstruction with Transformers. In CVPR, 2021.
+                                                                                                                       [8] Pranav Rajpurkar, Robin Jia, and Percy Liang. Know What You Don’t Know:
+                                                                                                                           Unanswerable Questions for SQuAD. In ACL, pages 784–789, 2018.
+                                                                                                                       [9] Manzil Zaheer, Guru Guruganesh, Kumar Avinava Dubey, Joshua Ainslie, Chris
+    6             CONCLUTION                                                                                               Alberti, Santiago Ontanon, Philip Pham, Anirudh Ravula, Qifan Wang, Li Yang,
+    In this paper, we propose a hardware-friendly sparse attention algo-                                                   and Amr Ahmed. Big Bird: Transformers for Longer Sequences. In H. Larochelle,
+                                                                                                                           M. Ranzato, R. Hadsell, M. F. Balcan, and H. Lin, editors, NeurIPS, volume 33,
+    rithm through query and key values quantization, where we bring                                                        pages 17283–17297. Curran Associates, Inc., 2020.
+    down the complexity of self-attention from 𝑂 (𝑛 2 ) to 𝑂 (𝑛). We                                                  [10] Zihao Ye, Qipeng Guo, Quan Gan, Xipeng Qiu, and Zheng Zhang. BP-
+    develop a length-aware hardware scheduling algorithm to accom-                                                         Transformer: Modelling Long-range Context via Binary Partitioning. arXiv
+                                                                                                                           preprint arXiv:1911.04070, 2019.
+    modate variable sequence length computation into coarse-grained                                                   [11] Nikita Kitaev, Lukasz Kaiser, and Anselm Levskaya. Reformer: The Efficient
+    pipeline stages without pipeline bubbles. To alleviate the off-chip                                                    Transformer. In ICLR, 2019.
+A Length Adaptive Algorithm-Hardware Co-design of
+Transformer on FPGA Through Sparse Attention and Dynamic Pipelining
+
+
+[12] Tae Jun Ham, Sung Jun Jung, Seonghak Kim, Young H Oh, Yeonhong Park,                     Engineering, 16(1):105–105, 2010.
+     Yoonho Song, Jung-Hun Park, Sanghee Lee, Kyoung Park, Jae W Lee, and Deog-          [35] Bill Dolan and Chris Brockett. Automatically constructing a corpus of sentential
+     Kyoon Jeong. Aˆ 3: Accelerating Attention Mechanisms in Neural Networks with             paraphrases. In Third International Workshop on Paraphrasing. AFNLP, 2005.
+     Approximation. In 2020 HPCA, pages 328–341. IEEE, 2020.                             [36] Wei Zhang, Lu Hou, Yichun Yin, Lifeng Shang, Xiao Chen, Xin Jiang, and Qun
+[13] Hanrui Wang, Zhekai Zhang, and Song Han. SpAtten: Efficient Sparse Attention             Liu. TernaryBERT: Distillation-aware Ultra-low Bit BERT. In 2020 EMNLP, pages
+     Architecture with Cascade Token and Head Pruning. In 2021 HPCA, pages 97–110.            509–521, 2020.
+     IEEE, 2021.                                                                         [37] Panjie Qi, Edwin Hsing-Mean Sha, Qingfeng Zhuge, Hongwu Peng, Shaoyi
+[14] Tae Jun Ham, Yejin Lee, Seong Hoon Seo, Soosung Kim, Hyunji Choi, Sung Jun               Huang, Zhenglun Kong, Yuhong Song, and Bingbing Li. Accelerating framework
+     Jung, and Jae W Lee. ELSA: Hardware-Software Co-design for Efficient, Light-             of transformer by hardware design and model compression co-optimization. In
+     weight Self-Attention Mechanism in Neural Networks. In ISCA. IEEE, 2021.                 2021 IEEE/ACM International Conference On Computer Aided Design (ICCAD),
+[15] NVIDIA. TensorRT. Retrived from https://developer.nvidia.com/tensorrt. Online;           pages 1–9. IEEE, 2021.
+     accessed: October 6, 2021.
+[16] Merity Stephen, Xiong Caiming, Bradbury James, and Socher Richard. Pointer
+     Sentinel Mixture Models. ICLR, 2016.
+[17] Thomas Wolf, Julien Chaumond, Lysandre Debut, Victor Sanh, Clement Delangue,
+     Anthony Moi, Pierric Cistac, Morgan Funtowicz, Joe Davison, Sam Shleifer, et al.
+     Transformers: State-of-the-art natural language processing. In EMNLP, pages
+     38–45, 2020.
+[18] Shiyang Chen, Shaoyi Huang, Santosh Pandey, Bingbing Li, Guang R Gao, Long
+     Zheng, Caiwen Ding, and Hang Liu. Et: re-thinking self-attention for trans-
+     former models on gpus. In Proceedings of the International Conference for High
+     Performance Computing, Networking, Storage and Analysis, pages 1–18, 2021.
+[19] Shaoyi Huang, Shiyang Chen, Hongwu Peng, Daniel Manu, Zhenglun Kong,
+     Geng Yuan, Lei Yang, Shusen Wang, Hang Liu, and Caiwen Ding. Hmc-tran:
+     A tensor-core inspired hierarchical model compression for transformer-based
+     dnns on gpu. In Proceedings of the 2021 on Great Lakes Symposium on VLSI, pages
+     169–174, 2021.
+[20] Jiarui Fang, Yang Yu, Chengduo Zhao, and Jie Zhou. Turbotransformers: an
+     efficient gpu serving system for transformer models. In Proceedings of the 26th
+     ACM SIGPLAN Symposium on Principles and Practice of Parallel Programming,
+     pages 389–402, 2021.
+[21] Hongwu Peng, Balaji Narayanasamy, Asif Imran Emon, Zhao Yuan, Rongxuan
+     Zhang, and Fang Luo. Selective digital active emi filtering using resonant con-
+     troller. In 2020 IEEE International Symposium on Electromagnetic Compatibility &
+     Signal/Power Integrity (EMCSI), pages 632–639. IEEE, 2020.
+[22] Zeke Wang, Hongjing Huang, Jie Zhang, and Gustavo Alonso. Benchmarking
+     High Bandwidth Memory on FPGAs. arXiv preprint arXiv:2005.04324, 2020.
+[23] Panjie Qi, Yuhong Song, Hongwu Peng, Shaoyi Huang, Qingfeng Zhuge, and
+     Edwin Hsing-Mean Sha. Accommodating transformer onto fpga: Coupling
+     the balanced model compression and fpga-implementation optimization. In
+     Proceedings of the 2021 on Great Lakes Symposium on VLSI, pages 163–168, 2021.
+[24] Hongwu Peng, Shanglin Zhou, Scott Weitze, Jiaxin Li, Sahidul Islam, Tong Geng,
+     Ang Li, Wei Zhang, Minghu Song, Mimi Xie, et al. Binary complex neural
+     network acceleration on fpga. In 2021 IEEE 32nd International Conference on
+     Application-specific Systems, Architectures and Processors (ASAP), pages 85–92.
+     IEEE, 2021.
+[25] Hongwu Peng, Shaoyi Huang, Tong Geng, Ang Li, Weiwen Jiang, Hang Liu,
+     Shusen Wang, and Caiwen Ding. Accelerating transformer-based deep learning
+     models on fpgas using column balanced block pruning. In 2021 22nd International
+     Symposium on Quality Electronic Design (ISQED), pages 142–148. IEEE, 2021.
+[26] Geng Yuan, Zhiheng Liao, Xiaolong Ma, Yuxuan Cai, Zhenglun Kong, Xuan Shen,
+     Jingyan Fu, Zhengang Li, Chengming Zhang, Hongwu Peng, et al. Improving
+     dnn fault tolerance using weight pruning and differential crossbar mapping for
+     reram-based edge ai. In 2021 22nd International Symposium on Quality Electronic
+     Design (ISQED), pages 135–141. IEEE, 2021.
+[27] Shaoyi Huang, Ning Liu, Yueying Liang, Hongwu Peng, Hongjia Li, Dongkuan
+     Xu, Mimi Xie, and Caiwen Ding. An automatic and efficient bert pruning for edge
+     ai systems. In 2022 23rd International Symposium on Quality Electronic Design
+     (ISQED), pages 1–6. IEEE, 2022.
+[28] Hongwu Peng, Balaji Narayanasamy, Asif Imran Emon, Zhao Yuan, Mustafeez Ul
+     Hassan, and Fang Luo. Design and implementation of selective active emi filter
+     with digital resonant controller. In 2020 IEEE Energy Conversion Congress and
+     Exposition (ECCE), pages 5855–5861. IEEE, 2020.
+[29] Hongwu Peng et al. Optimizing FPGA-based Accelerator Design for Large-Scale
+     Molecular Similarity Search. In ICCAD, 2021.
+[30] Jacob Devlin, Ming-Wei Chang, Kenton Lee, and Kristina Toutanova. BERT:
+     Pre-training of Deep Bidirectional Transformers for Language Understanding.
+     In 2019 ACL, pages 4171–4186, 2019.
+[31] Victor Sanh, Lysandre Debut, Julien Chaumond, and Thomas Wolf. DistilBERT,
+     a Distilled Version of BERT: Smaller, Faster, Cheaper and Lighter. arXiv preprint
+     arXiv:1910.01108, 2019.
+[32] Yinhan Liu, Myle Ott, Naman Goyal, Jingfei Du, Mandar Joshi, Danqi Chen, Omer
+     Levy, Mike Lewis, Luke Zettlemoyer, and Veselin Stoyanov. Roberta: A robustly
+     optimized bert pretraining approach. arXiv preprint arXiv:1907.11692, 2019.
+[33] Pranav Rajpurkar, Jian Zhang, Konstantin Lopyrev, and Percy Liang. Squad: 100,
+     000+ questions for machine comprehension of text. In EMNLP, 2016.
+[34] Ido Dagan, Bill Dolan, Bernardo Magnini, and Dan Roth. Recognizing textual
+     entailment: Rational, evaluation and approaches–erratum. Natural Language
+

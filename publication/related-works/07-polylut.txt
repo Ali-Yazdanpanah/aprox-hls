@@ -1,0 +1,645 @@
+                                              PolyLUT: Learning Piecewise Polynomials for
+                                              Ultra-Low Latency FPGA LUT-based Inference
+                                                                                 Marta Andronic and George A. Constantinides
+                                                                              Department of Electrical and Electronic Engineering
+                                                                                          Imperial College London, UK
+                                                                            Email: {marta.andronic18, g.constantinides}@imperial.ac.uk
+
+
+                                           Abstract—Field-programmable gate arrays (FPGAs) are                 categories: Differentiable LUTs (LUTNet [4]) and LUT-based
+                                        widely used to implement deep learning inference. Standard deep        traditional networks (LogicNets [5], NullaNet [6]).
+arXiv:2309.02334v2 [cs.LG] 6 Nov 2023
+
+
+
+
+                                        neural network inference involves the computation of interleaved          Wang et al. introduced LUTNet, the first neural network ar-
+                                        linear maps and nonlinear activation functions. Prior work for
+                                        ultra-low latency implementations has hardcoded the combina-           chitecture in which the BNNs’ XNOR operations are replaced
+                                        tion of linear maps and nonlinear activations inside FPGA lookup       by learned K-input Boolean operations [4]. By using the full
+                                        tables (LUTs). Our work is motivated by the idea that the              flexibility of the LUTs, LUTNet reaches high logic density,
+                                        LUTs in an FPGA can be used to implement a much greater                allowing heavy network pruning. However, the design is bot-
+                                        variety of functions than this. In this paper, we propose a novel      tlenecked by large adder trees and the number of parameters
+                                        approach to training neural networks for FPGA deployment
+                                        using multivariate polynomials as the basic building block. Our        that need to be trained scales exponentially with the number
+                                        method takes advantage of the flexibility offered by the soft logic,   of LUT inputs. In contrast, LogicNets and NullaNet are two
+                                        hiding the polynomial evaluation inside the LUTs with minimal          architectures that encapsulate all the operations that happen
+                                        overhead. We show that by using polynomial building blocks,            between the quantized inputs and the quantized outputs of a
+                                        we can achieve the same accuracy using considerably fewer              traditional linear + activation neuron, enumerating the function
+                                        layers of soft logic than by using linear functions, leading to
+                                        significant latency and area improvements. We demonstrate the          values, and hence generating a netlist of logical-LUTs (L-
+                                        effectiveness of this approach in three tasks: network intrusion       LUTs) which get mapped to physical-LUTs (P-LUTs) by the
+                                        detection, jet identification at the CERN Large Hadron Collider,       logic synthesis tools.
+                                        and handwritten digit recognition using the MNIST dataset.                We expand on the idea of converting a neural network into a
+                                                                                                               netlist of LUTs by exploiting the LUTs’ ability to implement a
+                                                    I. I NTRODUCTION AND M OTIVATION                           wide range of functions. A neural network consisting of linear
+                                           Deep learning (DL) is a powerful technique for extracting           layers and rectified linear units taken as a whole computes
+                                        abstract features from raw data and has shown remarkable               a continuous piecewise linear function. Rather than training
+                                        success in various applications such as image classification           these traditional functions, we suggest training continuous
+                                        and natural language processing [1]. Deploying these models            piecewise polynomial functions. This approach offers the
+                                        to the cloud leads to the inability to produce results in real-        advantage of providing a high degree of flexibility in fitting
+                                        time, security concerns, and increased latency and round-trip          training data while maintaining unchanged truth table sizes.
+                                        delay [2]. As a result, there is a growing interest in deploying       We are able to show that significantly shallower, and hence
+                                        DL models on edge devices. However, due to the models’ high            lower-latency networks are possible as a result. We perform the
+                                        computational cost and power and memory requirements, this             polynomial transform inside each neuron by augmenting the
+                                        has proven to be a challenging task [3].                               feature space with all of its monomials of degree at most some
+                                           An approach that has been proposed to address the high              tunable constant, D, providing a tunable trade-off between
+                                        computational cost of neural networks and the infeasibility            generality, potential for overfitting, and the number of training
+                                        of deployment on memory-constrained platforms is the bi-               parameters.
+                                        nary neural network (BNN) [2]. Through the binarization of                Our aim is to enable applications that require ultra-low
+                                        weights and activations, on-chip memory is saved and, together         latency real-time processing and highly lightweight on-chip
+                                        with the replacement of multi-bit multipliers with lightweight         implementations. Examples include the classification of parti-
+                                        XNOR gates, it has been suggested that BNNs can provide an             cle collision events [7], the detection of malicious network
+                                        area- and energy- efficient solution that removes redundancy           traffic [8], and image classification for real-time systems,
+                                        while maintaining high classification accuracy after retraining.       hence in common with other work in this field, we focus on
+                                           However, BNNs are still not perfect for FPGAs because they          networks that can be implemented entirely on a single FPGA.
+                                        do not take advantage of the underlying FPGA architecture. In
+                                        particular, the XNOR gates and parts of the popcount logic end           This paper makes the following novel contributions:
+                                        up mapped onto K-LUTs, which are capable of implementing                 • We present an open source framework called PolyLUT,
+                                        arbitrary Boolean functions with limited support. Prior works              the first quantized neural network training methodol-
+                                        that use LUTs as more than just XNORs can be divided in two                ogy that maps a neuron to a logical-LUT while using
+    multivariate polynomial function learning to exploit the              TABLE I: Key features of prior low-latency accelerators.
+    flexibility of the FPGA soft logic.1
+  • We expose the degree of the monomials as a training
+                                                                                                                              Implementation
+                                                                              Tool       Precision            Pruning
+                                                                                                                                   type
+    hyperparameter that can be adjusted to increase the flex-
+                                                                             FINN
+    ibility of the functions. We show empirically that higher                           Binary         None                   XNOR-based
+                                                                               [9]
+    degrees increase the ability of the model to fit the training         Ngadiuba      Binary/
+    data which allows network depth reductions.                                                        None                   XNOR-based
+                                                                          et al. [10]   Ternary
+  • For the chosen datasets, we demonstrate the effectiveness               Duarte
+                                                                                        Fixed point    Iterative pruning      DSP-based
+    of PolyLUT at deployment, achieving shallower networks                 et al. [7]
+    for the same accuracy, resulting in network inference                   Fahim                      Quantization-aware
+                                                                                        Fixed point                           DSP-based
+    times of ∼ 10ns and Pareto optimal resource utilization.              et al. [13]                  iterative pruning
+    For example, on the jet substructure classification task,              Murovic
+                                                                                        Binary         None                   XNOR-based
+    we demonstrate a 2-layer piecewise polynomial network                  et al. [8]
+    achieving the same accuracy as a 4-layer piecewise linear              LUTNet       Residual       Pruning on
+                                                                                                                              LUT-based
+                                                                               [4]      binarization   full-precision model
+    network while offering a significant 2.69× area compres-
+                                                                          LogicNets                    A priori
+    sion combined with a 2.29× reduction in latency.                                    Low-bit                               LUT-based
+                                                                               [5]                     fixed sparsity
+                        II. BACKGROUND
+   The migration of deep learning models from the cloud to the
+edge presents challenges attributed to limited computational
+resources [2]. To address these challenges, current research           to FPGA circuits to target reduced computation time and
+is primarily focused on employing various techniques such              resource utilization. In contrast, Duarte et al. [7] use hls4ml
+as compression, algorithm-hardware co-design, and hardware             but adopt higher network precision to generate accurate and
+accelerators. Table I summarizes techniques used in prior low-         fast fully-unrolled and rolled designs at the cost of high
+latency FPGA implementations.                                          digital signal processing (DSP) block usage. Fahim et al. build
+                                                                       upon these two hls4ml works and also leverage the insights
+A. Low latency FPGA accelerators                                       from prior approaches using boosted decision trees [11] and
+   FINN is a framework originally designed for building BNN            quantization-aware training [12]. Additionally, Fahim et al.
+accelerators that reached the fastest classification rates on          introduce new low power techniques, such as quantization-
+MNIST at the time of first publication [9]. Ngadiuba et al. [10]       aware pruning to enhance performance and efficiency. Another
+also implement fully unrolled binary and ternary neural net-           real-time implementation of BNNs is presented by Murovic
+works in the hls4ml package, which maps neural networks                et al. [8] who achieve high performance by exploiting full
+                                                                       parallelization.
+  1 https://github.com/MartaAndronic/PolyLUT
+
+
+
+
+                                                                                                                     LUT
+
+                                                           LUT
+             LUT
+
+
+
+
+             LUT
+                              Batch Norm                            Batch Norm                                                   Batch Norm
+                                   ↓                                     ↓                                                            ↓
+                                Quant                                 Quant                                                        Quant
+                               Activation                            Activation                                                   Activation
+
+
+
+
+             LUT
+
+
+
+
+ (a) LUTNet - K-LUTs, here 3-LUTs,             (b) LogicNets - L-LUTs are                         (c) PolyLUT - L-LUTs are used in the
+ replace the XNORs present in a BNN.           used to absorb all the oper-                       same context as LogicNets, however,
+ x would be the input vector to the            ations between the quantized                       inside the neuron a multivariate polyno-
+ XNORs. xr and xr′ are random se-              inputs and quantized output.                       mial of degree D, here D = 2, replaces
+ lections (with replacement) from x.                                                              the linear transformation.
+              Fig. 1: Structural use of LUTs for a single output channel in prior works (a,b) and our approach (c).
+B. BNN-specific micro-architectures using FPGA LUTs                  TABLE II: Number of parameters for a βF -input LUT. β is the
+                                                                     input bitwidth and F the neuron fan-in. PolyLUT’s number of
+   1) Differentiable LUTs: LUTNet replaced the dot product           parameters lies between Logicnets’ and LUTNet’s number of
+between the feature vector and weight vector with a sum              parameters. In contrast to LUTNet, LogicNets’ and PolyLUT’s
+of learned Boolean functions that can each be computed               number of parameters is independent of the input bitwidth.
+using a single K-LUT. The structure of LUTNet can be
+visualized in Figure 1a, where K = 3 and xr and xr′ are
+                                                                                              Number of parameters           Scaling type
+vectors generated by randomly selecting (with replacement)
+from the input vector x. Therefore, in LUTNet, each input                      LUTNet                     2βF                 Exponential
+can participate multiple times in the weighted summation and                                          
+                                                                                                          F +D
+                                                                                                                 
+                                                                                                                            Polynomial for
+                                                                               PolyLUT
+redundant operations can be reduced with the help of network                                                D                  fixed D
+pruning, while maintaining accuracy [4].                                       LogicNets                F +1                     Linear
+   Compared to PolyLUT, LUTNet contains exposed datap-
+aths within neurons, exhibits exponential scaling of training
+parameters with LUT input size, and supports a single level
+of quantization.                                                     for improved representational power, improved modeling of
+                                                                     interactions and robustness.
+   2) LUT-based traditional networks: NullaNet [6] proposes
+                                                                        In a direct implementation, integrating multiplicative in-
+viewing layers as multi-input multi-output Boolean functions
+                                                                     teractions in the neural network would increase the number
+that can be optimized through Boolean logic minimization.
+                                                                     of multipliers used, however, in a LUT-based model, this
+To address the exponential growth of the size of the truth
+                                                                     additional complexity is entirely absorbed inside the logical-
+tables, output values are determined only for a strict subset of
+                                                                     LUT, and no additional multiplication hardware is required.
+input combinations with logic synthesis treating the others as
+                                                                     This is the key to our approach, leading to a significant boost
+don’t-care conditions. LogicNets [5] is designed for very low
+                                                                     in model performance with very little overhead. We are able to
+latency processing. LogicNets uses high sparsity to reduce the
+                                                                     recycle the increase in function complexity within each layer
+large fan-in in order to combat the disadvantage of NullaNet’s
+                                                                     to reduce the number of layers required to achieve a given
+lossy truth table sampling method. Our work utilizes the
+                                                                     accuracy.
+same a priori fixed sparsity technique as LogicNets, based
+                                                                        Our fully-trainable layers can be described in the following
+on expander graph theory [14]. Figure 1b shows the structure
+                                                                     way. Consider a vector x of inputs to a standard neural network
+of a LogicNets neuron. Due to sparsity, the input vector x is
+                                                                     layer. We may first form all multiplicative combinations of
+of size F ≪ N , with F = 3 in the figure. After training, the
+                                                                     these inputs up to a parametric degree D. For example, if
+function that gets absorbed inside the L-LUT can be expressed
+                                                                     a given input vector is two-dimensional and D = 3, then
+as in (1), where ϕ is the quantized activation function, w is
+                                                                     model construction arises from the following transformation:
+the real weight vector, and b is the real bias term.
+                                                                     [x0 , x1 ] 7→ [1, x0 , x1 , x20 , x0 x1 , x21 , x30 , x20 x1 , x0 x21 , x31 ]. The
+                            " F            #
+                             X                                       size of the feature vectors will see an increase from F to
+                    y0 = ϕ       wi xi + b                   (1)     (F +D)!
+                                                                       F !D! , where D can be seen as a hyperparameter allowing
+                              i=0                                    a smooth variation from a number of terms linear in F when
+                     III. M ETHODOLOGY                               D = 1, equivalent to LogicNets, to a number of terms
+                                                                     exponential in F when D = F , akin to LUTNet, as seen in
+   The novelty of our work comes through the expansion of
+                                                                     Table II. After this transformation, we apply a standard linear
+the feature vector x at each neuron with all the monomials
+                                                                     layer + activation to the resulting expanded feature vector. This
+up to a parametric degree. Figure 1c illustrates PolyLUT’s
+                                                                     can therefore be seen as replacing (1) with (2), where M is
+expansion for D = 2. When D = 1, PolyLUT’s behavior
+                                                                     equal to the number of monomials m(x) of degree at most D
+becomes linear and it is equivalent to LogicNets. It is thus a
+                                                                     in F variables.
+strict generalization of LogicNets.                                                 "M                  #                                   
+                                                                                      X                                            F +D
+A. Theoretical approach                                                      y0 = ϕ        wi mi (x) , where M =                                     (2)
+                                                                                      i=0
+                                                                                                                                     D
+   Provided with a sufficient number of neurons, a deep neural
+network is capable of modeling any function within a given              A common activation function in deep learning is the
+error margin. However, there is theoretical evidence [15] that       rectified linear unit (ReLU). From a functional perspective,
+multiplicative interactions are a way of integrating contex-         each ReLU partitions the input space into two linear sub-
+tual information in a neural network. It is proven that the          regions. As the network depth increases, more piecewise linear
+hypothesis space of a traditional multi-layer perceptron with        surfaces are generated.
+rectified linear unit activation functions is strictly included in      In the polynomial setting, the input space is transformed
+the hypothesis space of an equivalent network with each linear       into a surface described by a multivariate polynomial function.
+layer replaced by a multiplicative layer [15]. Therefore, mul-       This polynomial transformation offers significantly greater
+tiplicative interactions enlarge the hypotheses space allowing       flexibility and expressive power compared to a linear transfor-
+                                                                               function. Looking at the final piecewise linear classification it
+                   Linear or           Linear or
+                  Polynomial          Polynomial
+                                                                               is possible to observe that four linear functions are insufficient
+                               ReLU                ReLU
+                                                                               to separate the data faithfully due to the high degree of overlap
+                                                           Linear or
+                                                          Polynomial Sigmoid   in the training data. In order to increase the accuracy of the
+                   Linear or           Linear or                               classification there would be a need to increase the width or
+                  Polynomial          Polynomial
+                               ReLU                ReLU                        depth of the network.
+                                                                                  In Figure 3b, the formation of the piecewise polynomial sur-
+     Fig. 2: Visual representation of a 3-layer network.                       face is shown. It is evident from the graphs that the piecewise
+                                                                               polynomial surface can adopt more intricate shapes, enabling it
+                                                                               to distinguish more complex data patterns. The network is able
+                                                                               to fit the training data with significantly better accuracy, being
+                                                                               able to separate the intertwined spirals. In contrast to the linear
+                                                                               case, which is implemented in LogicNets, the polynomial
+                                                                               model introduces enhanced data fitting capabilities, facilitating
+                                                                               better representation of the underlying data patterns.
+                                                                                  A high-degree multivariate polynomial model introduces
+                                                                               more degrees of freedom, which can lead to overfitting. To
+                                                                               mitigate these issues, two regularization techniques can be em-
+                                                                               ployed: reducing the number of layers or decreasing the degree
+            (a) Continuous piecewise linear function.                          of the polynomial. The former leads to better generalization
+                                                                               through the reduction of the number of polynomial regions.
+                                                                               The latter increases the generalization while maintaining the
+                                                                               same number of layers. By controlling the model’s complexity
+                                                                               through layer reduction, significant resources can be saved.
+                                                                               Moreover, this approach leads to a reduction in the number of
+                                                                               clock cycles required to classify input data, thereby improving
+                                                                               computational efficiency.
+                                                                                  LUTNet and PolyLUT differ in several key aspects, one
+                                                                               of which is the number of operations absorbed inside the
+          (b) Continuous piecewise polynomial function.                        LUTs. With PolyLUT, not only is the weighted feature vector
+                                                                               absorbed, but also the summation, activation, and quantization
+Fig. 3: Input transformations visualized as contour graphs at                  functions, resulting in no exposed datapath within a neuron.
+the output of each neuron. The black and red dots represent                    Another notable difference is the choice of real functions used
+the training data points.                                                      for network training. LUTNet trains LUT functions using the
+                                                                               fixed degree Lagrange interpolating polynomial, whereas Poly-
+                                                                               LUT trains the coefficients of each monomial. Consequently,
+mation. As a result, a network that incorporates polynomial
+                                                                               PolyLUT enables variations in function complexity through
+transformations can accurately capture complex relationships
+                                                                               degree adjustment during training and allows the reduction
+in the data using fewer “folds” or neurons.
+                                                                               of the trainable parameters, as per Table II. Moreover, the
+   To visually illustrate this concept, we present a two-                      exponential increase in the number of parameters in LUTNet
+dimensional toy network in Figure 2, which we have trained                     is dependent on bitwidth (β). The final key difference is that
+in two different settings. The first setting incorporated linear               LUTNet operates solely in the binary space, while PolyLUT
+functions and the second setting polynomial functions of                       supports any level of quantization.
+degree equal to three. The resulting transformations can be
+observed in Figure 3. We have used a fictional dataset of two                  B. Hardware approach
+spirals, each representing a class (black and red).                              A lookup table is capable of evaluating any function with
+   In Figure 3a, the formation of the piecewise linear surface                 quantized inputs and outputs. For a fixed number of LUT
+can be visualized at the output of each neuron, as a con-                      inputs, the time complexity of evaluation is independent of
+tour graph. As expected, the first layer of neurons tries to                   the complexity of the function stored in the LUT, making it
+separate the data using a single line. Following, the second                   ideal for implementing computationally intensive functions.
+layer brings in another linear transformation that results in                  By mapping complex computations to lookup tables, their full
+two separate lines on the contour graph. Consequently, the                     potential can be leveraged.
+final classification contains four distinct linear shapes and the                The primary component of the soft logic in an FPGA is
+darker shades express an increased level of confidence. The                    the K-LUT, which can implement any Boolean function with
+importance of the ReLU function can also be visualized, which                  K inputs and one output. Utilizing truth tables to represent
+prevents the network from collapsing into one single linear                    the computation of an artificial neuron proves highly efficient
+                                                                       2) Neuron to L-LUT conversion: After the model has been
+                                  Training parameters
+               Dataset
+                                                                    trained, the next step involves calculating the truth tables for
+                                 Layer sizes, Fan-in (F),
+                                Bit-width (β), Degree (D)
+                                                                    each neuron. This process entails generating all possible input
+                                                                    combinations based on their specified bit-width and fan-in,
+                                                                    and then tabulating the neuron function evaluated on these
+                            PyTorch                                 combinations to obtain the corresponding outputs. As a result,
+                                                                    each neuron requires the evaluation of 2β·F input combinations
+                            Neuron to LUT        RTL files
+            DNN training                                            to construct its truth table.
+                              conversion        generation
+                                                                       3) RTL files generation: Each L-LUT is converted to Ver-
+                                                                    ilog RTL, by writing out the truth tables as read-only memories
+                                                                    (ROMs) that are converted to P-LUTs by the synthesis tool.
+                              Vivado                                Additionally, each ROM is coded with registers at the output
+                                                                    and the input connections are specified using the activation
+                Synthesis              Place and Route
+                                                                    masks.
+                                               Bitstream
+                                                                                    IV. E XPERIMENTAL R ESULTS
+Fig. 4: High-level view of PolyLUT’s toolflow. We built upon        A. Datasets
+the open-source LogicNets toolflow. We show in red the                 To evaluate the efficacy of our method, we have analyzed
+elements that were modified.                                        three datasets that are commonly used for the evaluation of
+                                                                    ultra-low latency and size-critical architectures. The first one
+                                                                    is the UNSW-NB15 dataset [19], the second one is the MNIST
+as it combines multiple operations such as multiplication,          dataset [20] and the final one is the jet tagging dataset as
+summation, activation, quantization, and normalization into a       presented in [7], which has also been used for a case study.
+single operation that can be executed within a single clock
+cycle or less.                                                         1) Network intrusion detection: Ultra-low latency DNNs
+   It is important to note that the size of a lookup table grows    find application in cybersecurity, particularly in network intru-
+exponentially with the number of inputs. To address this, we        sion detection systems (NIDS). These systems are responsible
+follow LogicNets by introducing extreme sparsity, limiting the      for monitoring network traffic and identifying and protecting
+number of inputs a neuron can accept to a fan-in of F and           against malicious packets. Given that fiber-optic internet can
+we apply heavy quantization, constraining the bit-width of          achieve speeds of up to 940 Mbps, it is essential to have NIDS
+the inputs to β < 4 bits. As a result, the size of the truth        solutions that can handle such high throughput. However,
+tables becomes O(2β·F ). The complexity of the truth tables is      privacy is also a significant concern in this context, making
+therefore established through a trade-off between the precision     on-chip FPGA design an ideal choice for implementation. To
+of data representation and the sparsity of the network.             showcase the effectiveness of our work in this domain, we
+                                                                    have trained our models on the UNSW-NB15 dataset, which
+C. Building a neural network of LUTs                                has been randomly partitioned as described in [8]. This dataset
+   PolyLUT is a deep neural network (DNN) co-design                 is designed for the purpose of labeling network packets as
+methodology that builds upon LogicNets’ toolflow [5] which          either safe (0) or malicious (1), based on 49 input features.
+realizes the training of quantized DNNs, conversion to truth-
+                                                                       2) Handwritten digit recognition: The advancements in
+tables, and generation of hardware netlists. The training im-
+                                                                    autonomous driving, augmented reality, and edge technologies
+plementation was changed to accommodate PolyLUT. The
+                                                                    have created a demand for real-time image classification. The
+toolflow’s complete structure can be visualized in Figure 4.
+                                                                    ability to perform low-latency inference opens up a wide range
+   1) DNN Training: For the DNN training process, we utilize
+                                                                    of applications in this rapidly evolving field. To assess our
+a PyTorch framework. Upon training, certain specifications are
+                                                                    work, we have chosen the MNIST dataset, which aligns with
+required from the user, including the dataset, model layer sizes,
+                                                                    the capabilities of our networks. The MNIST dataset consists
+fan-in, bit-width, degree, and other machine learning-specific
+                                                                    of handwritten digits represented as 28 × 28 pixel images. The
+parameters such as learning rate and weight decay.
+                                                                    input pixels are flattened, resulting in inputs of size 784, while
+   The Pytorch framework includes a parameter, degree,
+                                                                    the 10 output classes correspond to each digit.
+to control the complexity of the monomials. This parameter
+allows for adjusting the complexity of the model and can               3) Jet substructure classification: Real-time inference and
+also be set to one to enable linear learning. We train our          efficient resource utilization have played a crucial role in
+model using Decoupled Weight Decay Regularization [16]              driving physics advancements at the CERN Large Hadron
+and Stochastic Gradient Descent with Warm Restarts [17].            Collider (LHC). Given the high collision frequencies at the
+The inputs and outputs of each layer are batch normalized           LHC, the initial stage of data processing demands exceptional
+and quantized using the Brevitas [18] quantized activation          throughput to effectively refine large volumes of sensor data.
+functions, which employ learned scaling factors.                    Prior works [7], [10]–[13] employed neural networks to deploy
+inference models on FPGAs for the task of jet substructure                                        Degree          1        2         3        4     5    6
+analysis. This particular task involves processing 16 substruc-
+ture properties to classify 5 types of jets. We showcase our                                                     Traditional Network
+work on this task as well, showing that PolyLUT could be a                                0.85
+
+
+
+
+                                                                     Training Loss
+solution for applications in high-energy physics.
+B. Training and implementation setup                                                                                                     Our Networks
+                                                                                           0.8
+   All the models are trained for 1000 epochs for the smaller
+datasets, Jet Substructure and UNSW-NB15, and for 500
+epochs for the MNIST dataset. We use a mini-batch of
+1024 and 256, respectively. Additionally, the models from                                            2     2.5         3       3.5        4       4.5   5
+this paper were chosen to fit on a single FPGA device. To                                                             Number of Layers
+compile the Verilog files generated by the PyTorch script we
+use Vivado 2020.1 and, to keep consistency with LogicNets,          Fig. 5: Training loss variation with the number of layers across
+we target the xcvu9p-flgb2104-2-i FPGA part. Also                   six different polynomial degrees.
+for consistency, the projects are compiled using the Vivado
+Flow_PerfOptimized_high settings, and the projects                                               Degree          1         2         3        4     5   6
+are configured to perform synthesis in the Out-of-Context
+(OOC) mode. We target a clock period of 1.6 ns for the
+
+
+
+
+                                                                      Test Accuracy (%)
+smaller networks and 2 ns for the largest ones. The accuracy                              72
+of the netlists is verified using the LogicNets’ pipeline since
+the hardware architecture remains unchanged.                                                                                              Our Networks
+                                                                                          71
+C. Case study                                                                                                    ≈ same accuracy with < 0.5× layers
+
+   As a case study, we selected the jet substructure tagging                                                    Traditional Network
+                                                                                          70
+task to investigate the impact of the degree on training loss,
+test accuracy, latency, and area. Our objective is to demonstrate                                2        2.5         3        3.5       4        4.5   5
+that incorporating increased function complexity through poly-
+                                                                                                                     Number of Layers
+nomial expansion improves training performance and enables
+ultra-low latency FPGA implementations. By focusing on the          Fig. 6: Test accuracy variation with the number of layers across
+jet substructure tagging task, we are able to gain insights into    six different polynomial degrees.
+the broader implications and benefits of our methodology.
+   As our baseline, we adopted the JSC-M architecture from
+LogicNets, as outlined in Table III. The JSC-M architecture         other data points. We observe a consistent improvement as
+comprises five layers with parameters β = 3 and F = 4.              the degree increases from 1 to 2. However, as the degree is
+   For our experimentation, we trained the JSC-M network            further increased, the improvements become less consistent,
+using polynomial degrees ranging from 1 to 6. Additionally,         suggesting that very high degrees may bring diminishing
+we systematically eliminated one hidden layer at a time,            returns. This can be explained by the fact that increasing
+generating a set of sub-networks that permitted the evaluation      the function complexity allows for better fitting of the data.
+of the same range of polynomial degrees. This approach              However, larger degrees tend to be more challenging to train.
+allowed us to analyze the effects of layer elimination on the          Upon analyzing the test accuracy, we find that the same
+performance metrics mentioned above. Since each layer in            trends as observed in the training loss apply. However, in
+the network can be processed within a single clock cycle, we        this case, the separation between the data points with higher
+specifically considered networks that exhibit varying inference     degrees appears to be even more unpredictable, suggesting that
+speeds, ranging from 2 to 5 clock cycles. This ensured that         large degrees can result in overfitting the training data.
+we examined the impact of different network configurations on          The most valuable observation from these graphs is that
+both accuracy and efficiency, taking into account the trade-off     the performance boost achieved through polynomial function
+between inference speed and test accuracy.                          training is equivalent to adding more layers to a linear net-
+   1) The impact of degree on training loss and test accuracy:      work. In this study, we observe that training a linear 5-layer
+Firstly, we analyze the effect of gradually increasing the degree   network yields lower accuracy compared to training a 3-layer
+on both training loss and test accuracy. The results of this        polynomial network, and the accuracy is nearly the same as
+analysis can be visualized in Figure 5 and Figure 6.                that of a 2-layer polynomial network.
+   Observing the trends in training loss, it is evident that the       These findings highlight the effectiveness of multivariate
+curve representing the points with D = 1 is positioned above        polynomial function training in improving network perfor-
+all the higher-degree curves. This indicates that models with       mance, allowing for comparable or even better accuracy with
+D = 1 are less efficient in minimizing loss compared to the         fewer layers compared to linear networks. Thus, the flexibility
+                         TABLE III: Model architectures used as benchmarks for evaluated datasets.
+
+                            Dataset        Model Name        Nodes per Layer                              β     F           Exceptions
+                        Jet substructure      JSC-M           64, 32, 32, 32, 5                           3     4
+                        Jet substructure   JSC-M Lite             64, 32, 5                               3     4
+                        Jet substructure     JSC-XL          128, 64, 64, 64, 5                           5     3       β0 = 7, F0 = 2
+                         UNSW-NB15          NID Lite        686, 147, 98, 49, 1                           2     7           β0 = 1
+                            MNIST              HDR      256, 100, 100, 100, 100, 10                       2     6
+
+
+
+
+introduced by polynomial functions can compensate for train-                                                            Degree 1        2 3 4 5 6
+ing very deep networks, resulting in more efficient models.
+
+
+
+
+                                                                       Test Error Rate (%)
+   2) The impact of degree on latency and resource utilization:                              30
+In the previous section, it was shown that PolyLUT networks                                                                           Baseline Pareto Frontier
+allow reductions in the number of layers for the same level
+of accuracy. Notably, each layer reduction corresponds to a                                  29               1.76×
+
+decrease in the inference speed by one clock cycle.                                                                                           Our Pareto Frontier
+                                                                                                                    2.29×
+
+   Figure 7 depicts the latency and test error rates of all data                             28                                      1.92×
+points from the previous section. It is evident that the Pareto
+frontier of the polynomial design points demonstrates greater
+efficiency in the trade-off between latency and test error rate,                                      2             4            6             8        10         12
+surpassing the performance of the Pareto frontier of the points                                                                 Latency (ns)
+with D = 1. For the same test error rate, we record reductions
+                                                                     Fig. 7: Analysis of the trade-off between test error rate and
+in latency ranging from 1.76× to 2.29×.
+                                                                     latency for four models with varying numbers of layers across
+   If we were to calculate the theoretical cost using the
+                                                                     six different polynomial degrees. Our improved Pareto frontier
+LUTCost function used in [5], it would yield the same result
+                                                                     is depicted by (    ).
+regardless of the polynomial degree. However, in practice,
+some Boolean LUTs with N inputs will naturally synthesize
+to smaller circuits than others, when implemented within a
+network of the native FPGA K-LUTs for N > K. This can                                                                   Degree       1 2      3 4 5 6
+be seen in Figure 7 which illustrates the LUT count of all data
+                                                                       Test Error Rate (%)
+
+
+
+
+points from the previous section alongside their respective test                             30
+error rates.                                                                                                                    Baseline Pareto Frontier
+   As the complexity increases with higher polynomial degrees
+slightly more native K-LUTs are required for the same net-                                   29           1.6×                        Our Pareto Frontier
+work topology. This is a direct consequence of lookup tables                                                    2.69×
+
+now being utilized to express more meaningful functions.                                     28                                  1.3×
+
+However, the increase in LUT utilization due to increasing
+the degree is well offset by the reduction in the number of
+                                                                                                  0           0.5           1           1.5        2         2.5
+layers, overall leading to savings in the number of LUTs.
+Consequently, as shown in Figure 8, the designs yielded                                                                     Number of LUTs                     ·104
+through polynomial training reside on a more efficient Pareto        Fig. 8: Analysis of the trade-off between test error rate and
+frontier compared to the one formed by the linear networks.          resource utilization for four models with varying numbers of
+   Comparing the performance of a 2-layer network with               layers across six different polynomial degrees. Our improved
+D = 3 (which achieves an accuracy of 71.79%) to a 4-                 Pareto frontier is depicted by (    ).
+layer network with D = 1 (which achieves a comparable
+accuracy of 71.78%), we observe a 2.29× improvement in
+latency and a 2.69× improvement in resource utilization. This
+demonstrates the advantages of implementing multivariate                For this task, we use the NID Lite architecture from Table III
+polynomial functions inside the LUTs in terms of reducing            with a polynomial degree set to 4. PolyLUT achieves higher
+both inference latency and resource utilization.                     accuracy compared to LogicNets and the same accuracy as
+D. Comparison with prior work                                        Murovic et al. In terms of latency, PolyLUT achieves a 1.44×
+                                                                     and a 2× reduction compared to LogicNets and Murovic et al.,
+   1) Network intrusion detection: For the network intrusion         respectively. Additionally, PolyLUT improves the LUT count,
+task, we evaluate our work against LogicNets [5] and Murovic         with a reduction of 4.78× compared to LogicNets and 5.39×
+et al. [8]. The results are summarized in Table IV.                  compared to Murovic et al..
+                      TABLE IV: Evaluation of PolyLUT on multiple datasets. Bold indicates best in class.
+
+                                                           Accuracy    LUT          FF    DSP   BRAM    Fmax (MHz)    Latency (ns)
+                                 PolyLUT (NID Lite)             92%     3336        686     0       0          529              9
+          UNSW-NB15              LogicNets [5]a                 91%    15949       1274     0       0          471             13
+                                 Murovic et al. [8]             92%   17990           0     0       0           55             18
+
+                                 PolyLUT (HDR)                  96%    70673       4681     0       0          378             16
+             MNIST               FINN [9]                       96%   91131           -     0       5          200            310
+                                 hls4ml [10]                    95%   260092   165513       0       0          200            190
+
+                                 PolyLUT (JSC-M Lite)           72%   12436         773     0       0          646              5
+                                 PolyLUT (JSC-XL)               75%   236541       2775     0       0          235             21
+     Jet substructure tagging    LogicNets [5]a                 72%    37931        810     0       0          427             13
+                                 Duarte et al. [7]              75%       88797b          954       0          200             75
+                                 Fahim et al. [13]              76%   63251        4394    38       0          200             45
+     a New results can be found on the LogicNets GitHub page.
+
+     b Paper reports “LUT+FF”.
+
+
+
+
+   2) Handwritten digit recognition: To evaluate the perfor-            3.57×. In comparison to Fahim et al., due to their higher
+mance of PolyLUT on the MNIST digit classification dataset,             precision (fixed-point), our method exhibits a decrease in
+we compare it against FINN’s SFC-max model [9] which                    accuracy of 1 percentage point, however, we achieve an
+is a fully unfolded implementation, and against the ternary             improvement in latency by a factor of 2.14×.
+neural network (TNN) used in hls4ml [10]. The results of                   In contrast to Duarte et al. and Fahim et al., our approach
+the evaluation are shown in Table IV.                                   does not use DSP blocks at all, however it can result in a large
+   We use the HDR architecture from Table III for this task             LUT count in specific cases where both a high neuron fan-in
+and train the network with a polynomial degree of 4. PolyLUT            and high precision is required to reach a given accuracy. This
+achieves higher accuracy compared to hls4ml and the same                situation can be seen in JSC-XL.
+accuracy as FINN. Notably, PolyLUT reaches a significant
+                                                                                    V. C ONCLUSION AND F URTHER W ORK
+latency reduction of 19.38× against FINN and a latency reduc-
+tion of 11.88× against hls4ml. Additionally, against FINN,                 In this work, we introduced PolyLUT, a novel DNN-
+PolyLUT has no block random-access memory (BRAM) uti-                   hardware co-design methodology designed to meet the strin-
+lization, and it reduces the LUT utilization by 1.28×. Against          gent demands of on-edge applications, specifically in terms of
+hls4ml, PolyLUT reduces the LUT utilization by 3.68×.                   ultra-low latency and minimal area requirements. We proposed
+   We achieve high latency reductions without compromising              mapping sparse and quantized polynomial neural networks to
+accuracy through the effective function complexity handling             netlists of LUTs, by training multivariate polynomials instead
+in our methodology and through the minimization of exposed              of linear functions. Thus, we leveraged the capabilities of a
+datapaths, which are susceptible to causing bottlenecks.                LUT to represent any function and we maintained accuracy
+   3) Jet substructure tagging: To evaluate our method on               on shallower neural network models.
+the jet substructure tagging task, we conducted a comparative              We have demonstrated the effectiveness of our approach on
+analysis against three existing approaches: LogicNets [5], the          three different datasets: network intrusion detection, handwrit-
+work presented by Duarte et al. [7], and the work presented             ten digit classification, and jet substructure tagging. Compared
+by Fahim et al. [13]. Our work demonstrates superior perfor-            to prior works, for similar accuracies, our method achieves sig-
+mance in terms of latency, surpassing all previous approaches.          nificant latency improvements in these tasks, with reductions
+This highlights the effectiveness of our methodology in en-             of up to 2×, 19.38×, and 3.57×, respectively.
+abling applications that demand ultra-fast processing.                     While the number of training parameters scales polynomi-
+   For our experiments, we utilized two architectures: JSC-             ally for fixed D, the L-LUT size still scales exponentially,
+M Lite and JSC-XL, with polynomial degrees set to 6 and                 limiting network architectures with few inputs, each of low
+4, respectively, as outlined in Table III. Table IV provides a          precision.
+comprehensive comparison of our work.                                      An evident extension of our work would be to incorporate
+   In comparison to LogicNets, our JSC-M Lite architecture              neural architecture search, allowing for the exploration of
+achieves the same accuracy while reducing the LUT count                 optimal architectures and hyperparameters such as bit-width,
+by a factor of 3.05× and the latency by a factor of 2.6×.               fan-in, and degree; those in Table III were obtained by hand.
+Compared to Duarte et al., our JSC-XL architecture maintains            This approach could lead to architectures that offer improved
+comparable accuracy while achieving a latency reduction of              performance and efficiency.
+                             R EFERENCES                                       [18] A. Pappalardo, “Brevitas: neural network quantization in pytorch,” Jun.
+                                                                                    2020, [Accessed: May 12, 2023]. [Online]. Available:
+ [1] I. Goodfellow, Y. Bengio, and A. Courville, Deep Learning. MIT                 https://github.com/Xilinx/brevitas
+     Press, 2016. [Online]. Available: https://www.deeplearningbook.org/       [19] N. Moustafa and J. Slay, “UNSW-NB15: a comprehensive data set for
+ [2] M. M. H. Shuvo, S. K. Islam, J. Cheng, and B. I. Morshed, “Efficient           network intrusion detection systems (UNSW-NB15 network data set),”
+     Acceleration of Deep Learning Inference on Resource-Constrained                in 2015 Military Communications and Information Systems Conference
+     Edge Devices: A Review,” Proceedings of the IEEE, vol. 111, no. 1,             (MilCIS). Canberra, ACT, Australia: IEEE, Nov. 2015, pp. 1–6, doi:
+     pp. 42–91, Jan. 2023, doi: 10.1109/JPROC.2022.3226481.                         10.1109/MilCIS.2015.7348942.
+ [3] E. Wang et al., “Deep Neural Network Approximation for Custom             [20] Y. LeCun, C. Cortes, and C. J. Burges, “THE MNIST DATABASE of
+     Hardware,” ACM Computing Surveys, vol. 52, no. 2, pp. 1–39, May                handwritten digits.” [Online]. Available:
+     2019, doi: 10.1145/3309551.                                                    http://yann.lecun.com/exdb/mnist/
+ [4] E. Wang, J. J. Davis, P. Y. K. Cheung, and G. A. Constantinides,
+     “LUTNet: Rethinking Inference in FPGA Soft Logic,” in 2019 IEEE
+     27th Annual International Symposium on Field-Programmable Custom
+     Computing Machines (FCCM). San Diego, CA, USA: IEEE
+     Computer Society, May 2019, pp. 26–34, doi:
+     10.1109/FCCM.2019.00014.
+ [5] Y. Umuroglu, Y. Akhauri, N. J. Fraser, and M. Blott, “LogicNets:
+     Co-Designed Neural Networks and Circuits for Extreme-Throughput
+     Applications,” in 2020 30th International Conference on
+     Field-Programmable Logic and Applications (FPL). Gothenburg,
+     Sweden: IEEE Computer Society, Sep. 2020, pp. 291–297, doi:
+     10.1109/FPL50879.2020.00055.
+ [6] M. Nazemi, G. Pasandi, and M. Pedram, “Energy-Efficient,
+     Low-Latency Realization of Neural Networks through Boolean Logic
+     Minimization,” in Proceedings of the 24th Asia and South Pacific
+     Design Automation Conference. Tokyo, Japan: Association for
+     Computing Machinery, Jan. 2019, p. 274–279, doi:
+     10.1145/3287624.3287722.
+ [7] J. Duarte et al., “Fast inference of deep neural networks in FPGAs for
+     particle physics,” Journal of Instrumentation, vol. 13, no. 7, p.
+     P07027, Jul. 2018, doi: 10.1088/1748-0221/13/07/P07027.
+ [8] T. Murovič and A. Trost, “Genetically optimized massively parallel
+     binary neural networks for intrusion detection systems,” Computer
+     Communications, vol. 179, no. 7, pp. 1–10, Nov. 2021, doi:
+     10.1016/j.comcom.2021.07.015.
+ [9] Y. Umuroglu et al., “FINN: A Framework for Fast, Scalable Binarized
+     Neural Network Inference,” in Proceedings of the 2017 ACM/SIGDA
+     International Symposium on Field-Programmable Gate Arrays, ser.
+     FPGA ’17. Monterey, CA, USA: Association for Computing
+     Machinery, Feb. 2017, p. 65–74, doi: 10.1145/3020078.3021744.
+[10] J. Ngadiuba et al., “Compressing deep neural networks on FPGAs to
+     binary and ternary precision with hls4ml,” Machine Learning: Science
+     and Technology, vol. 2, no. 1, p. 015001, Dec. 2020, doi:
+     10.1088/2632-2153/aba042.
+[11] S. Summers et al., “Fast inference of Boosted Decision Trees in
+     FPGAs for particle physics,” Journal of Instrumentation, vol. 15,
+     no. 5, p. P05026, May 2020, doi: 10.1088/1748-0221/15/05/P05026.
+[12] C. N. Coelho, Jr. et al., “Automatic heterogeneous quantization of
+     deep neural networks for low-latency inference on the edge for particle
+     detectors,” Nature Machine Intelligence, vol. 3, no. 6, pp. 675–686,
+     Jun. 2021, doi: 10.1038/s42256-021-00356-5.
+[13] F. Fahim et al., “hls4ml: An Open-Source Codesign Workflow to
+     Empower Scientific Low-Power Machine Learning Devices,” in
+     TinyML Research Symposium’21, San Jose, CA, USA, Mar. 2021.
+     [Online]. Available: https://doi.org/10.48550/arXiv.2103.05579
+[14] A. Prabhu, G. Varma, and A. Namboodiri, “Deep Expander Networks:
+     Efficient Deep Networks from Graph Theory,” in Computer Vision -
+     ECCV 2018, V. Ferrari, M. Hebert, C. Sminchisescu, and Y. Weiss,
+     Eds. Munich, Germany: Springer International Publishing, Oct. 2018,
+     pp. 20–36, doi: 10.1007/978-3-030-01261-8 2.
+[15] S. M. Jayakumar, W. M. Czarnecki, J. Menick, J. Schwarz, J. Rae,
+     S. Osindero, Y. W. Teh, T. Harley, and R. Pascanu, “Multiplicative
+     Interactions and Where to Find Them,” in 8th International Conference
+     on Learning Representations, Addis Ababa, Ethiopia, Apr. 2020.
+     [Online]. Available: https://openreview.net/forum?id=rylnK6VtDH
+[16] I. Loshchilov and F. Hutter, “Fixing Weight Decay Regularization in
+     Adam,” in 7th International Conference on Learning Representations,
+     New Orleans, LA, USA, May 2019. [Online]. Available:
+     https://openreview.net/forum?id=Bkg6RiCqY7
+[17] ——, “SGDR: Stochastic Gradient Descent with Warm Restarts,” in
+     5th International Conference on Learning Representations, Toulon,
+     France, Apr. 2017. [Online]. Available:
+     https://openreview.net/forum?id=Skq89Scxx
+

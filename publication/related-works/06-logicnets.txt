@@ -1,0 +1,553 @@
+                                                 LogicNets: Co-Designed Neural Networks and
+                                                 Circuits for Extreme-Throughput Applications
+                                                                  Yaman Umuroglu*, Yash Akhauri*, Nicholas J. Fraser and Michaela Blott
+                                                                                                    Xilinx Research Labs
+                                                                                                       Dublin, Ireland
+
+
+                                             Abstract—Deployment of deep neural networks for applica-             onto available hardware. However, this flexibility typically
+                                          tions that require very high throughput or extremely low latency        comes at the cost of performance overheads, making it difficult
+                                          is a severe computational challenge, further exacerbated by             to apply this approach to extreme-throughput applications.
+arXiv:2004.03021v1 [eess.SP] 6 Apr 2020
+
+
+
+
+                                          inefficiencies in mapping the computation to hardware. We
+                                          present a novel method for designing neural network topologies          Prior work [1], [5]–[7] demonstrated that specialized co-design
+                                          that directly map to a highly efficient FPGA implementation. By         approaches are able to produce FPGA DNN implementations
+                                          exploiting the equivalence of artificial neurons with quantized         that yield increased throughput, while still offering the ability
+                                          inputs/outputs and truth tables, we can train quantized neural          to reconfigure to address changing requirements.
+                                          networks that can be directly converted to a netlist of truth tables,
+                                          and subsequently deployed as a highly pipelinable, massively               In this paper, we present a novel method named LogicNets
+                                          parallel FPGA circuit. However, the neural network topology             for co-designing DNN topologies that map directly to an
+                                          requires careful consideration since the hardware cost of truth         efficient FPGA implementation for extreme-throughput appli-
+                                          tables grows exponentially with neuron fan-in. To obtain smaller        cations. Our scheme is based on the observation that artificial
+                                          networks where the whole netlist can be placed-and-routed               neurons with quantized inputs and outputs can be converted to
+                                          onto a single FPGA, we derive a fan-in driven hardware cost
+                                          model to guide topology design, and combine high sparsity with          truth tables. However, an efficient FPGA implementation for a
+                                          low-bit activation quantization to limit the neuron fan-in. We          truth table is generally only possible when the number of inputs
+                                          evaluate our approach on two tasks with very high intrinsic             is small. By limiting neuron fan-in using activation quantization
+                                          throughput requirements in high-energy physics and network              and sparsity, we show how we can design DNN topologies
+                                          intrusion detection. We show that the combination of sparsity and       that are still trainable using standard backpropagation, and
+                                          low-bit activation quantization results in high-speed circuits with
+                                          small logic depth and low LUT cost, demonstrating competitive           can be mapped directly to an equivalent hardware circuit with
+                                          accuracy with less than 15 ns of inference latency and throughput       small combinatorial depth. DNNs designed and trained in this
+                                          in the hundreds of millions of inferences per second.                   manner result in fast and efficient FPGA implementations that
+                                                                                                                  can fulfill the performance requirements for extreme-throughput
+                                                                  I. I NTRODUCTION                                applications. Extending on our abstract in [8], this paper makes
+                                             Deep Neural Networks (DNNs) have a wide application                  the following contributions:
+                                          scope beyond the highly-popular computer vision use cases,
+                                                                                                                    • We describe LogicNets, a DNN-hardware co-design
+                                          promising to replace manual algorithmic implementations
+                                                                                                                      methodology that allows trained quantized networks to
+                                          in many application domains. Certain applications, such as
+                                                                                                                      be directly converted to an equivalent hardware netlist of
+                                          data collection from particle physics experiments [1], line-
+                                                                                                                      truth tables.
+                                          rate filtering of packets for network intrusion detection [2]
+                                                                                                                    • We exploit sparsity and quantization to reduce the neuron
+                                          and wireless communications [3], have stringent real-time
+                                                                                                                      fan-in, and provide an analytical cost model to quickly
+                                          requirements and extremely high data-rates. Replacing parts
+                                                                                                                      estimate the required FPGA resources to guide topology
+                                          of such extreme-throughput applications with machine-learned
+                                                                                                                      design.
+                                          components requires highly specialized DNN implementations
+                                                                                                                    • We develop a PyTorch library to train sparse, quantized
+                                          that offer inference rates reaching hundreds of millions of
+                                                                                                                      topologies and convert them to Verilog netlists.
+                                          samples per second with sub-microsecond latency. This is the
+                                                                                                                    • We empirically evaluate our approach on two extreme-
+                                          key challenge we try to address in this work: how can we build
+                                                                                                                      throughput tasks, demonstrating FPGA implementations
+                                          DNN implementations that are able to meet the performance
+                                                                                                                      with competitive accuracy and throughput in the hundreds
+                                          and latency constraints for extreme-throughput applications?
+                                                                                                                      of millions of inferences per second.
+                                             Popular hardware platform options for accelerating DNN
+                                          inference include GPGPUs, FPGA overlays and specialized
+                                          tensor processors [4]. Most of these alternatives apply the
+                                                                                                                                        II. BACKGROUND
+                                          traditional paradigm in computer design where hardware and
+                                          software are designed separately, bridged by a compiler that
+                                          generates instructions to schedule the required computation               In this section, we briefly describe prior work relating to
+                                                                                                                  DNN inference acceleration on FPGAs, and schemes previously
+                                            *Equal contribution                                                   used to construct quantized and sparsely-connected DNNs.
+  (a) LUTNet-style [2], [7] with weights in LUT equations. An explicit
+  accumulation and activation datapath is still present.
+
+
+                                                                          Fig. 2. A 6:1 NEQ with batch normalization that maps to a 6:1 LUT.
+
+                                                                          of the compute logic. Duarte et al. [1] present a package
+  (b) LogicNets and NullaNet [14] with all operations packed into LUTs.   called hls4ml which generates high-level synthesis-based FPGA
+   Fig. 1. Two architectural alternatives for specialized FPGA inference. designs which supports two axes of folding, but can also
+                                                                          generate full-unrolled designs. [1] operates at higher bit-widths
+A. Sparse and Quantized Neural Networks                                   (8 or 16-bit) and maps significant portions of the compute to
+   In a sparse neural network, each layer of neurons receives the DSP blocks.
+inputs from only a few connections of the previous layer of                  No explicit datapath. Figure 1b shows the architecture
+activations, in contrast to dense networks where all previous proposed in this work, where all operations and weights are
+layer activations are inputs to each neuron of the next layer. packed into a truth table and no explicit MAC or activation
+Numerous techniques to build sparse DNN topologies exist, datapath is present. Nazemi et al. [14] introduce NullaNet,
+including learned sparsity [9], pruning techniques [10] and a which proposes converting activation-quantized neural networks
+priori fixed sparsity [11] which we utilize in this work due to into large truth tables in a similar fashion to this work. Their
+its relative simplicity. Quantization involves restricting weights, stated goal is reducing the number of memory accesses, whereas
+activations or both to a set of discrete values. To preserve LogicNets aims to co-design DNNs that can yield FPGA
+DNN accuracy with low-bit quantization (e.g. ≤ 4−bits) it is circuits that offer extremely high throughput and low latency.
+typically necessary to use specialized techniques during training, Key differences between NullaNet and this work are as follows:
+such as using the Straight-Through Estimator (STE) [12] to                   • NullaNet only considers densely connected networks and
+propagate gradients through non-differentiable quantizers and                  suffers from high fan-in, we use sparse topologies to avoid
+learned scale factors to reduce approximation error. We refer                  this problem (Section III-C).
+the reader to the survey by Guo et al. [13] for further details.             • NullaNet uses a lossy truth table sampling method to
+
+B. Prior Work on FPGA DNN Inference                                            overcome the fan-in problem which gives an approxi-
+                                                                               mation of the DNN, whereas we use a lossless method
+   DNN inference typically consists of applying a sequence
+                                                                               (Section III-A).
+of multiply-accumulates (MACs), followed by a nonlinear
+                                                                             • NullaNet only considers binary quantization of activations,
+activation function. Many alternatives exist when mapping
+                                                                               we consider several low-precision variants, which is key
+these computations to the FPGA fabric and a large body of
+                                                                               to achieving higher accuracy (Section V-B).
+prior work exists on FPGA DNN inference; here, we only cover
+the works closely related to ours and refer the reader to a recent            III. B UILDING DNN S FROM S MALL T RUTH TABLES
+survey by Zhao et al. [15] for further reading. We organize our
+discussion of prior work according to the presence or absence                In this section, we explain the core concepts that form
+of explicit weight storage, MAC and activation datapaths in               the foundations for LogicNets. As the performance demands
+the proposed architecture, as illustrated in Figure 1.                    for extreme-throughput      applications are so high, the available
+   Weights in LUT equations. Figure 1a shows architectures                hardware    must   be  utilized  to its full potential. We aim to
+with network weights “baked in” into LUT equations, but                   answer   the  following  question:   given that the building blocks
+parts of the MAC and activation datapaths still exist. This               of FPGA    hardware    are  small  truth tables that can implement
+enables greater performance with fully unrolled (non-time-                any  function,   how  can   we  design   DNN   topologies that map
+multiplexed) implementations without a control path, but is less          well to these   building  blocks?
+flexible. Wang et al. [7] introduce LUTNet, a LUT-optimized
+FPGA inference scheme which achieves high LUT density. A. Equivalence of Neurons and Truth Tables
+[7] take a pruned version of ReBNet [16] in which some of                    The foundation of LogicNets is the equivalence of artifical
+the XNOR-popcount operations are mapped more effectively neurons with quantized inputs/outputs and truth tables. Consider
+to k-input LUTs, although explicit popcount and thresholding an artifical neuron with Cin different inputs, where each input
+datapaths are still present and occupy significant resources. is β bits wide, and let the neuron produce a single β-bit
+Murovic et al. [2] implement binarized networks which have output.              PLet    X be the total number of input bits or fan-in, i.e.
+                                                                                    Cin
+been fully unrolled and implemented directly into LUTs of X = i=0                       β and Y = β be the total number of output bits,
+a small FPGA, although explicit accumulation and activation Regardless of the internal complexity of the neuron, we can
+datapaths are still present. This unrolling allow the synthesis always implement its functionality with an X-input, Y -output
+optimization tool to potentially simplify significant portions (denoted X : Y ) truth table by enumerating all of its possible
+                                       64x170                                    32x170                                   32x170
+                                    =10.8k 6:1 LUTs
+                                                                           with awareness of the FPGA hardware implementation cost by
+                                                                              =5.4k 6:1 LUTs                           =5.4k 6:1 LUTs
+
+
+
+
+                  6 x 2-bit connections
+
+
+
+
+                                                      6 x 2-bit connections
+
+
+
+
+                                                                                               6 x 2-bit connections
+                      Layer 0              Layer 1
+                                                                           restricting the fan-in of each artifical
+                                                                                                                  PCin neuron. Recalling that
+                                                              Layer 2
+
+
+
+                       per neuron
+
+
+
+
+                                                           per neuron
+
+
+
+
+                                                                                                    per neuron
+        Dataset                                                            the fan-in is computed as X = i=0            β, we observe that we
+                       64 x                 32 x               32 x
+                    12:2 NEQ            12:2 NEQ
+                                                                           have    two  key  topological   parameters  to control it:
+                                                            12:2 NEQ
+                                                                               • Number of inputs Cin : A DNN may have hundreds
+                                                                                  of neurons per layer, and connecting a neuron’s inputs
+
+
+
+
+                                                                      6 x 2-bit
+
+
+
+
+                                                                                                                             1 x 2-bit
+                                                                                  to every other neuron in the previous layer will result
+                                                   ∑
+
+
+
+
+                                                                                                                              output
+                                                                       inputs
+                     12:2 NEQ
+                     12:2 NEQ                                                     in an intractibly large fan-in. We take inspiration from
+                         ...
+                                              ﬂoating point
+                     12:2 NEQ                 weights
+                                                                                  the developments in sparse topologies (Section II-A),
+                                       1x12:2 LUT NEQ = 170x6:1 LUTs              connecting each neuron to γ previous neurons, with a
+                                                                                  γ much smaller than the previous layer size.
+       Fig. 3. Example sparse network and 6:1 LUT cost calculation.            • Bitwidth of inputs β: The bitwidth of the activations
+                                                                                  from the previous layer also has a large impact on fan-in
+2X different inputs, observing the output, and recording it into
+                                                                                  X. We apply training-time techniques developed in prior
+the truth table.
+                                                                                  work (Section II-A) to quantize the activations to ≤ 4-bits,
+   In LogicNets, we refer to the Verilog implementation of an
+                                                                                  which reduces the fan-in substantially.
+X : Y truth table as a Hardware Building Block (HBB), and
+any trained artifical neuron that can be converted into an HBB                 With    these fan-in restrictions in place, we can explore
+as a Neuron Equivalent (NEQ). Since the internal complexity                topologies     with different number of neurons and layers while
+of NEQs does not matter as long as the number of input-                    avoiding      the  exponential growth in LUT cost, using the
+output bits are fixed, we can add components that makes the                cost   model    to  guide the exploration. To compute the total
+DNN training process easier into the NEQ. Figure 2 illustrates             FPGA       resource   cost for a network, we can simply sum
+this for a 6:1 NEQ with floating point weights and batch                   the   resources    taken  up by each NEQ in the topology. We
+normalization, with six FP32 values for the weights and four               provide     an  example   for the network illustrated in Figure 3.
+for the batch normalization parameters, requiring 10 · 32 = 320            Here,     each  neuron   output   is quantized to β = 2 bits, and
+bits of storage. The equivalent HBB only requires 64 bits to               is  connected     to γ  =  6  outputs   from the previous layer as
+store the truth table, which is 5× smaller.                                its  input.   Thus,  X  =   6 · 2  =  12 and Y = 2. According to
+                                                                           Equation 1, the cost for a 12-bit-input, 2-bit-output NEQ is
+B. The FPGA LUT Cost of Large Truth Tables                                 LUTCost(12, 2) = 23 · (212−4 − (−1)12 ) = 170 6:1 LUTs.
+   To implement NEQs that have either more inputs or more Since there are 128 such NEQs in total, the estimated cost for
+bits per input, we need HBBs with larger X values, which can this network is 128 · 170 = 21760 6:1 LUTs.
+be implemented by combinations of smaller FPGA LUTs. For
+                                                                           IV. T HE L OGIC N ETS D ESIGN F LOW AND I MPLEMENTATION
+instance, the output of two 6:1 LUTs can be fed into a third 6:1
+LUT to act as a multiplexer, implementing a 7:1 LUTs using                     Having explored the foundational ideas in Section III, we
+three 6:1 LUTs. For higher output bitwidth Y the cost scales               now     present LogicNets as a three-step design flow to train
+linearly, if each additional output bit is produced by adding              DNNs      that map directly and efficiently to FPGAs:
+a copy of the table. Generalizing this, we can analytically                    1) Define Hardware Building Blocks (HBB) and Neuron
+estimate the number of 6:1 FPGA LUTs required to implement                          Equivalents (NEQ)
+an X : Y HBB using Equation 1.                                                 2) Define and train a DNN of NEQs in PyTorch then convert
+                                     Y                                              to netlist of HBBs
+             LUTCost(X, Y) =             · (2X−4 − (−1)X )             (1)     3) Postprocess the netlist, synthesize to obtain a bitfile
+                                      3
+                                                                               Figure 4 illustrates the steps in the LogicNets design flow.
+However, scaling up X in this manner is expensive: the number
+                                               1                           We have implemented a prototype of this design flow with
+of LUTs needed grows exponentially with X. For instance,
+                                                                           a PyTorch library in order to enable faster design space
+implementing a single 32 : 1 NEQ would require close to a
+                                                                           exploration. In the following sections, we describe each step
+hundred million 6:1 LUTs, which is much larger than even the
+                                                                           in greater detail.
+largest FPGAs available today. Thus, it is critical to keep the
+fan-in X small enough so that each NEQ in the topology has A. Define HBBs and NEQs
+a reasonably small LUT cost.
+                                                                               As described in Section III-A, NEQs and HBBs constitute
+C. Designing Topologies with Restricted Fan-In                             the building blocks of LogicNets on the PyTorch and Verilog
+                                                                           side, respectively. The first step in the design flow is to identify
+   Modern DNN topologies do not necessarily restrict neuron
+                                                                           the range of X : Y values that yield HBBs with reasonable
+fan-in, which makes them impractical for direct mapping to
+                                                                           LUT cost, and to define corresponding NEQs in PyTorch that
+HBBs. In LogicNets, we propose to co-design DNN topologies
+                                                                           can be trained with the sparsity and activation quantization
+  1 Although special FPGA capabilities such as F7MUX/F8MUX and heuristic   restrictions in place. These can be NEQs that map to single 6:1
+logic minimization decrease the LUT cost, the exponential trend remains.   or 5:2 FPGA LUTs, or a generic X:Y truth table that will be
+          Neuron Equivalents (NEQs)                     Hardware Building Blocks (HBBs)               the evaluated constant for each input combination, and we
+                 in PyTorch                                       in Verilog
+                                                                                                      leave it to the synthesis tool to map the ROMs to FPGA LUTs.
+                 6:1 NEQ              5:2 NEQ                     6:1 LUT        5:2 LUT
+                                                                                                      C. Postprocessing, Synthesis and Deployment
+                                                                                    synthesized
+                        X:Y NEQ                  NEQtoHBB(..)
+                                                                        X:Y LUT     from 6:1 or 5:2
+                                                                                    LUTs by Vivado
+                                                                                                         Any optimization admitted by a netlist can be applied as the
+                                                         in1 in2 ... inX    out1 out2 ... outX
+                                                                                                      postprocessing step. For instance, a heuristic logic minimizer
+  total X bits
+
+
+
+
+                  FP32
+    of input
+
+
+
+
+                  weights
+                                              Y-bit
+                                                          0   0 ...    0     0    1   ...
+                                                                                      ...
+                                                                                            0         can be applied to the network to use fewer LUTs, pipeline
+                       ∑
+                            Batch     Quant
+                                                          0   1 ...    0     1    0         1
+                            Norm      ReLU    output
+                                                          1   1 ...    1     1    1   ...   1         registers can be inserted between the layers to increase the clock
+                                       (a) Define HBBs and NEQs                                       frequency, or the netlist can be split up into chunks for mapping
+                                                                                                      to a smaller FPGA with dynamic partial reconfiguration, one
+     Network of trained NEQs                                      Netlist of conﬁgured HBBs           chunk at a time. In this paper, we focus on single-FPGA
+          (in PyTorch)                                                    (in Verilog)
+                                                                                                      implementations for extreme-throughput applications and only
+   6:1 NEQ                                                         6:1 LUT            X:Y LUT         consider register insertion between layers for postprocessing,
+                            5:2 NEQ
+                                                 NEQtoHBB(..)
+                                                                                                      as shown in Figure 4c. After any preprocessing is complete,
+   6:1 NEQ                  X:Y NEQ                                6:1 LUT                            the final netlist is processed with synthesis, place-and-route
+                                                                                       5:2 LUT        algorithms to yield an FPGA bitfile. As our results in Sec-
+                            (b) Train and convert a network of NEQs                                   tion V-C indicate, synthesis-time optimizations such as heuristic
+                                                                                                      logic minimization can yield significant hardware cost savings,
+                                                                   Placed and routed circuit
+  Netlist of HBBs + registers                                        with optimized netlist
+                                                                                                      effectively pruning the network further to make it more sparse.
+                                                                                                                             V. E VALUATION
+    6:1 LUT                        X:Y LUT
+                                                 Synthesis, P&R
+                                                                    In order to evaluate LogicNets we picked the following tasks
+    6:1 LUT                         5:2 LUT                       with extreme-throughput requirements from two domains:
+                                                                    • Jet Substructure Classification (JSC): Large-scale physics
+                    (c) Postprocessing and deployment                  experiments such as those in CERN produce terabytes
+            Fig. 4. Three steps in the LogicNets design flow.          of instrumentation data every second, which is processed
+                                                                       by a hierarchy of triggers to filter out the interesting
+implemented by the synthesis tool. In this work, we add batch          results. Recent work by Duarte et al. [1] successfully
+normalization followed by uniform quantization with learned            applied DNNs as to the Jet Substructure Classification
+scale factors using Brevitas [17] for better accuracy and easier       (JSC) task. This task targets the FPGA-based triggers of
+training. The first step needs to be performed only once per           the CERN ATLAS and CMS experiments, which must
+FPGA device family, since the identified building blocks can           be pipelined to handle a data rate of 40 MHz and limit
+be used to construct multiple different topologies.                    response latency to less than a microsecond. We use the
+                                                                       formulation from Duarte et al. [1] for JSC as a 16-input,
+B. Train and convert a network of NEQs                                 5-output classification task, and refer the reader to their
+                                                                       work for a more detailed explanation of the task.
+   The second step is followed for each new DNN that                • Network Intrusion Detection (NID): FPGAs are commonly
+
+needs to be trained and deployed, and takes place in the               used for implementing high-performance packet process-
+PyTorch machine learning framework. Using the available                ing systems that still provide a degree of programmability
+NEQs identified in Step 1, a deep neural network topology              [18]. An advantage of such systems is their ability to
+is constructed by instantiating NEQs and connecting them               facilitate stronger network security by detecting malicious
+together. We use the approach described in [11] to provide fixed       or suspicious network packets, which may be implemented
+random sparsity with the desired per-neuron fan-in. To guide           using DNNs [19]. To avoid introducing bottlenecks on
+topology design, our library implements the analytical model           the network, the DNN implementation must be capable of
+from Equation 1 to estimate the required FPGA resources prior          detecting malicious ones at line rate, which can be millions
+to training. Once the topology is defined, the DNN is trained in       of packets per second, and is expected to increase further
+PyTorch using standard DNN optimizers and backpropagation.             as next-generation networking solutions provide increased
+Methods applied to improve standard DNN training such as               throughput. To assess LogicNets on this domain we use
+knowledge distillation and ensembling can also be applied here.        the UNSWNB15 dataset [20] which provides example
+Finally, the trained network is converted into a Verilog netlist       packets labeled as bad (0) or normal (1) with 49 generated
+of HBB instances and their (sparse) connections. To convert            input features extracted from simulated modern intrusion
+NEQs into HBBs, we follow the enumeration-based procedure              attacks. We follow the approach by Murovic et al. [2] in
+in Section III-A to evaluate each input combination and add an         terms of dataset preprocessing and feature conversion.
+entry into the HBB truth table. The truth tables are expressed as   We trained a number of sparsely-connected, activation-
+read-only memories (ROMs) with a case statement returning quantized MLPs on the chosen tasks using the LogicNets
+                                                                   TABLE I
+                                          H IGHLIGHTS FROM L OGIC N ETS RESULTS ON THE CHOSEN TASKS .
+
+      Name     Neurons per Layer      β     γ    Accuracy   Model LUT     Synth LUT         FF    Reported Fmax   Remarks
+      JSC-S    64, 32, 32, 32         2     3    67.8%             330             214     244       1,585 MHz
+      JSC-M    64, 32, 32, 32         3     4    70.6%          42,075          14,428     440         599 MHz
+      JSC-L    32, 64, 192, 192, 16   3     4    71.8%         303,285          37,931     810         427 MHz    βi = 4, βo = 7, γo = 5
+      NID-S    593, 100               2     7    83.88%         473,308          3,586    1,320        811 MHz
+      NID-M    593, 256, 128, 128     2     7    91.30%         754,292         15,949    1,274        471 MHz
+      NID-L    593, 100, 100, 100     3     5    88.68%       1,021,175         25,050    1,421        418 MHz    βi = 2, γi = 7
+
+
+
+
+PyTorch library. All layers use the same γ and β, except when               90
+
+
+
+
+                                                                             Accuracy %
+γi , γo , βi and βo are used to specify the first and last layers’
+                                                                            88
+fan-in and bitwidth, respectively. Based on the feedback from                                                            β=1
+our cost model, we limit X = β · γ ≤ 15 in our exploration                  86
+                                                                                                                         β=2
+to focus on LogicNets implementable on a single FPGA. All                   84                                           β=3
+networks presented here are trained for 1000 epochs, with
+a mini-batch size of 1024, using the ADAM optimizer and                          102       103     104       105      106    107
+a step decay learning rate schedule starting from 0.1. Once                                       Model LUTs
+the training is complete, we generate Verilog from the trained
+network as described in Section IV-B. We use Xilinx Vivado                     Fig. 5. Accuracy impact of β with model LUTs.
+2018.3 in out-of-context mode with the default settings for
+                                                                   such as NID-L with β · γ = 15 require more levels of logic
+synthesis and Flow_PerfOptimized_high for place and
+                                                                   and resources and are more challenging to place and route, but
+route without any manual placement constraints, targeting the
+                                                                   are still capable of achieving high clock rates over 400 MHz.
+xcvu9p-flgb2104-2-i FPGA part. We insert registers
+at the network input, output and between every layer, and             Competitive accuracy with sparsity and quantization. We are
+constrain the clock to 1 ns to achieve the highest possible        able to obtain datapoints which offer accuracy over 70% for the
+frequency. The correctness of the generated hardware is verified   JSC  task  and over 90% for the NID task, which is competitive
+by performing post-synthesis simulation and ensuring the same      with  the accuracy   reported by related work (Section V-E). We
+results as the original PyTorch network are returned.              expect   accuracy   to further increase by using better sparsity
+                                                                   methods compared to fixed random sparsity, such as magnitude
+A. Overview of Key Results                                         pruning and sparse momentum, but this investigation is left
+    Table I presents several networks obtained using LogicNets for future work.
+on the JSC and NID tasks, picked to illustrate interesting points
+from our partial design space exploration. The table names each B. Impact of Activation Bitwidth
+datapoint by indicating which task the network was trained
+on, specifies the network topology and quantization, the test         To better understand the impact of activation bitwidth (β)
+accuracy, and FPGA resources from both the analytical model on accuracy, we train a variety of topologies with different
+and post-synthesis results. We make the following observations: number of neurons, fan-ins (γ) and activation bitwidths (β),
+    Scalable resource footprint. LogicNets-style models expose plotting the accuracy on the JSC task against the analytical LUT
+many topological knobs to control the size of the network, cost in Figure 5, grouping the datapoints by β. We observe a
+which translates into FPGA resource savings at the cost of general increase in accuracy for the larger models, and some
+some accuracy. This is reflected in the variety of neurons per interesting behavior regarding β. Although binary activations
+layer, β and γ in Table I. For instance, JSC-S is able to achieve generally have lower LUT cost, we observe that higher β can
+close to 68% accuracy using only 214 LUTs, while JSC-L yield higher accuracy at similar LUT cost. For instance, the
+offers 4% points better accuracy at the cost of 37.9k LUTs.        lowest-cost β = 2 datapoint offers 88.7% accuracy with 2120
+    Simple, high-frequency circuits. LogicNets yield simple LUTs, whereas the highest-accuracy binary result provides
+circuits by design, with as little as a single level of LUTs 85.3% with 7392 LUTs. A similar trend is observed for β = 3,
+between registers when neuron fan-in is constrained to be although the accuracy improvement over β = 2 is smaller.
+β · γ ≤ 6. This is the case for JSC-S, which has a reported           Figure 6 presents this from another perspective, where
+Fmax of 1.5 GHz. Although this frequency cannot be achieved LogicNets with the same number of neurons but different β
+in practice due to limitations on the global clock network of and γ are clustered in columns. Training the same number of
+the FPGA, the positive slack yielded by the the simplicity of neurons with greater activation bitwidth yields greater accuracy.
+LogicNets-style netlists is still quite significant and would Increasing the number of neurons improves the results slightly
+facilitate timing closure when integrating LogicNets-style for β = 1 but brings little to no benefit for β > 1. In general,
+DNNs into other high-speed designs. Larger LogicNets-designs it is difficult to estimate the effect of DNN hyperparameters
+                 90                                                                                   TABLE II
+    Accuracy %
+                                                                                 C OMPARING L OGIC N ETS TO RELATED WORK WITH II=1.
+                 88
+                                                                β=1            Work    Accuracy     Fclk     Latency      Resources
+                 86
+                                                                β=2           JSC-L     71.8%     384 MHz     13 ns       37.9k LUT
+                 84                                             β=3             [1]      75%      200 MHz     50 ns    88k LUT, 1k DSP
+
+                      0         500       1,000       1,500       2,000       NID-M     91.30%    471 MHz    10.5 ns      15.9k LUT
+                                                                                [2]      90.1%    51 MHz     19.6 ns       51k LUT
+                                      Total Neurons
+                                                                          networks with high fan-in neurons commonly used in machine
+                 Fig. 6. Accuracy impact of β with number of neurons.     learning, instead requiring custom topologies that apply fan-in
+                                                                          restrictions via sparsity and activation quantization. The second
+                                                                          is the large design space with combinations of layer and neuron
+                                                                          counts, activation bitwidths and fan-ins that must be explored
+                                                                          to find suitable networks of sufficiently high accuracy and low
+                                                                          resource cost. Although these may be acceptable limitations
+                                                                          for extreme-throughput applications that commonly require
+                                                                          specialized design effort, we hope to address these limitations
+                                                                          in future work to broaden the scope of LogicNets.
+                 Fig. 7. Post-synthesis resource breakdown for NID-S.
+                                                                          E. Comparison to Related Work
+on accuracy, but our experiments indicate that the activation                We compare LogicNets to two prior works on extreme-
+bitwidth β is vital to achieving good accuracy for LogicNets.             throughput, fully-unfolded (II=1) FPGA implementations on
+                                                                          these domains, according to the metrics presented in Table II.
+C. Lossless Pruning via Synthesis Optimizations                           For the JSC task, we take the work by Duarte et al. [1] as
+   There are notable differences in the LUT counts yielded by             our baseline, which reports an accuracy of 75% and presents
+the analytical model and post-synthesis results in Table I, where         a fully-unrolled FPGA implementation of a pruned and 16-
+the post-synthesis LUT counts are on average 39× smaller than             bit quantized and 30% sparse neural network. To focus on
+the LUT cost predicted by the analytical model. To understand             the implementation of the core neural network part itself, we
+why, we take a closer look at the post-synthesis utilization data         exclude the 5-cycle softmax execution from the latency. Our
+for NID-S as reported by Vivado. Figure 7 illustrates the pre-            JSC-L implementation is able to offer 1.9× higher throughput
+and post-synthesis resource usage per layer, and the registers            and 3.8× lower latency at the cost of 3.2% points lower
+between layers. The extent of pruning is evident in both LUT              accuracy. Since JSC-L uses less than half of the LUTs
+and FF counts, indicating that many neurons are removed                   compared to [1] and no DSP slices, the accuracy could be
+entirely, while others are implemented with much smaller cost.            potentially increased further by using a larger LogicNets-style
+The drastic reduction in resources can be attributed to two               network and more resources. For the NID task, we compare
+effects. Firstly, many NEQs have no path to output owing to a             against Murovic et al. [2], who implement a dense binarized
+combination of fixed random sparsity, the chosen γ and neuron             neural network achieving 90.1% accuracy as a fully-unfolded,
+counts. This is reflected in the post-synthesis results, which            combinatorial circuit without any registers. The LogicNets
+removes many unconnected neurons and registers due to the                 NID-M implementation outperforms their solution in terms of
+over-provisioned topology, resulting in fewer LUTs than what              all metrics, offering 1.2% points higher accuracy, 9.2× higher
+is predicted by our basic analytical model due to effective               throughput and 1.9× lower latency using 3.2× fewer LUTs.
+reduction of X and number of neurons. The JSC models
+are less over-provisioned and exhibit smaller post-synthesis                          VI. C ONCLUSION AND F UTURE W ORK
+savings of 1.5–8×. The second effect is the actual cost of                   In this work, we have investigated how DNN topologies
+single HBBs, which is 682 LUTs for the 14:2 HBB according                 that map well to FPGA building blocks can be constructed
+to the analytical model. Examining the per-neuron resource                to obtain efficient implementations for extreme-throughput
+costs, we observe LUT costs ranging from 10–262, as well as               applications. Noting that quantized neurons with limited fan-in
+instances F7MUX and F8MUX primitives. This indicates that                 can be converted into small truth tables, we have proposed
+significant savings of 2.6–68× can be achieved by applying                a flow to design sparse, quantized topologies that map to
+heuristic logic minimization on the learned HBB functions. We             highly efficient FPGA implementations. On two tasks with
+leave a more in-depth study of LogicNets logic minimization               extreme-throughput requirements, we were able to demonstrate
+for future work.                                                          implementations with competitive accuracy, low latency and
+                                                                          throughput in the hundreds of millions of inferences per second.
+D. Limitations                                                               LogicNets opens up a wide array of possible future work
+  Based on our evaluation, we identify two key limitations of             owing to its cross-stack nature which spans machine learning,
+our current approach. The first is the inability to map dense             compilation and FPGA synthesis. On the machine learning
+side, we plan to explore training-time methods to increase                       [18] ——, “Software defined specification environment for networking
+the accuracy of sparse and quantized topologies, exploring                            (SDNet),” March 2014, [Online; retrieved 2020-01-03]. [Online].
+                                                                                      Available: https://www.xilinx.com/support/documentation/backgrounders/
+the possibilities for sparse convolutions, as well as mixing                          sdnet-backgrounder.pdf
+LogicNets-style layers with more conventional ones in the                        [19] B. G. HB, P. Poornachandran, S. KP et al., “Deep-net: Deep neural
+same topology in order to increase the accuracy and apply it to                       network for cyber security use cases,” arXiv preprint arXiv:1812.03519,
+                                                                                      2018.
+more difficult problems. On the tooling and hardware synthesis                   [20] N. Moustafa and J. Slay, “UNSW-NB15: a comprehensive data set for
+side, we hope to further study the benefits of heuristic logic                        network intrusion detection systems (unsw-nb15 network data set),” in
+minimization to design more accurate analytical cost models,                          2015 Military Communications and Information Systems Conference
+                                                                                      (MilCIS). IEEE, 2015, pp. 1–6.
+as well as techniques to synthesize larger LogicNets models
+quickly and efficiently.
+
+                              R EFERENCES
+ [1] J. Duarte, S. Han, P. Harris, S. Jindariani, E. Kreinar, B. Kreis,
+     J. Ngadiuba, M. Pierini, R. Rivera, N. Tran et al., “Fast inference
+     of deep neural networks in FPGAs for particle physics,” Journal of
+     Instrumentation, vol. 13, no. 07, p. P07027, 2018.
+ [2] T. Murovič and A. Trost, “Massively parallel combinational binary neural
+     networks for edge processing,” Elektrotehniski Vestnik, vol. 86, no. 1/2,
+     pp. 47–53, 2019.
+ [3] Y. Shi, K. Davaslioglu, Y. E. Sagduyu, W. C. Headley, M. Fowler, and
+     G. Green, “Deep learning for rf signal classification in unknown and
+     dynamic spectrum environments,” 2019 IEEE International Symposium
+     on Dynamic Spectrum Access Networks (DySPAN), pp. 1–10, 2019.
+ [4] M. Blott, L. Halder, M. Leeser, and L. Doyle, “Qutibench: Benchmarking
+     neural networks on heterogeneous hardware,” 2019.
+ [5] Y. Umuroglu, N. J. Fraser, G. Gambardella, M. Blott, P. Leong, M. Jahre,
+     and K. Vissers, “FINN: A framework for fast, scalable binarized neural
+     network inference,” in Proceedings of the 2017 ACM/SIGDA International
+     Symposium on Field-Programmable Gate Arrays. ACM, 2017, pp. 65–
+     74.
+ [6] S. Tridgell, M. Kumm, M. Hardieck, D. Boland, D. Moss, P. Zipf,
+     and P. H. W. Leong, “Unrolling ternary neural networks,” ACM Trans.
+     Reconfigurable Technol. Syst., vol. 12, no. 4, Oct. 2019. [Online].
+     Available: https://doi.org/10.1145/3359983
+ [7] E. Wang, J. J. Davis, P. Y. Cheung, and G. A. Constantinides, “Lutnet:
+     Rethinking inference in fpga soft logic,” in 2019 IEEE 27th Annual
+     International Symposium on Field-Programmable Custom Computing
+     Machines (FCCM). IEEE, 2019, pp. 26–34.
+ [8] Y. Umuroglu, Y. Akhauri, N. J. Fraser, and M. Blott, “High-throughput
+     DNN inference with LogicNets.” IEEE, 2020.
+ [9] M. Wortsman, A. Farhadi, and M. Rastegari, “Discovering neural wirings,”
+     ArXiv, vol. abs/1906.00586, 2019.
+[10] S. Han, H. Mao, and W. J. Dally, “Deep compression: Compressing deep
+     neural networks with pruning, trained quantization and huffman coding,”
+     arXiv preprint arXiv:1510.00149, 2015.
+[11] A. Prabhu, G. Varma, and A. Namboodiri, “Deep expander networks:
+     Efficient deep networks from graph theory,” in Proceedings of the
+     European Conference on Computer Vision (ECCV), 2018, pp. 20–35.
+[12] Y. Bengio, N. Léonard, and A. Courville, “Estimating or propagating
+     gradients through stochastic neurons for conditional computation,” arXiv
+     preprint arXiv:1308.3432, 2013.
+[13] Y. Guo, “A survey on methods and theories of quantized neural
+     networks,” CoRR, vol. abs/1808.04752, 2018. [Online]. Available:
+     http://arxiv.org/abs/1808.04752
+[14] M. Nazemi, G. Pasandi, and M. Pedram, “NullaNet: training deep
+     neural networks for reduced-memory-access inference,” arXiv preprint
+     arXiv:1807.08716, 2018.
+[15] R. Zhao, S. Liu, H.-C. Ng, E. Wang, J. J. Davis, X. Niu, X. Wang,
+     H. Shi, G. A. Constantinides, P. Y. Cheung et al., “Hardware compilation
+     of deep neural networks: An overview,” in 2018 IEEE 29th International
+     Conference on Application-specific Systems, Architectures and Processors
+     (ASAP). IEEE, 2018, pp. 1–8.
+[16] M. Ghasemzadeh, M. Samragh, and F. Koushanfar, “ReBNet: Residual
+     binarized neural network,” in 2018 IEEE 26th Annual International Sym-
+     posium on Field-Programmable Custom Computing Machines (FCCM).
+     IEEE, 2018, pp. 57–64.
+[17] Xilinx, “Training-aware quantization in pytorch,” January 2020, [Online;
+     retrieved 2020-01-13]. [Online]. Available: https://github.com/Xilinx/
+     brevitas
+

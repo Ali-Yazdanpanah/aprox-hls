@@ -1,0 +1,1411 @@
+                                                                       Differentiable Weightless Neural Networks
+
+
+                                                Alan T. L. Bacellar * 1 Zachary Susskind * 2 Mauricio Breternitz Jr. 3 Eugene John 4 Lizy K. John 2
+                                                                            Priscila M. V. Lima 1 Felipe M. G. França 5
+
+
+                                                                   Abstract                                                               Lookup
+                                                                                                                                          Tables
+                                                                                                                                                                f(x, y, z)
+                                                                                                                                                                   0
+                                                                                                                                                                   0         Summation
+                                                                                                                                                                   0         (Popcount)
+                                             We introduce the Differentiable Weightless Neu-                                         Input
+                                                                                                                                                                   0
+                                                                                                                                                                   0
+arXiv:2410.11112v5 [cs.LG] 2 Mar 2025
+
+
+
+
+                                                                                                                                                   f(x, y, z)      1
+                                             ral Network (DWN), a model based on intercon-                                         Encoding/          1            1
+
+                                                                                                                                                                               +
+                                                                                                                                 Preprocessing        1
+                                                                                                                                                      0
+                                                                                                                                                                   1
+                                                                                                                                                                                           a1
+                                             nected lookup tables. Training of DWNs is en-                                                            1         f(x, y, z)
+                                                                                                                                                                   0
+
+
+
+
+                                                                                                                                                                                    Iris
+                                                                                                                                                      0
+                                                                                                                                                      1            0
+                                             abled by a novel Extended Finite Difference tech-                                   > 5.4                             1
+
+
+
+
+                                                                                                                                                                                      se
+                                                                                                                                                      0
+                                                                                                                                                                   1
+
+
+
+
+                                                                                                                                                                                        tos
+                                                                                                                                                      0
+                                                                                                                  sepal_length                                     1
+                                             nique for approximate differentiation of binary
+
+
+
+
+                                                                                                                                                                                           a
+                                                                                                                                                                   1
+                                                                                                                                 > 6.2                             1
+                                                                                                                                                                   1
+                                             values. We propose Learnable Mapping, Learn-                                                          f(x, y, z)
+                                                                                                                                                      1         f(x, y, z)
+                                                                                                                                                      1            1
+                                             able Reduction, and Spectral Regularization to                                      > 2.9
+                                                                                                                                                      0
+                                                                                                                                                      0
+                                                                                                                                                                   1
+                                                                                                                                                                   1
+                                                                                                                                                      1
+                                             further improve the accuracy and efficiency of                        sepal_width                        1
+                                                                                                                                                                   1
+                                                                                                                                                                   0
+                                                                                                                                                      0
+                                                                                                                                 > 3.2                0
+                                                                                                                                                                   0
+                                             these models. We evaluate DWNs in three edge                                                                          0
+
+                                             computing contexts: (1) an FPGA-based hard-
+                                                                                                                                                                   0
+                                                                                                                                                                f(x, y, z)
+                                                                                                                                                                   0
+                                                                                                                                                                               +           a2
+
+
+
+
+                                                                                                                                                                                     Iris
+                                                                                                                                                   f(x, y, z)
+                                                                                                                                 > 2.63               0            1
+                                                                                                                                                                   0
+
+
+
+
+                                                                                                                                                                                       vir
+                                             ware accelerator, where they demonstrate superior                    petal_length
+                                                                                                                                                      0
+                                                                                                                                                                   1
+
+
+
+
+                                                                                                                                                                                           gin
+                                                                                                                                                      0
+                                                                                                                                                      1            0
+                                                                                                                                 > 4.83
+
+
+
+
+                                                                                                                                                                                              i
+                                             latency, throughput, energy efficiency, and model
+
+
+
+
+                                                                                                                                                                                            ca
+                                                                                                                                                      0            0
+                                                                                                                                                      0            0
+                                                                                                                                                      0            0
+                                             area compared to state-of-the-art solutions, (2) a                                                       1         f(x, y, z)
+                                                                                                                                 > 0.87                            1
+                                             low-power microcontroller, where they achieve                         petal_width                     f(x, y, z)
+                                                                                                                                                                   1
+                                                                                                                                                                   1
+                                                                                                                                                                   0
+                                             preferable accuracy to XGBoost while subject                                        > 1.60
+                                                                                                                                                      1
+                                                                                                                                                      0
+                                                                                                                                                                   1
+                                                                                                                                                                   0
+                                                                                                                                                      1            1
+                                             to stringent memory constraints, and (3) ultra-                                                          1
+                                                                                                                                                                               +           a3
+                                                                                                                                                                   0
+                                                                                                                                                      1
+                                                                                                                                                      0         f(x, y, z)
+                                             low-cost chips, where they consistently outper-                                                          1            1
+
+
+
+
+                                                                                                                                                                                    Iris
+                                                                                                                                                      0            0
+                                                                                                                                                                   1
+
+
+
+
+                                                                                                                                                                                      ve
+                                             form small models in both accuracy and pro-                                                                           0
+
+
+
+
+                                                                                                                                                                                        rsi
+                                                                                                                                                                   1
+
+
+
+
+                                                                                                                                                                                            co
+                                                                                                                                                                   0
+                                             jected hardware area. DWNs also compare fa-
+
+
+
+
+                                                                                                                                                                                             lor
+                                                                                                                                                                   1
+                                                                                                                                                                   0
+                                             vorably against leading approaches for tabular
+                                             datasets, with higher average rank. Overall, our
+                                                                                                                  Figure 1. A very simple DWN for the Iris (Fisher, 1988) dataset,
+                                             work positions DWNs as a pioneering solution
+                                                                                                                  shown at inference time. DWNs perform computation using mul-
+                                             for edge-compatible high-throughput neural net-                      tiple layers of directly chained lookup tables (LUT-3s, in this
+                                             works. https://github.com/alanbacellar/DWN                           example). Inputs are binarized using a unary “thermometer” en-
+                                                                                                                  coding, formed into tuples, and concatenated to address the first
+                                        1. Introduction                                                           layer of LUTs. Binary LUT outputs are used to form addresses
+                                                                                                                  for subsequent layers. Outputs from the final layer of LUTs are
+                                        Despite the rapid advancement of deep learning, optimiz-                  summed to derive activations for each output class. No arithmetic
+                                        ing computational efficiency, especially during inference,                operations are performed between layers of LUTs.
+                                        remains a critical challenge. Efforts to mitigate computa-
+                                        tional demands have led to innovations in model pruning                   2021; Ma & Niu, 2018). However, these approaches do not
+                                        (Dong et al., 2017a;b; Lin et al., 2018), quantization (Ban-              fundamentally address the inherent cost of multiplication in
+                                        ner et al., 2018; Chmiel et al., 2021; Faghri et al., 2020),              neural networks. Consequently, multiplication-free archi-
+                                        and sparse neural networks (Sung et al., 2021; Sun et al.,                tectures such as binary neural networks (BNNs) (Hubara
+                                                                                                                  et al., 2016), AddNets (Chen et al., 2021), and DeepShift
+                                           *
+                                             Equal contribution 1 Federal University of Rio de Janeiro,           (Elhoushi et al., 2021) have also been proposed, demonstrat-
+                                        Brazil 2 The University of Texas at Austin, USA 3 ISCTE - Insti-          ing impressive computational efficiency (Samragh et al.,
+                                        tuto Universitario de Lisboa, Lisbon, Portugal 4 The University of        2021; Qin et al., 2022; He & Xia, 2018).
+                                        Texas at San Antonio, USA 5 Instituto de Telecomunicações, Porto,
+                                        Portugal. Correspondence to: Alan T. L. Bacellar <alanbacel-              Within the domain of multiplication-free models, weightless
+                                        lar@poli.ufrj.br>, Zachary Susskind <zsusskind@utexas.edu>.               neural networks (WNNs) stand out as a distinct category.
+                                        Proceedings of the 41 st International Conference on Machine              Diverging from the norm, WNNs forgo traditional weighted
+                                        Learning, Vienna, Austria. PMLR 235, 2024. Copyright 2024 by              connections, opting instead for lookup tables (LUTs) with
+                                        the author(s).                                                            binary values to drive neural activity (Aleksander et al.,
+
+                                                                                                              1
+                                          Differentiable Weightless Neural Networks
+
+1984; 2009), where number of inputs to each LUT, n, is a             our work introduces the Differentiable Weightless Neural
+hyperparameter. This enables WNNs to represent highly                Network (DWN) (Figure 1), tackling all of these limitations.
+nonlinear behaviors with minimal arithmetic. However, a              This is achieved with a suite of innovative techniques:
+notable limitation of WNNs architectures is their restriction
+                                                                     • Extended Finite Difference: This technique enables ef-
+to single-layer models. This constraint is primarily due to
+                                                                       ficient backpropagation through LUTs by approximate
+the discrete structure of LUTs, which has historically made
+                                                                       differentiation, allowing the development of multi-layer
+training complex multi-layer WNNs infeasible.
+                                                                       WNN architectures with bigger LUTs.
+Despite this limitation, recent advancements have illumi-            • Learnable Mapping: This novel layer allows DWNs
+nated the potential of WNNs to achieve high efficiency in              to learn the connections between LUTs during training,
+neural computation. The ULEEN model (Susskind et al.,                  moving beyond fixed or random setups in WNNs and Diff-
+2023) exemplifies this, showcasing a WNN’s capabilities on             LogicNet, enhancing adaptability and efficiency without
+an FPGA platform. Remarkably, ULEEN has outperformed                   additional overhead during inference.
+BNNs in accuracy, energy efficiency, latency, memory con-            • Learnable Reduction: Tailored for tiny models, this
+sumption, and circuit area. This is particularly noteworthy            approach replaces popcount with decreasing pyramidal
+considering that ULEEN operates with a single-layer struc-             LUT layers, leading to smaller circuit sizes.
+ture, in contrast to the deep architecture of BNNs. This suc-        • Spectral Normalization: A normalization technique
+cess not only underscores the inherent efficiency of WNNs              specifically developed for LUTs in WNNs to improve
+but also implies the immense potential they could unlock if            model stability and avoid overfitting.
+developed beyond their current single-layer constraints.
+                                                                     Our results demonstrate the DWN’s versatility and efficacy
+The recent Differentiable Logic Gate Networks (DiffLogic-            in various scenarios:
+Net) (Petersen et al., 2022) proposes a gradient descent-
+based method for training multi-layer logic gate networks.           1. FPGA deployment: DWNs outperform DiffLogicNet,
+The hypothesis space of DiffLogicNet’s two-input binary                 fully-connected BNNs, and prior WNNs in latency,
+nodes is exactly the same as a WNN with two-input LUTs                  throughput, energy efficiency, and model area across
+(LUT-2s), showing that training multi-layer WNNs is theo-               all tested datasets. By aligning model LUTs with the
+retically possible. However, the cost of this method scales             native FPGA LUT size, DWNs achieve a geometric aver-
+                             n
+double-exponentially (O(22 )) with the number of inputs to              age 2522× improvement in energy-delay product versus
+each LUT, requiring an astonishing 18.4 quintillion parame-             the FINN BNN platform and a 63× improvement versus
+ters to represent a single LUT-6. The inability to train mod-           ULEEN, the current state-of-the-art for efficient WNNs.
+els with larger LUTs is detrimental for two main reasons:            2. Constrained edge devices: On a low-end microcon-
+(1) the VC dimension of WNNs grows exponentially with                   troller (the Elegoo Nano), our throughput-optimized
+the number of inputs to each LUT (Carneiro et al., 2019),               implementations of DWNs achieve on average 1.2%
+making a WNN with fewer but larger LUTs a more capable                  higher accuracy than XGBoost with a 15% speedup. Our
+learner than one with many small LUTs; (2) the ability to               accuracy-optimized implementations achieve 5.4% im-
+train LUTs with varying sizes facilitates hardware-software             provement, at the cost of execution speed.
+co-design, leading to more efficient models. For instance,           3. Ultra-low-cost chips: The DWN reduces circuit area by
+a LUT-6-based WNN could be significantly more efficient                 up to 42.8× compared to leading Tiny Classifier mod-
+on modern AMD/Xilinx FPGAs, which employ LUT-6s                         els (Iordanou et al., 2023), and up to 310× compared to
+in their configurable logic blocks (CLBs), aligning WNN                 DiffLogicNet.
+implementation more closely with FPGA architecture.                  4. Tabular data: DWN surpasses state-of-the-art models
+                                                                        such as XGBoost and TabNets, achieving an average
+Furthermore, both WNNs and DiffLogicNet currently have                  rank of 2.5 compared to 3.4 and 3.6 respectively.
+three other vital limitations. First, they rely on pseudo-
+random connections between LUTs, which leaves the opti-
+mal arrangement of the neural network to chance. Second,             2. Background & Related Work
+they use population counts (popcounts) to determine activa-          2.1. Weightless Neural Networks
+tion values for each class, which incurs a large area overhead
+in hardware, with the popcount circuit in some cases being           Weightless neural networks (WNNs) eschew traditional
+as large as the network itself. Finally, the binary nature of        weighted connections in favor of a multiplication-free ap-
+LUTs means that traditional DNN regularization techniques            proach, using binary-valued lookup tables (LUTs), or “RAM
+are ineffective; thus, there is a pressing need to develop           nodes”, to dictate neuronal activity. The connections be-
+specialized regularization techniques.                               tween the input and these LUTs are randomly initialized and
+                                                                     remain static. The absence of multiply-accumulate (MAC)
+Recognizing the critical need for innovation in this area,           operations facilitates the deployment of high-throughput
+
+                                                                 2
+                                           Differentiable Weightless Neural Networks
+
+models, which is particularly advantageous in edge com-                a DNN neuron with n inputs has a VC-dimension of n + 1.
+puting environments. A notable recent work in this do-                 Consequently, they effectively train a LUT with a reduced
+main is ULEEN(Susskind et al., 2023), which enhanced                   VC-dimension of n + 1, leading to larger and less efficient
+WNNs by integrating gradient-descent training and utiliz-              models.
+ing straight-through estimators (Bengio et al., 2013) akin             PolyLUTs tries to address this limitation by utilizing fea-
+to those employed in BNNs, and outperformed the Xilinx                 ture mappings in the sparse neuron inputs to learn more
+FINN (Umuroglu et al., 2017) platform for BNN inference                complex patterns. The most recent NeuraLUTs fit multiple
+in terms of latency, memory usage, and energy efficiency in            neurons and layers with skip connections that receive the
+an FPGA implementation. A significant limitation of most               same input into a LUT, rather than a single neuron. How-
+WNN architectures is their confinement to single-layer mod-            ever, both approaches still fall short of fully exploiting LUT
+els. While some prior works experimented with multi-layer              computational capabilities, as we will demonstrate in the
+weightless models (Al Alawi & Stonham, 1992; Filho et al.,             experiments section.
+1991), they relied on labyrinthine backward search strate-
+                                                                       In contrast, our approach fully leverages the computational
+gies which were impractical for all but very simple datasets,
+                                                                       capabilities of LUTs by proposing a method to update and
+and did not use gradient-based methods for optimization.
+                                                                       perform backpropagation with LUTs during the training
+                                                                       phase, rather than merely using LUTs as a speedup mecha-
+2.2. Thermometer Encoding
+                                                                       nism for DNN neurons or layers.
+The method of encoding real-valued inputs into binary form
+is a critical aspect of WNNs, as the relationship between bit          3. Methodology
+flips in the encoded input and corresponding changes in ac-            3.1. Extended Finite Difference
+tual values is essential for effective learning (Kappaun et al.,
+2016). To address this, Thermometer Encoding was intro-                DiffLogicNet introduced a technique for learning binary
+duced (Carneiro et al., 2015), which uses a set of ordered             logic with gradient descent and backpropagation that is
+thresholds to create a unary code (see Appendix B).                    readily applicable to WNNs employing two-input RAM
+                                                                       nodes, as LUT-2s inherently represent binary logic. How-
+2.3. DiffLogicNet                                                      ever, this technique is impractical for even slightly larger
+                                                                                                   n
+                                                                       RAM nodes due to its O(22 ) space and time complexities
+DiffLogicNet (Petersen et al., 2022) proposed an approach              for a single LUT-n. Crucially, our approach reduces this
+to learning multi-layer networks exclusively composed of               to O(2n ), cutting the weights and computations needed to
+binary logic. In this model, an input binary vector is pro-            represent a LUT-6 from 18,446,744,073,709,551,616 to 64.
+cessed through multiple layers of binary logic nodes. These
+nodes are randomly connected, ultimately leading to a final            Finite Difference (FD) is a powerful tool for approximat-
+summation determining the output class score. For training             ing derivatives, especially for functions with binary vector
+these networks via gradient descent, DiffLogicNet proposes             inputs. This approach is centered on evaluating the im-
+a method where binary values are relaxed into probabilities.           pact of minor input alterations on the input, specifically
+This is achieved by considering all possible binary logic              flipping a single bit in the binary case. For a given func-
+functions (as detailed in Appendix A, Table 6), assigning              tion f : {0, 1}n → Rm , the FD ∆f is computed as
+a weight to each, and then applying a softmax function to              ∆f (x)j = f ( 1j x) − f ( 0j x) where x is the binary input vec-
+create a probability distribution over these logic functions.          tor, and 1j x and 0j x represents the vector x with its j-th bit
+See Appendix C for more details.                                       set to 1 and 0, respectively. This formula shows how f ’s
+                                                                       output changes when flipping the j-th bit in x, capturing the
+2.4. Other LUT-Based Neural Networks                                   output’s sensitivity to specific input bits.
+
+Recently, other LUT-based neural networks such as Logic-               The derivatives of a lookup table’s addressing function can
+                                                                                                                    n
+Nets (Umuroglu et al., 2020a), PolyLUT (Andronic & Con-                be approximated using FD. Consider A : R2 × {0, 1}n →
+stantinides, 2023), and NeuraLUT (Andronic & Constan-                  R as the addressing function that retrieves values from a
+                                                                                              n
+tinides, 2024) have been proposed to improve DNN effi-                 lookup table U ∈ R2 using address a ∈ {0, 1}n . Define
+ciency, rediscovering (Ferreira & França, 1997; Burattini             δ : {0, 1} → {1, . . . , 2n } as the function converting a
+                                                                                  n
+
+et al., 2003). LogicNets suggest training sparse DNNs with             binary string to its integer representation +1. The partial
+binary activations and converting their neurons into LUTs              derivatives of A can be approximated by finite differences:
+by considering all possible input combinations. This aims                                          (
+to achieve efficient inference but fails to fully utilize the                         ∂A              1, if i = δ(a)
+                                                                                          (U, a) =                    ,
+computational capacity of LUTs. An n-input LUT has a                                 ∂Ui              0, otherwise
+known VC-dimension of 2n (Carneiro et al., 2019), while
+
+                                                                   3
+                                            Differentiable Weightless Neural Networks
+
+             ∂A
+                 (U, a) = A(U, 1j a) − A(U, 0j a)
+             ∂aj
+where 1j a and 0j a signifies the address a with its j-th bit set
+to 1 and 0, respectively.
+Using FD is our first proposed approach to ”Differentiable”
+WNNs (DWN). However, while FD approximates the partial
+derivatives of a lookup table’s addressing function, it only
+considers addresses within a Hamming distance of 1 from
+the targeted position. This limitation may hinder learning by
+ignoring optimal addressing positions beyond this proximity.            Figure 2. Learnable Mapping & Learnable Reduction in DWNs.
+For example, in a LUT-6 scenario, FD considers only 7 out
+of 64 positions, potentially neglecting more relevant ones.
+To address this limitation, we introduce an Extended Finite                                           ∂
+                                                                        over the first dimension, as ∂x  = G · softmaxdim=0 (W )⊤ .
+Difference (EFD) method for more comprehensive deriva-                  These gradients allow the learnable mapping (Figure 2) to
+tive approximation. This technique considers variations in              iteratively refine the LUTs connections, optimizing DWN
+the addressed position relative to all possible positions, not          performance. During inference, the argmax of W remains
+just those one-bit apart:                                               constant since it is independent of the input. Consequently,
+                                        (1−k )
+                                            j                           the weight matrix W is discarded, and the LUTs’ connec-
+         ∂A               X         (−1)       A(U, k)
+             (U, a) =                                                   tions become fixed, meaning there is no overhead from this
+         ∂aj                      n
+                                      H(k, a, j) +1                     technique at inference time.
+                        k∈{0,1}
+
+where H : {0, 1}n × {0, 1}n × N → N calculates the
+                                                                        3.3. Learnable Reduction
+Hamming distance between k and a, excluding the j-th bit.
+This formula integrates contributions from all lookup table             When deploying tiny DWNs targetting ultra-low-cost chips,
+positions, weighted by their relative distance (in terms of             the popcount following the final LUT layer can constitute
+Hamming distance) to the address in use, with an added                  a large fraction of circuit area. This size disparity hinders
+term for numerical stability. EFD provides a more holistic              efforts to reduce the overall circuit size. To address this,
+view, potentially capturing address shifts to more distant              we propose a novel approach that deviates from the conven-
+positions that conventional FD might miss.                              tional method of determining a WNN’s output class; i.e.,
+                                                                        the argmax of popcounts from the last LUT layer’s feature
+3.2. Learnable Mapping                                                  vector. Instead, our method involves learning the reduction
+                                                                        from the feature vector to the output class using layers of
+WNNs and DiffLogicNet both rely on pseudo-random map-                   LUTs configured in a decreasing pyramidal architecture as
+pings to route inputs, to LUTs in the former and between                in Figure 2. This technique enables the model to discover
+binary logic nodes in the latter. The specific choice of                more efficient methods for determining the output class. It
+mapping can have a substantial impact on model accuracy,                moves away from the reliance on a fixed structure of pop-
+but is largely dependent on chance. In response, we intro-              counts and argmax computations, resulting in smaller and
+duce a new method that learns these connections through                 more efficient circuit designs suitable for deployment.
+gradient descent-based optimization, without additional
+computational overhead during inference. This involves
+                                                                        3.4. Spectral Regularization
+a weight matrix W ∈ RP ×Q during training, where P is
+the input bit length or output bit count from the previous              The inherent nonlinearity of WNNs is a double-edged sword:
+layer, and Q is the number of input connections in the next             it contributes to their remarkable efficiency but also makes
+layer. Input selection for LUTs during the forward pass                 them very vulnerable to overfitting. Even very small DWNs
+is based on the maximum weights in W , determined by                    may sometimes perfectly memorize their training data. Un-
+I(W, x)i = xargmax(W [i,:]) .                                           fortunately, conventional DNN regularization techniques
+                                                                        can not be applied directly to DWNs. For instance, since
+The backward pass involves calculating partial derivatives
+                                                                        only the sign of a table entry is relevant for address compu-
+with respect to W and input x. For W , we use the
+                                                                        tation, using L1 or L2 regularization to push entries towards
+product of the transformed input vector (2x − 1) and the
+                                                                        0 during training results in instability.
+backpropagated gradient matrix G, where the transforma-
+tion maps binary inputs to −1 and 1. The derivative is                  To address this issue, we propose a novel WNN-specific
+ ∂I               ⊤
+∂W = ((2x − 1) · G). For input x, the derivative is ob-                 technique: spectral regularization. For an n-input pseudo-
+tained by multiplying G with the transposed softmax of W                Boolean function f : {0, 1}n → R, we define the L2 spec-
+
+                                                                    4
+                                             Differentiable Weightless Neural Networks
+
+tral norm of f as:                                                  custom IC. We deploy DWN models on the Xilinx Zynq
+                                                                    Z-7045, an entry-level FPGA that was also used for the
+      1 n X                  Y                    o
+                     f (x)         (2xi − 1) S ∈ [n]                BNN-based FINN (Umuroglu et al., 2017) and WNN-based
+     2n                                                  2
+                                                                    ULEEN (Susskind et al., 2023). We adopt the input data
+           x∈{0,1}n          i∈S
+                                                                    compression scheme used in ULEEN, which allows for
+Note that this is simply the L2 norm of the Fourier coeffi-         more efficient loading of thermometer-encoded values. This
+cients of f (O’Donnell, 2021). Additionally, since all terms        is important due to the limited (112 bits per cycle) interface
+except f (x) are constant, we can precompute a coefficient          bandwidth of this FPGA. As in prior work, all designs are
+               n   n
+matrix C ∈ R2 ×2 to simplify evaluating the spectral norm           implemented at a clock speed of 200 MHz.
+at runtime. In particular, for a layer of u LUTs with n in-
+                                           n
+puts each and data matrix L ∈ [−1, 1]u×2 , we express the
+                                                                                                  CLB     LUT5
+spectral norm as:
+                                     1     Y
+  specnorm(L) = ∥LC∥2 , Cij := n                (2ja − 1)
+                                    2                                                                     LUT5
+                                         a∈{b | ib =1}
+
+The effect of spectral regularization is to increase the re-
+siliency of the model to perturbations of single inputs. For
+instance, if an entry in a RAM node is never accessed during                                                        Σ
+
+
+
+
+                                                                                   Interconnect
+training, but all locations at a Hamming distance of 1 away           Interface/                                           argmax
+hold the same value, then the unaccessed location should             Decompress
+
+most likely share this value.
+                                                                                                                    Σ
+4. Experimental Evaluation
+                                                                    Figure 3. Implementation of a DWN on an FPGA. Each hardware
+To demonstrate the effectiveness and versatility of DWNs,           LUT-6 (subdivided into two LUT-5s and a 2:1 MUX) can imple-
+we evaluate them in several scenarios. First, we assess             ment a six-input RAM node. Registers buffer LUT outputs.
+their performance on a custom hardware accelerator, imple-          Figure 3 gives a high-level overview of our accelerator de-
+mented using a field-programmable gate array (FPGA), to             sign. The FPGA is largely composed of configurable logic
+demonstrate DWNs’ extreme speed and energy efficiency               blocks (CLBs), which are in turn composed of six-input
+in high-throughput edge computing applications. Next, we            lookup tables (LUT-6s), flip-flops, and miscellaneous in-
+implement DWNs on an inexpensive off-the-shelf microcon-            terconnect and muxing logic (Xilinx, 2016).1 The Z-7045
+troller, demonstrating that they can operate effectively on         provides a total of 218,600 LUT-6s, each of which can repre-
+very limited hardware, and emphasizing their practicality           sent a six-input RAM node. Hence, DWNs with n=6 make
+in cost-sensitive embedded devices. We also consider the            efficient use of readily available FPGA resources.
+incorporation of DWNs into logic circuits, assessing their
+potential utility in ultra-low-cost chips.                          Table 1 compares the FPGA implementations of our DWN
+                                                                    models against prior work. We include DWNs with both
+Beyond hardware-focused evaluations, we also compare                two and six-input RAM nodes. The original DiffLogicNet
+the accuracy of DWNs against state-of-the-art models for            paper (Petersen et al., 2022) does not propose an FPGA
+tabular data, with an emphasis on maximizing accuracy               implementation, but we observe that their model is struc-
+rather than minimizing model parameter size. Overall, while         turally identical at inference time to DWNs with n=2 inputs
+DWNs are chiefly engineered for edge inference applica-             per LUT, with all substantive differences restricted to the
+tions, we aim to demonstrate their effectiveness in multiple        training process. Therefore, we can directly implement their
+contexts.                                                           models using our DWN RTL flow.
+
+Binary Encoding: All datasets in the experimental eval-             All datasets were chosen due to their use in prior work
+uation are binarized using the Distributive Thermometer             except for FashionMNIST (Xiao et al., 2017), which is
+(Bacellar et al., 2022) for both DWN and DiffLogicNet. The          identical in size to MNIST but intentionally more difficult.
+sole exception is the DiffLogicNet model for the MNIST              We directly reuse the MNIST model topologies, and thus
+dataset, for which we use a threshold of 0, following the           hardware results, for FINN and ULEEN on this dataset.
+strategy outlined in their paper.                                   Excluding CIFAR-10, our DWN models are smaller, faster,
+                                                                    and more energy-efficient than prior work, with compa-
+4.1. DWNs on FPGAs
+                                                                       1
+                                                                         As shown in Figure 3, a LUT-6 can also function as two LUT-
+FPGAs enable the rapid prototyping of hardware acceler-             5s, but this requires both LUTs to have identical inputs, and is not
+ators without the lead times associated with fabricating a          something we explore in this paper.
+
+                                                                5
+                                              Differentiable Weightless Neural Networks
+
+Table 1. Implementation results for DWNs and prior efficient inference models on a Z-7045 FPGA with input buffers and decompression
+implemented, with data being passed to the board using its I/O pins, which have a bandwidth of 112 bits per cycle, and the clock is limited
+to 200 MHz for a fair comparison to prior work. For results in out-of-context mode and with the clock is set to 250 MHz, see Appendix
+D. ∗ Model could not be synthesized; hardware values are approximate. † ULEEN used augmented data for MNIST; we present MNIST
+results with and without augmentation.
+                                                      Test   Parameter Latency Throughput    Energy     LUTs
+      Dataset                   Model              Accuracy% Size (KiB) (ns)   (Samples/s) (nJ/Sample) (1000s)
+                      FINN                                98.40          355.3        2440          1.56M              5445       83.0
+                      ULEEN†                              98.46          262.0         940          4.05M               823      123.1
+                      DiffLogicNet (xs)                   96.87           11.7          90          33.3M              17.2        9.6
+                      DiffLogicNet (sm)∗                  97.62           23.4          95          33.3M                —        19.1
+ MNIST
+                      DWN (n=2; lg)                       98.27            5.9         135          25.0M              42.3       10.3
+                      DWN (n=6; sm)                       97.80           11.7          60          50.0M               2.5        2.1
+                      DWN (n=6; lg)                       98.31           23.4         125          25.0M              19.0        4.6
+                      DWN (n=6; lg; +aug)†                98.77           23.4         135          22.2M              21.6        4.6
+                      FINN                                84.36          355.3        2440          1.56M              5445       83.0
+                      ULEEN                               87.86          262.0         940          4.05M               823      123.1
+ FashionMNIST         DiffLogicNet                        87.44           11.7         270          9.52M             119.8       11.4
+                      DWN (n=2)                           89.12            7.8         255          10.0M             145.4       13.6
+                      DWN (n=6)                           89.01           31.3         250          10.0M              90.9        7.6
+                      FINN                                70.60            324        7780          0.67M              5716       42.8
+                      ULEEN                               70.34          101.0         390          10.0M               642      141.1
+ KWS                  DiffLogicNet∗                       64.18           23.4         265          10.0M                —        20.3
+                      DWN (n=2)                           70.92            2.9         235          10.5M              79.2        6.8
+                      DWN (n=6)                           71.52           12.5         235          10.5M              42.3        4.8
+              FINN                                        86.10           36.1        3520          1.57M                547      14.1
+              ULEEN                                       86.33           16.6         340          11.1M                143      29.4
+              DiffLogicNet                                86.66            3.1         165          16.7M               23.2       3.9
+ ToyADMOS/car
+              DWN (n=2; sm)                               86.68            0.9         115          25.0M                7.6       2.2
+              DWN (n=6; sm)                               86.93            3.1         120          22.2M                5.8       1.3
+              DWN (n=6; lg)                               89.03           28.1         165          16.7M               45.4       6.2
+                      FINN                                80.10          183.1     283000            21.9K          150685        46.3
+                      ULEEN                               54.21           1379         —                —               —           —
+ CIFAR-10             DiffLogicNet∗                       57.29          250.0      11510            87.5K              —        283.3
+                      DWN (n=2)∗                          57.51           23.4       2200            468K               —         45.7
+                      DWN (n=6)                           57.42           62.5       2190            468K             3972        16.7
+
+rable or better accuracy. In particular, latency, through-              assign signals during synthesis. The irregular connectivity
+put, energy per sample, and hardware area (in terms of                  between layers in DiffLogicNet and DWNs with n=2 proved
+FPGA LUTs) are improved by geometric averages of                        impossible to map to the FPGA’s programmable intercon-
+(20.7, 12.3, 121.6, 11.7)× respectively versus FINN, and                nect in these cases. However, note that all DWNs with n=6
+(3.3, 2.3, 19.0, 22.7)× respectively versus ULEEN, the                  were successfully routed and implemented.
+prior state-of-the-art for efficient WNNs. Unlike the other
+                                                                        An interesting takeaway from these results is that the pa-
+architectures in Table 1, FINN supports convolution. This
+                                                                        rameter sizes of DWN models are not necessarily good
+gives it vastly superior accuracy on the CIFAR-10 dataset,
+                                                                        predictors of their hardware efficiency. For instance, the
+albeit at a hefty penalty to speed and energy efficiency.
+                                                                        large MNIST model with n=2 has ≈1/4 the parameter size
+Several models in Table 1 could not be implemented on our               of the n=6 model, yet more than twice the area and energy
+target FPGA (indicated by ‘∗’). The primary cause of this               consumption. Since our target FPGA uses LUT-6s natively,
+was routing congestion: since it would be infeasibly expen-             models with n=6 are inherently more efficient to implement.
+sive for FPGAs to implement a full crossbar interconnect,               Although the synthesis tool can perform logic optimizations
+they instead have a finite number of wires to which they                that map multiple DWN LUT-2s to a single FPGA LUT-6,
+
+
+                                                                    6
+                                             Differentiable Weightless Neural Networks
+
+
+Table 2. FPGA implementation results comparing DWNs with other LUT-based neural networks. Results for LogicNets, PolyLUT, and
+NeuraLUT are sourced from their respective papers, while new LogicNets results (∗ ) are from their official GitHub (Umuroglu et al.,
+2020b). ”Time/Sample” denotes the inference time per sample (calculated as 1/Throughput). Latency refers to the total end-to-end time of
+the model execution.
+                                                                                     Fmax                     Area×Lat.
+Dataset          Model          Accuracy       LUT       FF     DSP BRAM                  Time/Sample Latency
+                                                                                    (MHz)                     (LUT×ns)
+      PolyLUT                         96%      70673    4681        0           0     378        2.6ns          16.0ns      1.1e+06
+      NeuraLUT                        96%      54798    3757        0           0     431        2.3ns          12.0ns      6.6e+05
+      DWN (n=6; sm)                 97.1%        692     422        0           0     827        1.2ns           2.4ns      1.6e+03
+MNIST
+      DWN (n=6; md)                 97.8%       2055    1675        0           0     873        1.1ns           4.6ns      9.4e+03
+      DWN (n=6; md)                 97.9%       1413    1143        0           0     827        1.2ns           3.6ns      5.1e+03
+      DWN (n=6; lg)                 98.3%       4082    3385        0           0     827        1.2ns           6.0ns      2.4e+04
+           LogicNets                71.8%      37931 810            0           0     427        2.3ns          13.0ns      4.9e+05
+           LogicNets (sm)*          69.8%        244 270            0           0    1353        0.7ns           5.0ns      1.2e+03
+           LogicNets (lg)*          73.1%      36415 2790           0           0     390        2.6ns           6.0ns      2.2e+05
+JSC        PolyLUT                    72%      12436 773            0           0     646        1.5ns           5.0ns      6.2e+04
+           NeuraLUT                   72%       4684 341            0           0     727        1.4ns           3.0ns      1.4e+04
+           DWN (n=6; sm)            71.1%         20   22           0           0    3030        0.3ns           0.6ns      1.3e+01
+           DWN (n=6; sm)            74.0%        110   72           0           0    1094        0.9ns           1.5ns      2.0e+02
+           PolyLUT                    75% 236541 2775               0           0     235        4.3ns          21.0ns      5.0e+06
+JSC        NeuraLUT                   75% 92357 4885                0           0     368        2.7ns          14.0ns      1.3e+06
+           DWN (n=6; md)            75.6%    720 457                0           0     827        1.2ns           3.6ns      2.6e+03
+           hls4ml                   76.2%      63251 4394         38            0     200          -            45.0ns      2.8e+06
+JSC
+           DWN (n=6; lg)            76.3%       4972 3305          0            0     827        1.2ns           7.3ns      3.6e+04
+
+this is not enough to offset the ≈4× larger number of RAM               The Elegoo Nano is a clone of the open-source Arduino
+nodes needed to achieve the same accuracy with n=2.                     Nano, built on the 8-bit ATmega328P, which at the time of
+                                                                        writing retails for $1.52 in volume. The ATmega provides
+                                                                        2 KB of SRAM and 30 KB of flash memory and operates
+Comparison to Other LUT-Based NNs: We also com-                         at a maximum frequency of 20 MHz. We can not expect
+pare DWNs against LogicNets, PolyLUT, and Neura-                        performance comparable to an FPGA on such a limited
+LUT, which convert models to LUTs for inference but                     platform. Our goal is instead to explore the speeds and
+do not use them during training. We follow their                        accuracies of DWNs which can fit into this device’s memory.
+experimental methodology by targeting the xcvu9p-
+                                                                        We use two strategies for implementing DWNs on the Nano.
+flgb2104-2-i FPGA, running synthesis with Vivado’s
+                                                                        Our first approach uses aggressive bit packing to minimize
+Flow PerfOptimized high strategy in out-of-context
+                                                                        memory usage, allowing us to fit more complex models
+mode, and using the highest possible clock frequency. We
+                                                                        on the device. For instance, the 64 entries of a LUT-6
+use the MNIST and Jet Substructure (JSC) datasets, as in
+                                                                        can be packed in 8 bytes of memory, and the six indices
+the NeuraLUT paper, and compare our models against pub-
+                                                                        for its inputs can be stored in 7.5 bytes by using 10-bit
+lished results. This comparison is shown in Table 2.
+                                                                        addresses (for more details on our bit-packing strategy, see
+DWNs achieves superior accuracy with significantly re-                  Appendix E). However, this approach needs to perform bit
+duced LUT usage and area-delay product (ADP) compared                   manipulation to unpack data, which is fairly slow. Therefore,
+to all other methods. Notably, on JSC (≥75%), our md                    we also explore an implementation without bit-packing,
+model achieves slightly higher accuracy then NeuraLUT                   which greatly increases inference speed but reduces the
+with 43.1× fewer LUTs, 1.57× reduced latency, and 67.8×                 maximum size (and therefore accuracy) of feasible models.
+reduced ADP.
+                                                                        XGBoost (Chen & Guestrin, 2016) is a widely-used tree
+                                                                        boosting system notable for its ability to achieve high ac-
+4.2. DWNs on Microcontrollers
+                                                                        curacies with tiny parameter sizes. This makes it a natural
+While FPGAs can be extraordinarily fast and efficient, they             choice for deployment on microcontrollers. We use the Mi-
+are also expensive, specialized devices. We also consider               croML (Salerno, 2022) library for XGBoost inference on the
+the opposite extreme: low-cost commodity microcontrollers.              Nano and compare it against DWNs. To fit entire samples
+
+                                                                   7
+                                            Differentiable Weightless Neural Networks
+
+into SRAM, we quantize inputs to 8 bits. We did not observe             basis for comparison. We also adhere to their data-splitting
+a significant impact on accuracy from this transformation.              methods, using 80% of the data for the training set and 20%
+                                                                        for the testing set.
+Table 3 compares DWNs against XGBoost on the Nano.
+We present results for the datasets from Table 1, excluding             Our DWN, utilizing the Learnable Reduction technique with
+CIFAR-10, which was too large to fit even after quantization.           LUT-2s, is designed to inherently learn two input binary
+We also include three additional tabular datasets, a category           logic, which directly correlates to logic gate formation in a
+on which XGBoost excels. All XGBoost models have a                      logic circuit. The NAND2 equivalent size of our model is
+maximum tree depth of 3, with forest size maximized to                  calculated by converting each LUT-2 into its NAND2 equiv-
+fill the board’s memory. We found that this gave better                 alent (e.g., a LUT-2 representing an OR operation equates
+results than the default max depth of 6, which required                 to 3 NAND gates). For DiffLogicNet, we adopt a simi-
+extremely narrow forests in order to fit. The parameter sizes           lar approach, translating the converged binary logic nodes
+of these XGBoost models are generally quite small, but their            into their NAND2 equivalents, plus the additional NAND2
+complex control flow means that their source code footprints            equivalent size required for each class output popcount (Ap-
+are large, even after compiler optimizations (with -Os).                pendix F), as per their model architecture. Notably, our
+                                                                        DWN model, due to Learnable Reduction, does not incur
+Table 3. Model accuracies and throughputs (in inferences per sec-       this additional computational cost. For Tiny Classifiers we
+ond) for DWNs and XGBoost on the Elegoo Nano, a low-end                 utilize the results reported in their paper.
+microcontroller. All models are as large as possible within the
+constraints of the device’s memory. We consider an accuracy-            Our results, presented in Table 4, highlight DWN’s excep-
+optimized DWN implementation which uses bit-packing, and a              tional balance of efficiency and accuracy across a range of
+throughput-optimized implementation which does not.                     datasets. Notably, DWN consistently outperforms Tiny Clas-
+                            DWN                                         sifiers and DiffLogicNet in accuracy, while also showcasing
+                                                   XGBoost              a remarkable reduction in model size. In the ‘skin-seg’
+   Dataset       Acc-Optim Thrpt-Optim                                  dataset, DWN achieves 98.9% accuracy with a model size
+                Acc. Thrpt Acc. Thrpt Acc. Thrpt                        of only 88 NAND, compared to 93% with 300 NAND for
+                                                                        Tiny Classifiers and 98.2% with 610 NAND for DiffLogic-
+MNIST    97.9% 16.5/s 94.5%               108/s 90.2%      81/s
+                                                                        Net, demonstrating reductions of approximately 3.4× and
+F-MNIST  88.2% 16.4/s 84.1%                95/s 83.2%      81/s
+                                                                        6.9×, respectively. Similarly, in the ‘jasmine’ dataset, DWN
+KWS      69.6% 16.4/s 53.6%               109/s 51.0%     103/s
+                                                                        reaches 80.6% accuracy with just 51 NAND gates, while
+ToyADMOS 88.7% 17.7/s 86.1%               112/s 85.9%      94/s
+                                                                        Tiny Classifiers and DiffLogicNet achieve 72% with 300
+phoneme  89.5% 17.8/s 87.5%               298/s 86.5%     265/s
+                                                                        NAND and 76.7% with 1816 NAND, respectively, indicat-
+skin-seg 99.8% 17.5/s 99.7%               298/s 99.4%     268/s
+                                                                        ing reductions of 5.9× and 35.6×.
+higgs    72.4% 17.1/s 71.2%               254/s 71.8%     245/s
+                                                                        These findings demonstrate DWN’s potential in ASIC and
+Our bit-packed DWN implementation is consistently more                  Ultra-Low-Cost Chip implementations, offering a blend of
+accurate than XGBoost, by an average of 5.4%, and par-                  high accuracy and compact circuit design.
+ticularly excels on non-tabular multi-class datasets such as            Table 4. Comparison of the accuracy and NAND2 equivalent cir-
+MNIST and KWS. However, it is also 8.3× slower on av-                   cuit size for DWN, Tiny Classifiers, and DiffLogicNet across
+erage. Our unpacked implementation is 15% faster than                   various datasets. This comparison highlights DWN’s increased
+XGBoost and still 1.2% more accurate on average, but is                 accuracy and significantly smaller circuit sizes, underscoring its
+less accurate on one dataset (higgs). Overall, DWNs are                 effectiveness for ultra-low-cost chip implementations.
+good models for low-end microcontrollers when accuracy                                     DWN           DiffLogicNet Tiny Class.
+is the most important consideration, but may not always be              Dataset
+                                                                                      Acc.     NAND Acc.         NAND Acc. NAND
+the best option when high throughput is also needed.
+                                                                        phoneme       85.7%       168   83.2% 836         79%       300
+4.3. DWNs for Ultra-Low-Cost Chips                                      skin-seg      98.9%        88   98.2% 610         93%       300
+                                                                        higgs         67.8%        94   67.5% 658         62%       300
+To assess the viability of DWNs for ultra-low-cost chip                 australian    88.5%         7   87.7% 379         85%       300
+implementations, we analyze their performance in terms of               nomao         93.5%        87   93.5% 4955        80%       300
+accuracy and NAND2 equivalent circuit area, comparing                   segment       99.4%        71   99.4% 610         95%       300
+them with Tiny Classifiers (Iordanou et al., 2024), a SOTA              miniboone     90.1%        60   90.1% 619         82%       300
+work for ultra-low-cost small models, and DiffLogicNet.                 christine     70.6%        53   68.3% 16432       59%       300
+The datasets for this analysis are those shared between the             jasmine       80.6%        51   76.7% 1816        72%       300
+Tiny Classifiers (see Appendix H) and AutoGluon (to be                  sylvine       92.2%        44   85.7% 501         89%       300
+used in the next subsection) studies, providing a consistent            blood         78.4%        49   78.4% 365         63%       300
+
+                                                                    8
+                                             Differentiable Weightless Neural Networks
+
+Table 5. A comprehensive evaluation of the accuracy of our proposed DWN against prominent state-of-the-art models in handling tabular
+data. Key metrics include the average ranking (Avg Rank), indicating each model’s relative rank across datasets, and the average L1 norm
+(Avg Dist) from the top accuracy per dataset, assessing how closely each model approaches the best performance, with lower values
+indicating superior performance for both metrics.
+                                           AutoGluon AutoGluon AutoGluon AutoGluon  AutoGluon  Google
+   Dataset     DWN DiffLogicNet
+                                            XGBoost   CatBoost LightGBM   TabNN    NNFastAITab TabNet
+ phoneme       0.895         0.891            0.886           0.868           0.873          0.884             0.895          0.844
+ skin-seg      1.000         0.999            1.000           1.000           0.999          0.999             1.000          0.999
+ higgs         0.727         0.711            0.728           0.730           0.743          0.731             0.727          0.726
+ australian    0.901         0.862            0.870           0.862           0.870          0.870             0.855          0.529
+ nomao         0.966         0.966            0.973           0.963           0.964          0.972             0.973          0.959
+ segment       0.998         0.998            0.989           0.998           0.996          0.996             0.994          0.857
+ miniboone     0.946         0.944            0.948           0.952           0.860          0.948             0.947          0.717
+ christine     0.736         0.710            0.750           0.728           0.734          0.754             0.756          0.547
+ jasmine       0.816         0.816            0.812           0.816           0.781          0.806             0.809          0.759
+ sylvine       0.952         0.945            0.944           0.921           0.941          0.951             0.953          0.921
+ blood         0.780         0.760            0.773           0.787           0.787          0.753             0.753          0.740
+ Avg Rank       2.5           4.5              3.4             3.6             4.5            3.6               3.5            7.5
+ Avg L1        0.005         0.016            0.009           0.014           0.021          0.010             0.010          0.107
+
+
+4.4. DWNs on Tabular Data                                              This metric provides a comparative view of each model’s
+                                                                       performance relative to others. The Average L1 norm, on
+In this subsection, we explore benchmarking DWNs against
+                                                                       the other hand, measures the average L1 distance of each
+a range of prominent state-of-the-art models in the field of
+                                                                       model’s accuracy from the highest-achieving model on each
+tabular data processing. This includes a thorough evalua-
+                                                                       dataset. This offers insight into how closely each model
+tion alongside the AutoGluon suite (Erickson et al., 2020)
+                                                                       approaches the best possible accuracy.
+— encompassing models like XGBoost, CatBoost, Light-
+GBM, TabNN, and NNFastAITab — Google’s TabNet, and                     As shown in Table 5, DWN achieves an impressive average
+DiffLogicNet. These benchmarks are crucial in demonstrat-              rank of 2.5 and an average L1 norm of 0.005, indicating
+ing the efficacy and competitiveness of DWN in handling                its leading performance in accuracy among the compared
+structured data, a key requirement for numerous real-world             models. Notably, it surpasses renowned models such as
+applications. Additionally, they show that DWN’s efficient             XGBoost, CatBoost, and TabNN, which have respective
+inference does not come at the cost of accuracy, highlighting          average rankings of 3.4, 3.6, and 3.6, and average L1 norms
+DWN’s remarkable ability to learn from tabular data.                   of 0.009, 0.014, and 0.010.
+To ensure a fair comparison, all models in the AutoGluon               5. Conclusion
+suite were trained under ’best quality’ configurations, which
+involve extended training times and fine-tuning for optimal            In this paper, we have introduced the Differentiable Weight-
+accuracy. DWN model sizes were restricted to match those               less Neural Network (DWN), which features the novel Ex-
+of the other models, ensuring that any performance gains               tended Finite Difference technique along with three signifi-
+were not simply due to a larger model size. The datasets and           cant enhancements: Learnable Mapping, Learnable Reduc-
+train-test splits are the same as in the previous subsection.          tion, and Spectral Regularization. Our results underscore
+                                                                       the versatility and efficiency of our approach, demonstrating
+For training our DWN, we adopted an AutoML-like ap-                    up to 135× reduction in energy costs in FPGA implementa-
+proach: setting the number of layers to 3 for small datasets           tions compared to BNNs and DiffLogicNet, up to 9% higher
+and 5 for larger ones. The number of LUTs per layer was                accuracy in deployments on constrained devices, and culmi-
+adjusted to align with the final model sizes of XGBoost,               nating in up to 42.8× reduction in circuit area for ultra-low-
+thereby maintaining a comparable model size. See Ap-                   cost chip implementations. Moreover, DWNs have achieved
+pendix J for more model configuration details.                         an impressive average ranking of 2.5 in processing tabular
+Results are detailed in Table 5. Key metrics in our analysis           datasets, outperforming state-of-the-art models such as XG-
+are the Average Rank and Average L1 norm. Average Rank                 Boost and TabNets, which have average rankings of 3.4 and
+is calculated by ranking models on each dataset according to           3.6 respectively.
+accuracy and then averaging these ranks across all datasets.           These significant contributions pave the way for a plethora
+
+
+                                                                   9
+                                          Differentiable Weightless Neural Networks
+
+of future work. In the context of FPGAs, extending our ap-            Al Alawi, R. and Stonham, T. A training strategy and
+proach to include CNN and Transformer architectures could               functionality analysis of digital multi-layer neural net-
+lead to significant advancements in deep learning. This is              works. Journal of Intelligent Systems, 2, 12 1992. doi:
+especially relevant considering the resource-intensive nature           10.1515/JISYS.1992.2.1-4.53.
+of current models used in computer vision and language pro-
+                                                                      Aleksander, I., Thomas, W., and Bowden, P. WIS-
+cessing. Furthermore, immediate future work on FPGAs
+                                                                        ARD·a radical step forward in image recognition.
+could involve applying our models to domains where high-
+                                                                        Sensor Review, 4(3):120–124, 1984. ISSN 0260-
+throughput or low latency are critical, such as anomaly de-
+                                                                        2288.    doi: 10.1108/eb007637.   URL https:
+tection, data streaming, and control systems. In the realm of
+                                                                        //www.emerald.com/insight/content/
+ultra-low-cost chip implementations, DWNs hold significant
+                                                                        doi/10.1108/eb007637/full/html.
+promise for smart applications such as heart monitoring and
+seizure detection. These chips necessitate extremely com-             Aleksander, I., De Gregorio, M., França, F., Lima, P., and
+pact architectures and operation on very low power, making              Morton, H. A brief introduction to weightless neural sys-
+them ideal for our approach. Furthermore, in the field of               tems. In 17th European Symposium on Artificial Neural
+tabular data, the application of Differentiable Weightless              Networks (ESANN), pp. 299–305, 04 2009.
+Neural Networks (DWNs) could be transformative. Areas
+such as predictive analytics, financial modeling, and health-         Alinat, P. Periodic progress report 4. Technical report,
+care data analysis could greatly benefit from the efficiency            ROARS Project ESPRIT II- Number 5516, 1993.
+and accuracy of DWNs, particularly in managing large and              Andronic, M. and Constantinides, G. A. Polylut: Learn-
+complex datasets. Overall, DWNs show great potential for                ing piecewise polynomials for ultra-low latency fpga lut-
+a range of edge and tabular applications.                               based inference. In 2023 International Conference on
+                                                                       Field Programmable Technology (ICFPT), pp. 60–68,
+Acknowledgements                                                        2023. doi: 10.1109/ICFPT59805.2023.00012.
+
+This research was supported in part by Semiconductor Re-              Andronic, M. and Constantinides, G. A. Neuralut: Hiding
+search Corporation (SRC) Task 3148.001, National Science                neural network density in boolean synthesizable func-
+Foundation (NSF) Grant #2326894, NVIDIA Applied Re-                     tions. In 2024 34th International Conference on Field-
+search Accelerator Program Grant, and by FCT/MCTES                     Programmable Logic and Applications (FPL), pp. 140–
+through national funds and, when applicable, co-funded                 148, 2024. doi: 10.1109/FPL64840.2024.00028.
+by EU funds under the project UIDB 50008/2020, and                    Bacellar, A., Susskind, Z., Villon, L., Miranda, I., Santiago,
+by Next Generation EU through PRR Project Route 25                      L., Dutra, D., Jr, M., JOHN, L., Lima, P., and França,
+(C645463824-00000063). Any opinions, findings, conclu-                  F. Distributive thermometer: A new unary encoding for
+sions, or recommendations are those of the authors and not              weightless neural networks. pp. 31–36, 01 2022. doi:
+of the funding agencies.                                                10.14428/esann/2022.ES2022-94.
+                                                                      Banbury, C., Reddi, V. J., Torelli, P., Holleman, J., Jeffries,
+Impact Statement                                                        N., Kiraly, C., Montino, P., Kanter, D., Ahmed, S., Pau,
+This paper presents work to advance the field of Machine                D., et al. Mlperf tiny benchmark. Proceedings of the Neu-
+Learning, particularly on low-power, low-latency, and low-              ral Information Processing Systems Track on Datasets
+cost devices. There are many potential societal conse-                  and Benchmarks, 2021.
+quences of our work, including making tiny intelligent mod-           Banner, R., Hubara, I., Hoffer, E., and Soudry, D. Scal-
+els with high accuracies for edge applications such as health-          able methods for 8-bit training of neural networks. In
+care monitoring. Works that seek to lower the adoption cost             Bengio, S., Wallach, H., Larochelle, H., Grauman, K.,
+and improve the energy efficiency of machine learning, such             Cesa-Bianchi, N., and Garnett, R. (eds.), Advances in
+as this one, additionally have the inherent potential to im-            Neural Information Processing Systems, volume 31. Cur-
+prove global equality of access to technology, particularly             ran Associates, Inc., 2018.
+as it impacts communities with limited financial resources
+and unreliable access to electricity.                                 Bengio, Y., Léonard, N., and Courville, A. C. Estimating
+                                                                        or propagating gradients through stochastic neurons for
+                                                                        conditional computation. CoRR, abs/1308.3432, 2013.
+References                                                              URL http://arxiv.org/abs/1308.3432.
+Image Segmentation. UCI Machine Learning Repository,
+                                                                      Bhatt, R. and Dhall, A. Skin Segmentation.               UCI
+  1990. DOI: https://doi.org/10.24432/C5GP4N.
+                                                                        Machine Learning Repository, 2012.                     DOI:
+                                                                        https://doi.org/10.24432/C5T30C.
+
+                                                                 10
+                                         Differentiable Weightless Neural Networks
+
+Burattini, E., De Gregorio, M., Ferreira, V. M. G., and              Duarte, J., Han, S., Harris, P., Jindariani, S., Kreinar, E.,
+  França, F. M. G. Nsp: a neuro–symbolic processor.                   Kreis, B., Ngadiuba, J., Pierini, M., Rivera, R., Tran, N.,
+  In Mira, J. and Álvarez, J. R. (eds.), Artificial Neural            et al. Fast inference of deep neural networks in fpgas
+  Nets Problem Solving Methods, pp. 9–16, Berlin, Heidel-              for particle physics. Journal of instrumentation, 13(07):
+  berg, 2003. Springer Berlin Heidelberg. ISBN 978-3-540-              P07027, 2018.
+  44869-3.
+                                                                     Elhoushi, M., Chen, Z., Shafiq, F., Tian, Y. H., and Li, J. Y.
+Candillier, L. and Lemaire, V.           Nomao.        UCI             Deepshift: Towards multiplication-less neural networks.
+  Machine Learning Repository,           2012.         DOI:            In 2021 IEEE/CVF Conference on Computer Vision and
+  https://doi.org/10.24432/C53G79.                                     Pattern Recognition Workshops (CVPRW), pp. 2359–
+Carneiro, H., França, F., and Lima, P. Multilingual part-of-          2368, 2021. doi: 10.1109/CVPRW53098.2021.00268.
+  speech tagging with weightless neural networks. Neural             Erickson, N., Mueller, J., Shirkov, A., Zhang, H., Larroy,
+  Networks, 66, 03 2015. doi: 10.1016/j.neunet.2015.02.                P., Li, M., and Smola, A. Autogluon-tabular: Robust
+  012.                                                                 and accurate automl for structured data. arXiv preprint
+Carneiro, H. C. C., Pedreira, C. E., França, F. M. G., and            arXiv:2003.06505, 2020.
+  Lima, P. M. V. The exact VC dimension of the WiS-
+  ARD n-tuple classifier. Neural Computation, 31:176–207,            Faghri, F., Tabrizian, I., Markov, I., Alistarh, D., Roy, D. M.,
+  2019. URL https://api.semanticscholar.                               and Ramezani-Kebrya, A. Adaptive gradient quantization
+  org/CorpusID:53715711.                                               for data-parallel sgd. In Larochelle, H., Ranzato, M.,
+                                                                       Hadsell, R., Balcan, M., and Lin, H. (eds.), Advances in
+Chen, H., Wang, Y., Xu, C., Shi, B., Xu, C., Tian, Q., and             Neural Information Processing Systems, volume 33, pp.
+  Xu, C. Addernet: Do we really need multiplications in                3174–3185. Curran Associates, Inc., 2020.
+  deep learning?, 2021.
+                                                                     Ferreira, V. M. G. and França, F. M. G. Weightless imple-
+Chen, T. and Guestrin, C. Xgboost: A scalable tree                     mentations of weighted neural networks. In Anais do IV
+  boosting system. In Proceedings of the 22nd ACM                      Simpósio Brasileiro de Redes Neurais, 1997.
+  SIGKDD International Conference on Knowledge Dis-
+  covery and Data Mining, KDD ’16, pp. 785–794,                      Filho, E., Fairhurst, M., and Bisset, D. Adaptive pattern
+  New York, NY, USA, 2016. Association for Comput-                      recognition using goal seeking neurons. Pattern Recog-
+  ing Machinery. ISBN 9781450342322. doi: 10.1145/                      nition Letters, 12(3):131–138, 1991. ISSN 0167-8655.
+  2939672.2939785. URL https://doi.org/10.                              doi:    https://doi.org/10.1016/0167-8655(91)90040-S.
+  1145/2939672.2939785.                                                 URL         https://www.sciencedirect.com/
+                                                                        science/article/pii/016786559190040S.
+Chmiel, B., Ben-Uri, L., Shkolnik, M., Hoffer, E., Ban-
+  ner, R., and Soudry, D. Neural gradients are near-                 Fisher, R. A. Iris. UCI Machine Learning Repository, 1988.
+  lognormal: improved quantized and sparse training. In                DOI: https://doi.org/10.24432/C56C76.
+  International Conference on Learning Representations,
+  2021. URL https://openreview.net/forum?                            Google, S. Skywater open source pdk, 2020. URL https:
+  id=EoFNy62JGd.                                                      //github.com/google/skywater-pdk.
+CodaLab. ChaLearn automatic machine learning challenge               He, H. and Xia, R. Joint binary neural network for multi-
+  (AutoML), 2016. URL https://competitions.                            label learning with applications to emotion classification.
+  codalab.org/competitions/2321.                                       In Natural Language Processing and Chinese Computing:
+Deng, L. The MNIST database of handwritten digit images               7th CCF International Conference, NLPCC 2018, Hohhot,
+  for machine learning research. IEEE Signal Processing                China, August 26–30, 2018, Proceedings, Part I 7, pp.
+  Magazine, 29(6):141–142, 2012.                                       250–259. Springer, 2018.
+
+Dong, X., Chen, S., and Pan, S. J. Learning to prune deep            Hubara, I., Courbariaux, M., Soudry, D., El-Yaniv, R.,
+  neural networks via layer-wise optimal brain surgeon.                and Bengio, Y. Binarized neural networks. In Lee, D.,
+ CoRR, abs/1705.07565, 2017a. URL http://arxiv.                        Sugiyama, M., Luxburg, U., Guyon, I., and Garnett, R.
+  org/abs/1705.07565.                                                 (eds.), Advances in Neural Information Processing Sys-
+                                                                       tems, volume 29. Curran Associates, Inc., 2016.
+Dong, X., Chen, S., and Pan, S. J. Learning to prune deep
+  neural networks via layer-wise optimal brain surgeon.              Iordanou, K., Atkinson, T., Ozer, E., Kufel, J., Biggs, J.,
+ CoRR, abs/1705.07565, 2017b. URL http://arxiv.                        Brown, G., and Lujan, M. Tiny classifier circuits: Evolv-
+  org/abs/1705.07565.                                                  ing accelerators for tabular data, 2023.
+
+                                                                11
+                                         Differentiable Weightless Neural Networks
+
+Iordanou, K., Atkinson, T., Ozer, E., Kufel, J., Aligada,            Samragh, M., Hussain, S., Zhang, X., Huang, K., and
+  G., Biggs, J., Brown, G., and Luján, M. Low-cost and                Koushanfar, F. On the application of binary neural
+  efficient prediction hardware for tabular data using tiny            networks in oblivious inference. In 2021 IEEE/CVF
+  classifier circuits. Nature Electronics, April 2024.                 Conference on Computer Vision and Pattern Recogni-
+                                                                       tion Workshops (CVPRW), pp. 4625–4634, 2021. doi:
+Kappaun, A., Camargo, K., Rangel, F., Faria, F., Lima, P.,             10.1109/CVPRW53098.2021.00521.
+  and Oliveira, J. Evaluating binary encoding techniques
+  for WiSARD. In BRACIS, pp. 103–108, 10 2016. doi:                  Sun, W., Zhou, A., Stuijk, S., Wijnhoven, R., Nelson, A. O.,
+ 10.1109/BRACIS.2016.029.                                              Li, h., and Corporaal, H. Dominosearch: Find layer-
+                                                                       wise fine-grained n:m sparse schemes from dense neural
+Koizumi, Y., Saito, S., Uematsu, H., Harada, N., and Imoto,            networks. In Ranzato, M., Beygelzimer, A., Dauphin,
+  K. Toyadmos: A dataset of miniature-machine operating                Y., Liang, P., and Vaughan, J. W. (eds.), Advances in
+  sounds for anomalous sound detection. In 2019 IEEE                   Neural Information Processing Systems, volume 34, pp.
+ Workshop on Applications of Signal Processing to Audio                20721–20732. Curran Associates, Inc., 2021.
+  and Acoustics (WASPAA), pp. 313–317, 2019. doi: 10.
+                                                                     Sung, Y.-L., Nair, V., and Raffel, C. A. Training neural net-
+  1109/WASPAA.2019.8937164.
+                                                                       works with fixed sparse masks. In Ranzato, M., Beygelz-
+Krizhevsky, A. and Hinton, G. Learning multiple layers of              imer, A., Dauphin, Y., Liang, P., and Vaughan, J. W.
+  features from tiny images. Technical Report 0, University            (eds.), Advances in Neural Information Processing Sys-
+  of Toronto, Toronto, Ontario, 2009.                                  tems, volume 34, pp. 24193–24205. Curran Associates,
+                                                                       Inc., 2021.
+Lin, S., Ji, R., Li, Y., Wu, Y., Huang, F., and Zhang, B. Ac-
+  celerating convolutional networks via global & dynamic             Susskind, Z., Arora, A., Miranda, I. D. S., Bacellar, A.
+  filter pruning. In Proceedings of the 27th International             T. L., Villon, L. A. Q., Katopodis, R. F., de Araújo,
+  Joint Conference on Artificial Intelligence, IJCAI’18, pp.           L. S., Dutra, D. L. C., Lima, P. M. V., França, F.
+  2425–2432. AAAI Press, 2018. ISBN 9780999241127.                     M. G., Breternitz Jr., M., and John, L. K. Uleen: A
+                                                                       novel architecture for ultra-low-energy edge neural net-
+Ma, R. and Niu, L. A survey of sparse-learning methods for             works. ACM Trans. Archit. Code Optim., 20(4), dec
+ deep neural networks. In 2018 IEEE/WIC/ACM Interna-                   2023. ISSN 1544-3566. doi: 10.1145/3629522. URL
+ tional Conference on Web Intelligence (WI), pp. 647–650,              https://doi.org/10.1145/3629522.
+ 2018. doi: 10.1109/WI.2018.00-20.                                   Umuroglu, Y., Fraser, N. J., Gambardella, G., Blott, M.,
+O’Donnell, R. Analysis of boolean functions, 2021.                    Leong, P., Jahre, M., and Vissers, K. Finn: A frame-
+                                                                      work for fast, scalable binarized neural network inference.
+Petersen, F., Borgelt, C., Kuehne, H., and Deussen, O. Deep           In Proceedings of the 2017 ACM/SIGDA International
+  differentiable logic gate networks. In Koyejo, S., Mo-              Symposium on Field-Programmable Gate Arrays, FPGA
+  hamed, S., Agarwal, A., Belgrave, D., Cho, K., and Oh,              ’17, pp. 65–74, New York, NY, USA, 2017. Associa-
+  A. (eds.), Advances in Neural Information Processing                tion for Computing Machinery. ISBN 9781450343541.
+  Systems, volume 35, pp. 2006–2018. Curran Associates,               doi: 10.1145/3020078.3021744. URL https://doi.
+  Inc., 2022.                                                         org/10.1145/3020078.3021744.
+
+Qin, H., Ma, X., Ding, Y., Li, X., Zhang, Y., Tian, Y., Ma,          Umuroglu, Y., Akhauri, Y., Fraser, N. J., and Blott, M.
+  Z., Luo, J., and Liu, X. Bifsmn: Binary neural network              Logicnets: Co-designed neural networks and circuits for
+  for keyword spotting. In Proceedings of the Thirty-First            extreme-throughput applications. In 2020 30th Inter-
+  International Joint Conference on Artificial Intelligence,          national Conference on Field-Programmable Logic and
+  IJCAI-22, pp. 4346–4352, 2022.                                      Applications (FPL), pp. 291–297. IEEE, 2020a.
+                                                                     Umuroglu, Y., Akhauri, Y., Fraser, N. J., and Blott, M.
+Quinlan, R.       Statlog (Australian Credit Approval).
+                                                                      Xillinx logicnets github updated results. 2020b. URL
+  UCI Machine Learning Repository.               DOI:
+                                                                      https://github.com/Xilinx/logicnets/
+  https://doi.org/10.24432/C59012.
+                                                                      tree/master/examples/jet_substructure.
+Roe, B.      MiniBooNE particle identification.        UCI           Warden, P. Speech commands: A dataset for limited-
+  Machine Learning Repository, 2010.                   DOI:           vocabulary speech recognition, 2018. URL https:
+  https://doi.org/10.24432/C5QC87.                                    //arxiv.org/abs/1804.03209.
+Salerno, S. micromlgen 1.1.28, 2022. URL https://                    Whiteson, D. HIGGS. UCI Machine Learning Repository,
+  pypi.org/project/micromlgen/.                                       2014. DOI: https://doi.org/10.24432/C5V312.
+
+                                                                12
+                                     Differentiable Weightless Neural Networks
+
+Xiao, H., Rasul, K., and Vollgraf, R. Fashion-mnist: a
+  novel image dataset for benchmarking machine learning
+  algorithms, 2017.
+Xilinx. 7 series FPGAs configurable logic block user
+  guide, 2016. URL https://docs.xilinx.com/
+  v/u/en-US/ug474_7Series_CLB.
+
+Yeh, I.-C.         Blood Transfusion Service Center.
+  UCI Machine Learning Repository, 2008.      DOI:
+  https://doi.org/10.24432/C5GS39.
+
+
+
+
+                                                          13
+                                              Differentiable Weightless Neural Networks
+
+A. Table of Boolean Functions
+
+                               n
+Table 6. There are a total of 22 logic functions for n logic variables. This table shows the 16 different functions for 2 variables. For 3
+variables, there will be 256 logic operators. This list shows the functions in logic function and real-valued forms. The four columns on the
+right show the 4 values for each function for the input variable values of 00, 01, 10 and 11.
+                                      ID      Operator        Real-valued       00    01     10   11
+                                       1      False               0             0      0     0     0
+                                       2      A∧B               A·B             0      0     0     1
+                                       3    ¬(A ⇒ B)           A − AB           0      0     1     0
+                                       ..       ..                ..            ..     ..    ..    ..
+                                        .        .                 .             .      .     .     .
+                                      14      A⇒B             1 − A + AB        1      1     0     1
+                                      15     ¬(A ∧ B)           1 − AB          1      1     1     0
+                                      16       True                1            1      1     1     1
+
+
+B. Formal Definition of Thermometer Encoding
+For a real-valued input q ∈ R, let z be the number of bits in the encoding, and ⃗t ∈ Rz be the ordered Thermometer thresholds
+(ti+1 > ti ). The Thermometer Encoding T ∈ {0, 1}z of q is given by:
+                                                  T (q) = (1q>t1 , 1q>t2 , . . . , 1q>tz )
+
+Here, 1q>ti is an indicator function, returning 1 if q > ti and 0 otherwise.
+
+C. DiffLogicNet’s Binary Logic Node
+Formally, for two input bit probabilities A, B ∈ [0, 1], the output of each binary logic node during training is computed as:
+                                                         16
+                                                         X    ew i
+                                                             P w · fi (A, B)
+                                                              je
+                                                                   j
+                                                         i=1
+
+Here, fi denotes the i-th real-valued binary operator among the set of 16 distinct operators (a comprehensive list of which
+can be found in Appendix A, Table 6). During inference, the network is discretized, with each binary logic node adopting
+the binary operator that has the highest associated weight.
+
+D. Out-of-Context Results
+In our primary Table 1, we reported FPGA results where input buffers and decompression were implemented, assuming
+data is streamed to the board using I/O pins (112 bits per cycle on the Zynq Z-7045 FPGA) and limited the clock speed to
+200 MHz. These design choices were made to enable a fair comparison to prior work, particularly FINN, which adheres to
+similar constraints.
+However, we noticed that other papers report results assuming data is already available on the board without accounting for
+streaming or decompression overheads (i.e., operating in out-of-context mode). To provide a comprehensive comparison,
+we present these out-of-context results in the Table 7, following the methodology of other papers by setting the clock speed
+to the board’s maximum of 250 MHz.
+In this configuration, our model achieves an effective throughput of 250 million images per second. This is because our
+design is fully pipelined, taking only 4 ns per image during inference as the model is compact enough to process one image
+per clock cycle.
+
+E. Bit-Packed Microcontroller Implementation Details
+Figure 4 shows the memory layout for our bit-packed DWN inference model on the Elegoo Nano microcontroller. Flash
+memory is used to store program code, RAM node mapping information, and the contents of the RAM nodes themselves.
+
+                                                                    14
+                                           Differentiable Weightless Neural Networks
+
+Table 7. Implementation results for DWNs on a Z-7045 FPGA compiled in out-of-context mode with the clock set to an optimal 250 MHz
+(4 ns per cycle), the maximum frequency of the board.
+                                                        Test   Parameter              Throughput LUTs
+           Dataset                 Model             Accuracy% Size (KiB) Time/Sample (Samples/s) (1000s)
+                          DWN (n=2; lg)                          98.27            5.9            4ns      250 M         6.5
+                          DWN (n=6; sm)                          97.80           11.7            4ns      250 M         2.1
+      MNIST
+                          DWN (n=6; lg)                          98.31           23.4            4ns      250 M         4.1
+                          DWN (n=6; lg; +aug)                    98.77           23.4            4ns      250 M         4.1
+                          DWN (n=2)                              89.12            7.8            4ns      250 M         8.1
+      FashionMNIST
+                          DWN (n=6)                              89.01           31.3            4ns      250 M         6.2
+                          DWN (n=2)                              70.92            2.9            4ns      250 M         3.3
+      KWS
+                          DWN (n=6)                              71.52           12.5            4ns      250 M         3.3
+                   DWN (n=2; sm)                                 86.68            0.9            4ns      250 M         1.0
+      ToyADMOS/car DWN (n=6; sm)                                 86.93            3.1            4ns      250 M         0.8
+                   DWN (n=6; lg)                                 89.03           28.1            4ns      250 M         5.5
+                          DWN (n=2)                              57.51           23.4            4ns      250 M       45.7
+      CIFAR-10
+                          DWN (n=6)                              57.42           62.5            4ns      250 M       16.7
+
+
+Mapping arrays specify the indices of each input to each RAM node in a layer. These indices can be 8, 10, 12, or 16 bits,
+depending on the number of unique inputs to the layer. In the case of an irregular bit width (10 or 12 bits), the map is further
+subdivided into map lo, which stores the low 8 bits, and map hi, which stores the remaining high bits. RAM node entries
+are packed, with 8 entries per byte. For simplicity, this figure only shows mapping and data arrays for a single layer.
+SRAM is divided into two large scratchpads, which layers alternate between. Layer i of a model reads its input activations
+from scratchpad (i − 1) mod 2 and writes its outputs to scratchpad i mod 2.
+Bit-packing incurs a heavy runtime overhead. For instance, a single 6-input RAM node on a layer with 12-bit input mappings
+must (1) read the low byte of an input index from map lo, (2) read the high byte from map hi, (3) shift and mask the data
+read from map hi to isolate the relevant 4 bits, (4) shift and OR these bits with the byte read from map lo, (5) isolate and
+read the indicated bit from the input scratchpad, (6) repeat steps 1-5 five additional times, (7) construct an address from the
+six bits thus retrieved, (8) isolate and read the addressed bit from the data array, and lastly (9) set the result bit in the output
+scratchpad.
+Bit-packing reduces the data footprint of models in flash memory by ∼4.5× and in SRAM by 8×, which significantly
+increases the complexity of the models we can implement. Our unpacked microcontroller inference model is 9.5× faster
+than this packed implementation on average, but also 4.2% less accurate.
+All models on the Nano (for both DWNs and XGBoost) communicate with a host PC over a 1 Mbps serial connection,
+which they use to receive input samples and send back predictions. This was chosen to minimize data movement overhead
+while maintaining reliability; while a 2 Mbps connection is theoretically possible, we found that it was unstable in practice.
+
+F. Estimating NAND2 Equivalents for Popcount Circuits
+To obtain NAND2 equivalent areas of DiffLogicNet models, we need a way to estimate the area of an N -input popcount.
+Let’s first consider the number of half adders and full adders that are required. As shown in Figure 5, we can construct a
+popcount circuit by first passing trios of 1-bit inputs into full adders, which results in ⌈ N3 ⌉ partial sums which are each 2 bits
+wide. We then pass these signals into a reduction tree of adders. The ith layer of this tree requires approximately n3 2−i
+multi-bit adders which are each i+1 bits wide. These multi-bit adders are in turn composed of one half adder and i full
+adders. Therefore, including N3 full adders from the first layer, this popcount circuit requires approximately
+
+                                            log2 (N/3)                                        
+                                      N        X                 N −i                        N
+                                        +                i         2        = N − log2               −2
+                                      3        i=1
+                                                                 3                           3
+
+                                                                    15
+                                                                                        Differentiable Weightless Neural Networks
+
+
+
+
+                                                                                 </>
+                code
+
+
+
+
+                                                                                            Map[1,0,7:0]         Map[1,1,7:0]
+                map1_hi map1_lo
+
+
+
+
+                                       Map[1,2,7:0]                Map[1,3,7:0]             Map[1,4,7:0]         Map[1,5,7:0]
+Flash (30 KB)
+
+
+
+
+                                                                                                            Map[1,0,11:8] Map[1,1,11:8]
+                                  Map[1,2,11:8] Map[1,3,11:8] Map[1,4,11:8] Map[1,5,11:8]
+
+
+
+
+                                                                                                                                                                   SRAM (2 KB)
+                                                                                                                                                        Scratch0
+
+
+
+
+                                                                                                                                          scratchpads
+                data1
+
+
+
+
+                                                                                                                                                        Scratch1
+                                                                              Layers 2...n
+
+
+                                                Map[1,0]
+                                                Map[1,1]
+                                                Map[1,2]
+                                                Map[1,3]                1 0 1 1 0 0
+                                                                                                    x
+                                                Map[1,4]                    44
+                                                Map[1,5]
+                                                                                               Lookup            Result
+                                              Mapping                     Address
+
+
+Figure 4. An overview of the data layout of a DWN model implemented on the Elegoo Nano. This microcontroller has very limited
+resources, which necessitates careful memory management.
+
+
+full adders, and
+                                                                                             log2 (N/3)            
+                                                                                                X           N −i             N
+                                                                                                              2         =      −1
+                                                                                                 i=1
+                                                                                                            3                3
+half adders.
+A naive implementation of this circuit requires 5 NAND2 gates per half adder and 9 gates per full adder. However, we
+can obtain a lower and more accurate estimate by looking at the transistor-level optimizations performed in standard cell
+libraries. For instance, the open-source SkyWater SKY130 PDK (Google, 2020) implements the smallest NAND2 gate
+using 4 transistors, a half-adder using 14 transistors, and a full-adder using 28 transistors. Therefore, we approximate a half
+adder as 3.5 NAND2 gates and a full adder as 7 NAND2 gates.
+Our final NAND2 equivalent estimate for an N -input popcount is:
+                                                         
+                                   N                   N
+                   7 N − log2            − 2 + 3.5        − 1 ≈ 8.167N − 7 log2 (N ) − 6.405
+                                    3                  3
+
+G. Expanded Details on Tabular Data Comparisons for Tiny Models
+Table 8 provides additional details for our comparison between DWNs and tiny tabular models. For each DiffLogicNet
+model, we separately break out the NAND2 equivalent areas for the logic and the popcount circuit. For the Tiny Classifier
+models, we include additional, smaller configurations with 50, 100, or 200 NAND gates from their paper.
+
+H. List of Datasets Used
+See Table 9.
+
+                                                                                                              16
+                                              Differentiable Weightless Neural Networks
+
+
+
+
+                                 A
+                                       Cout
+                                 B                            A
+                                       Sum                           Cout
+                                Cin                           B
+                                                                     Sum
+                                                              Cin
+                                                                                       A
+                                                                                               Cout
+                                 A                            A      Cout
+                                       Cout                                            B
+                                 B                            B      Sum                      Sum                  3
+                                                                                       Cin
+                                       Sum
+                                Cin
+                                                                                       A                           2
+                                                                                               Cout
+                                                                                       B                           1
+                                 A                                                            Sum
+                                        Cout                                           Cin
+                                 B                            A                                                    0
+                                       Sum                           Cout
+                                 Cin                                                   A       Cout
+                                                              B
+                                                                     Sum               B      Sum
+                                                              Cin
+
+
+                                 A                            A      Cout
+                                       Cout
+                                 B                            B      Sum
+                                       Sum
+                                Cin
+
+
+
+
+                           Figure 5. A 12:4 popcount tree composed of 8 full adders and 3 half adders.
+
+
+
+
+Table 8. Expanded Table 4 detailing DiffLogicNets’ Logic NAND count and Total NAND count, alongside additional model sizes for
+Tiny Classifiers.
+                   DWN                         DiffLogicNet                     Tiny Classifier (Iordanou et al., 2023)
+Dataset                                           Logic      Total          50 NAND   100 NAND           200 NAND      300 NAND
+               Acc.    NAND            Acc.
+                                                 NAND       NAND               Acc.      Acc.               Acc.          Acc.
+phoneme       0.857       168          0.832         394       836           0.700           0.700         0.780         0.790
+skin-seg      0.989        88          0.982         327       610           0.900           0.890         0.950         0.930
+higgs         0.678        94          0.675         232       658           0.600           0.520         0.620         0.620
+australian    0.885         7          0.877         175       379           0.800           0.830         0.850         0.850
+nomao         0.935        87          0.935        2612      4955           0.800           0.750         0.780         0.800
+segment       0.994        71          0.994         248       610           0.500           0.790         0.790         0.950
+miniboone     0.901        60          0.901         249       619           0.730           0.750         0.780         0.820
+christine     0.706        53          0.683        3147     16432           0.550           0.540         0.580         0.590
+jasmine       0.806        51          0.767         689      1816           0.500           0.710         0.710         0.720
+sylvine       0.922        44          0.857         202       501           0.890           0.890         0.890         0.890
+blood         0.784        49          0.784          82       365           0.600           0.600         0.620         0.630
+
+
+
+
+                                                                    17
+                                             Differentiable Weightless Neural Networks
+
+
+                                             Table 9. List of all datasets used in this paper.
+ Dataset Name          Source                               Notes
+ Iris                  (Fisher, 1988)                       Extremely simple dataset; used in Figure 1 for illustrative purposes.
+ MNIST                 (Deng, 2012)
+ FashionMNIST          (Xiao et al., 2017)                  Designed to be the same size as MNIST but more difficult.
+ KWS                   (Warden, 2018)                       Subset of dataset; part of MLPerf Tiny (Banbury et al., 2021).
+ ToyADMOS/car          (Koizumi et al., 2019)               Subset of dataset; part of MLPerf Tiny (Banbury et al., 2021).
+ CIFAR10               (Krizhevsky & Hinton, 2009)          Part of MLPerf Tiny (Banbury et al., 2021).
+ JSC                   (Duarte et al., 2018)
+ phoneme               (Alinat, 1993)
+ skin-seg              (Bhatt & Dhall, 2012)
+ higgs                 (Whiteson, 2014)
+ australian            (Quinlan)
+ nomao                 (Candillier & Lemaire, 2012)
+ segment               (mis, 1990)                          Binarized version of original dataset
+ miniboone             (Roe, 2010)
+ christine             (CodaLab, 2016)                      Synthetic dataset, created for competition.
+ jasmine               (CodaLab, 2016)                      Synthetic dataset, created for competition.
+ sylvine               (CodaLab, 2016)                      Synthetic dataset, created for competition.
+ blood                 (Yeh, 2008)
+
+
+Table 10. Ablation Studies comparing Finite Difference (FD) (a minimal DWN) to Extended Finite Difference (EFD) and Learnable
+Mapping (LM). ∗ These results are from models with only one layer, so input derivatives are not needed if LM is not employed. Therefore,
+FD and EFD behave the same when LM is not used.
+                       Dataset              FD (Minimal DWN)               + EFD         + LM    + EFD + LM
+                       MNIST                         96.15%                96.59%       98.30%      98.31%
+                       FashionMNIST                  85.74%                86.88%       87.94%      89.01%
+                       KWS                          52.33%*               52.33%*       70.24%      71.52%
+                       ToyADMOS/car                  87.73%                88.02%       88.52%      89.03%
+                       CIFAR-10                     48.37%*               48.37%*       55.36%      57.42%
+
+
+I. Ablation Studies
+See Tables 10, 11, 12 and 13.
+
+J. Model Configurations
+See Tables 14, 15, 16 and 17.
+z indicates the number of thermometer bits per feature utilized in the binary encoding, tau the softmax temperature utilized
+after the popcount during training, and BS the batch size.
+
+
+
+
+                                                                    18
+                                             Differentiable Weightless Neural Networks
+
+
+
+
+Table 11. Gains in accuracy observed by each method in Table 10. ∗ These results are from models with only one layer, so input derivatives
+are not needed if LM is not employed. Therefore, FD and EFD behave the same when LM is not used.
+                                      Dataset                + EFD        + LM       + EFD + LM
+                                      MNIST                  0.44%        2.15%             2.16%
+                                      FashionMNIST           1.14%        2.20%             3.27%
+                                      KWS                   0.00%*       17.91%            19.19%
+                                      ToyADMOS/car           0.29%        0.79%             1.30%
+                                      CIFAR-10              0.00%*        6.99%             9.05%
+
+
+
+
+                     Table 12. Ablation Studies comparing a DWN with and without Spectral Normalization (SN)
+                                        Dataset                DWN            + SN    Change
+                                        MNIST                 97.82%      97.88%        +0.06%
+                                        FashionMNIST          87.10%      88.16%        +1.06%
+                                        KWS                   67.17%      69.60%        +2.43%
+                                        ToyADMOS/car          88.04%      88.68%        +0.64%
+                                        phoneme               89.55%      89.50%        -0.05%
+                                        skin-seg              99.65%      99.83%        +0.18%
+                                        higgs                 68.51%      72.42%        +3.91%
+
+
+
+
+Table 13. Ablation Studies comparing the NAND2 gate count of DWN for Ultra-Low-Cost Chips with and without Learnable Reduction
+(LR). The results for DWN without LR are divided into three columns: the NAND count used by the LUTs (Logic), the NAND count
+used by the Popcount, and the total (Logic + Popcount). The DWN + LR column shows directly the total model size as no Popcount is
+needed when employing LR.
+                                                       DWN                                      Circuit
+                            Dataset                                            DWN + LR
+                                           Logic      Popcount      Total                      Reduction
+                            phoneme           146            111        257            168         1.53x
+                            skin-seg          189            157        346             88         3.93x
+                            higgs              90            141        231             94         2.46x
+                            australian         12             24         36              7         5.14x
+                            nomao              84            126        210             87         2.41x
+                            segment            49            111        160             71         2.25x
+                            miniboone          55             66        121             60         2.02x
+                            christine          45             52         97             53         1.83x
+                            jasmine            48             66        114             51         2.24x
+                            sylvine            63             96        159             44         3.61x
+                            blood              60             96        156             49         3.18x
+
+
+
+
+                                                                   19
+                                            Differentiable Weightless Neural Networks
+
+
+
+
+          Table 14. DWN model configurations for Table 1 and Table 2. All models were trained for a total of 100 Epochs.
+Dataset                     Model                 z       Layers        tau       BS                 Learning Rate
+                    DWN (n=2; lg)                3         2x 6000    1/0.071     128    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+                    DWN (n=6; sm)                1        1000, 500   1/0.245     128    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+MNIST
+                    DWN (n=6; lg)                3       2000, 1000   1/0.173     128    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+                    DWN (n=6; lg + aug)          3       2000, 1000   1/0.173     128    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+                    DWN (n=2)                    7        2x 8000     1/0.061     128    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+FashionMNIST
+                    DWN (n=6)                    7        2x 2000     1/0.122     128    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+                    DWN (n=2)                    8        1x 3000      1/0.1      100    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+KWS
+                    DWN (n=6)                    8        1x 1600      1/0.1      100    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+                    DWN (n=2; sm)                2         2x 900      1/0.1      100    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+ToyADMOS/car        DWN (n=6; sm)                2         1x 400      1/0.1      100    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+                    DWN (n=6; lg)                3        2x 1800     1/0.058     100    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+                    DWN (n=2)                    10      2x 24000      1/0.03     100    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+CIFAR-10
+                    DWN (n=6)                    10        8000        1/0.03     100    1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)
+                    DWN (n-6; sm)               200         1x 10       1/0.7     100         1e-2(14), 1e-3(14), 1e-4(4)
+                    DWN (n-6; sm)               200         1x 50       1/0.3     100         1e-2(14), 1e-3(14), 1e-4(4)
+JSC
+                    DWN (n-6; md)               200        1x 360       1/0.1     100         1e-2(14), 1e-3(14), 1e-4(4)
+                    DWN (n-6; lg)               200       1x 2400      1/0.03     100         1e-2(14), 1e-3(14), 1e-4(4)
+
+
+
+
+                                          Table 15. DWN model configurations for Table 3.
+Model          Dataset                z       Layers         tau      BS                 Learning Rate                     Epochs
+               MNIST                 3       1000, 500     1/0.077    128     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+               FashionMNIST          3       1000, 500     1/0.077    128     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+               KWS                   3       1000, 500     1/0.077    128     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+Bit-Packed     ToyADMOS/car          3       1000, 500     1/0.077    128     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+               phoneme              128      1000, 500     1/0.077    256     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+               skin-seg             128      1000, 500     1/0.077    256     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+               higgs                128      1000, 500     1/0.077    128     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+               MNIST                 32      220, 110      1/0.165    128     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+               FashionMNIST          32      220, 110      1/0.165    128     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+               KWS                   32      220, 110      1/0.165    128     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+Unpacked       ToyADMOS              32      220, 110      1/0.165    128     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+               phoneme              255       80, 40       1/0.274    256     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+               skin-seg             255       80, 40       1/0.274    256     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+               higgs                255       90, 90       1/0.183    128     1e-2(30), 1e-3(30), 1e-4(30), 1e-5(10)        100
+
+
+
+
+                                                                20
+                               Differentiable Weightless Neural Networks
+
+
+
+
+                             Table 16. DWN model configurations for Table 4.
+Dataset        z           Layers               tau        BS           Learning Rate             Epochs
+phoneme       200    64, 32, 16, 8, 4, 2, 1   1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)     200
+skin-seg      200    64, 32, 16, 8, 4, 2, 1   1/0.001      32   1e-2 (80), 1e-3 (80), 1e-4 (40)     200
+higgs         200    64, 32, 16, 8, 4, 2, 1   1/0.001      32   1e-2 (80), 1e-3 (80), 1e-4 (40)     200
+australian    200           4, 2, 1            1/0.03      32   1e-2 (80), 1e-3 (80), 1e-4 (40)     200
+nomao         200    64, 32, 16, 8, 4, 2, 1   1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)     200
+segment       200    64, 32, 16, 8, 4, 2, 1   1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)     200
+miniboone     200    64, 32, 16, 8, 4, 2, 1   1/0.001      32   1e-2 (80), 1e-3 (80), 1e-4 (40)     200
+christine     200    64, 32, 16, 8, 4, 2, 1   1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)     200
+jasmine       200    64, 32, 16, 8, 4, 2, 1   1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)     200
+sylvine       200    64, 32, 16, 8, 4, 2, 1   1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)     200
+blood         200          8, 4, 2, 1          1/0.03      32   1e-2 (80), 1e-3 (80), 1e-4 (40)     200
+
+
+
+
+                             Table 17. DWN model configurations for Table 5.
+    Dataset          z     Layers         tau     BS              Learning Rate              Epochs
+    phoneme         200   3x 21000       1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)    200
+    skin-seg        200   5x 10000      1/0.001       32   1e-2 (80), 1e-3 (80), 1e-4 (40)    200
+    higgs           200   5x 22000      1/0.001       32   1e-2 (80), 1e-3 (80), 1e-4 (40)    200
+    australian      200   3x 12000       1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)    200
+    nomao           200   3x 24000       1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)    200
+    segment         200    3x 7500       1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)    200
+    miniboone       200   5x 22000      1/0.001       32   1e-2 (80), 1e-3 (80), 1e-4 (40)    200
+    christine        20   3x 26000       1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)    200
+    jasmine         200   3x 20000       1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)    200
+    sylvine         200   3x 17000       1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)    200
+    blood           200   3x 13000       1/0.03       32   1e-2 (80), 1e-3 (80), 1e-4 (40)    200
+
+
+
+
+                                                      21
+

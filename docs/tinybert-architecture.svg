@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 1120" width="760" height="1120" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1a2b3c"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b5432c"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2f7a4f"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="760" height="1120" fill="#ffffff"/>
+
+  <text x="380" y="24" text-anchor="middle" font-size="16" font-weight="bold" fill="#1a2b3c">TinyBERT-4 Encoder Layer &#8212; Dataflow</text>
+  <text x="380" y="40" text-anchor="middle" font-size="11" fill="#5a6b7c">every matmul is its own node &#183; every edge labeled with tensor shape &#183; hidden 312, seq 128, 12 heads &#215; 26</text>
+
+  <!-- legend -->
+  <rect x="230" y="50" width="14" height="14" fill="#eef3fb" stroke="#3b6ea5"/>
+  <text x="248" y="61" font-size="11" fill="#1a2b3c">matmul</text>
+  <rect x="310" y="50" width="14" height="14" fill="#f4f0e6" stroke="#a08a4a"/>
+  <text x="328" y="61" font-size="11" fill="#1a2b3c">other op</text>
+  <line x1="400" y1="57" x2="424" y2="57" stroke="#2f7a4f" stroke-width="1.5" stroke-dasharray="5,3"/>
+  <text x="430" y="61" font-size="11" fill="#1a2b3c">residual</text>
+  <line x1="500" y1="57" x2="524" y2="57" stroke="#b5432c" stroke-width="1.5" stroke-dasharray="5,3"/>
+  <text x="530" y="61" font-size="11" fill="#1a2b3c">&#215;4 loop</text>
+
+  <!-- N1 Input -->
+  <rect x="140" y="80" width="480" height="44" rx="6" fill="#f4f0e6" stroke="#a08a4a" stroke-width="1.5"/>
+  <text x="380" y="106" text-anchor="middle" font-size="13" fill="#1a2b3c">Input X &#160;[128, 312]</text>
+
+  <!-- N1 -> N2 row (fan out) -->
+  <line x1="380" y1="124" x2="380" y2="144" stroke="#1a2b3c" stroke-width="1.5"/>
+  <path d="M213.5,144 V164 H307" fill="none" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M380,144 V184" fill="none" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M546.5,144 V164 H454" fill="none" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="400" y="140" font-size="11" fill="#3b6ea5">[128, 312] &#8594; each of Q,K,V</text>
+
+  <!-- N2 row: Q/K/V matmuls -->
+  <rect x="140" y="184" width="147" height="60" rx="6" fill="#eef3fb" stroke="#3b6ea5" stroke-width="1.5"/>
+  <text x="213.5" y="208" text-anchor="middle" font-size="12" fill="#1a2b3c">Matmul</text>
+  <text x="213.5" y="223" text-anchor="middle" font-size="11" fill="#1a2b3c">X &#183; W&#7809; &#160;(312&#8594;312)</text>
+  <text x="213.5" y="238" text-anchor="middle" font-size="10" fill="#3b6ea5">out: [128,312]</text>
+
+  <rect x="307" y="184" width="147" height="60" rx="6" fill="#eef3fb" stroke="#3b6ea5" stroke-width="1.5"/>
+  <text x="380.5" y="208" text-anchor="middle" font-size="12" fill="#1a2b3c">Matmul</text>
+  <text x="380.5" y="223" text-anchor="middle" font-size="11" fill="#1a2b3c">X &#183; W&#7838; &#160;(312&#8594;312)</text>
+  <text x="380.5" y="238" text-anchor="middle" font-size="10" fill="#3b6ea5">out: [128,312]</text>
+
+  <rect x="454" y="184" width="147" height="60" rx="6" fill="#eef3fb" stroke="#3b6ea5" stroke-width="1.5"/>
+  <text x="527.5" y="208" text-anchor="middle" font-size="12" fill="#1a2b3c">Matmul</text>
+  <text x="527.5" y="223" text-anchor="middle" font-size="11" fill="#1a2b3c">X &#183; W&#7807; &#160;(312&#8594;312)</text>
+  <text x="527.5" y="238" text-anchor="middle" font-size="10" fill="#3b6ea5">out: [128,312]</text>
+
+  <!-- N2 row -> N3 (converge) -->
+  <path d="M213.5,244 V275 H380" fill="none" stroke="#1a2b3c" stroke-width="1.5"/>
+  <path d="M380.5,244 V275" fill="none" stroke="#1a2b3c" stroke-width="1.5"/>
+  <path d="M527.5,244 V275 H380" fill="none" stroke="#1a2b3c" stroke-width="1.5"/>
+  <line x1="380" y1="275" x2="380" y2="290" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="400" y="272" font-size="11" fill="#3b6ea5">[128,312] each</text>
+
+  <!-- N3 Split into heads -->
+  <rect x="140" y="290" width="480" height="40" rx="6" fill="#f4f0e6" stroke="#a08a4a" stroke-width="1.5"/>
+  <text x="380" y="315" text-anchor="middle" font-size="13" fill="#1a2b3c">Split Q, K, V into 12 heads &#215; 26</text>
+
+  <!-- N3 -> N4 (Q,K) -->
+  <line x1="380" y1="330" x2="380" y2="360" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="395" y="350" font-size="11" fill="#3b6ea5">Q,K: [12,128,26] each</text>
+
+  <!-- N3 -> N6 (V) side channel -->
+  <path d="M620,310 H645 V535 H620" fill="none" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="650" y="425" font-size="11" fill="#3b6ea5" transform="rotate(90 650 425)" text-anchor="middle">V: [12,128,26]</text>
+
+  <!-- N4 QK^T matmul -->
+  <rect x="140" y="360" width="480" height="50" rx="6" fill="#eef3fb" stroke="#3b6ea5" stroke-width="1.5"/>
+  <text x="380" y="380" text-anchor="middle" font-size="13" fill="#1a2b3c">Matmul: Q &#183; K&#7511; &#8594; scores &#160;(&#215; 12 heads)</text>
+  <text x="380" y="397" text-anchor="middle" font-size="10" fill="#3b6ea5">out: [12,128,128]</text>
+
+  <line x1="380" y1="410" x2="380" y2="440" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="395" y="430" font-size="11" fill="#3b6ea5">[12,128,128]</text>
+
+  <!-- N5 Softmax -->
+  <rect x="140" y="440" width="480" height="40" rx="6" fill="#f4f0e6" stroke="#a08a4a" stroke-width="1.5"/>
+  <text x="380" y="465" text-anchor="middle" font-size="13" fill="#1a2b3c">Softmax(scores)</text>
+
+  <line x1="380" y1="480" x2="380" y2="510" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="395" y="500" font-size="11" fill="#3b6ea5">[12,128,128]</text>
+
+  <!-- N6 Softmax.V matmul -->
+  <rect x="140" y="510" width="480" height="50" rx="6" fill="#eef3fb" stroke="#3b6ea5" stroke-width="1.5"/>
+  <text x="380" y="530" text-anchor="middle" font-size="13" fill="#1a2b3c">Matmul: softmax &#183; V &#8594; context &#160;(&#215; 12 heads)</text>
+  <text x="380" y="547" text-anchor="middle" font-size="10" fill="#3b6ea5">out: [12,128,26]</text>
+
+  <line x1="380" y1="560" x2="380" y2="590" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="395" y="580" font-size="11" fill="#3b6ea5">[12,128,26]</text>
+
+  <!-- N7 Concat -->
+  <rect x="140" y="590" width="480" height="40" rx="6" fill="#f4f0e6" stroke="#a08a4a" stroke-width="1.5"/>
+  <text x="380" y="615" text-anchor="middle" font-size="13" fill="#1a2b3c">Concat 12 heads &#8594; [128, 312]</text>
+
+  <line x1="380" y1="630" x2="380" y2="660" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="395" y="650" font-size="11" fill="#3b6ea5">[128,312]</text>
+
+  <!-- N8 Out proj matmul -->
+  <rect x="140" y="660" width="480" height="50" rx="6" fill="#eef3fb" stroke="#3b6ea5" stroke-width="1.5"/>
+  <text x="380" y="680" text-anchor="middle" font-size="13" fill="#1a2b3c">Matmul: concat &#183; W&#7867; &#8594; attn_out &#160;(312&#8594;312)</text>
+  <text x="380" y="697" text-anchor="middle" font-size="10" fill="#3b6ea5">out: [128,312]</text>
+
+  <line x1="380" y1="710" x2="380" y2="740" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="395" y="730" font-size="11" fill="#3b6ea5">[128,312]</text>
+
+  <!-- N9 Add & Norm 1 -->
+  <rect x="140" y="740" width="480" height="40" rx="6" fill="#f4f0e6" stroke="#a08a4a" stroke-width="1.5"/>
+  <text x="380" y="765" text-anchor="middle" font-size="13" fill="#1a2b3c">Add &amp; LayerNorm &#160;(attn_out + X)</text>
+
+  <line x1="380" y1="780" x2="380" y2="810" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="395" y="800" font-size="11" fill="#3b6ea5">[128,312]</text>
+
+  <!-- N10 FFN expand matmul -->
+  <rect x="140" y="810" width="480" height="50" rx="6" fill="#eef3fb" stroke="#3b6ea5" stroke-width="1.5"/>
+  <text x="380" y="830" text-anchor="middle" font-size="13" fill="#1a2b3c">Matmul: h &#183; W&#8321; &#8594; ffn_hidden &#160;(312&#8594;1200)</text>
+  <text x="380" y="847" text-anchor="middle" font-size="10" fill="#3b6ea5">out: [128,1200]</text>
+
+  <line x1="380" y1="860" x2="380" y2="890" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="395" y="880" font-size="11" fill="#3b6ea5">[128,1200]</text>
+
+  <!-- N11 GELU -->
+  <rect x="140" y="890" width="480" height="40" rx="6" fill="#f4f0e6" stroke="#a08a4a" stroke-width="1.5"/>
+  <text x="380" y="915" text-anchor="middle" font-size="13" fill="#1a2b3c">GELU(ffn_hidden)</text>
+
+  <line x1="380" y1="930" x2="380" y2="960" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="395" y="950" font-size="11" fill="#3b6ea5">[128,1200]</text>
+
+  <!-- N12 FFN project matmul -->
+  <rect x="140" y="960" width="480" height="50" rx="6" fill="#eef3fb" stroke="#3b6ea5" stroke-width="1.5"/>
+  <text x="380" y="980" text-anchor="middle" font-size="13" fill="#1a2b3c">Matmul: g &#183; W&#8322; &#8594; ffn_out &#160;(1200&#8594;312)</text>
+  <text x="380" y="997" text-anchor="middle" font-size="10" fill="#3b6ea5">out: [128,312]</text>
+
+  <line x1="380" y1="1010" x2="380" y2="1040" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="395" y="1030" font-size="11" fill="#3b6ea5">[128,312]</text>
+
+  <!-- N13 Add & Norm 2 -->
+  <rect x="140" y="1040" width="480" height="40" rx="6" fill="#f4f0e6" stroke="#a08a4a" stroke-width="1.5"/>
+  <text x="380" y="1065" text-anchor="middle" font-size="13" fill="#1a2b3c">Add &amp; LayerNorm &#160;(ffn_out + h)</text>
+
+  <!-- residual: N1 (X) -> N9 -->
+  <path d="M140,102 H70 V760 H140" fill="none" stroke="#2f7a4f" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrowGreen)"/>
+  <text x="30" y="430" font-size="11" fill="#2f7a4f" transform="rotate(-90 30 430)" text-anchor="middle">residual X</text>
+
+  <!-- residual: N9 (h) -> N13 -->
+  <path d="M140,764 H95 V1060 H140" fill="none" stroke="#2f7a4f" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrowGreen)"/>
+  <text x="107" y="920" font-size="11" fill="#2f7a4f" transform="rotate(-90 107 920)" text-anchor="middle">residual h</text>
+
+  <!-- x4 loop: N13 -> N4 -->
+  <path d="M620,1060 H700 V385 H620" fill="none" stroke="#b5432c" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrowRed)"/>
+  <text x="715" y="720" font-size="12" fill="#b5432c" transform="rotate(90 715 720)" text-anchor="middle">&#215; 4 layers</text>
+
+  <!-- N14 Output -->
+  <line x1="380" y1="1080" x2="380" y2="1090" stroke="#1a2b3c" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <rect x="140" y="1090" width="480" height="26" rx="6" fill="#f4f0e6" stroke="#a08a4a" stroke-width="1.5"/>
+  <text x="380" y="1108" text-anchor="middle" font-size="13" fill="#1a2b3c">Output &#160;[128, 312] &#8594; next layer / classifier</text>
+</svg>

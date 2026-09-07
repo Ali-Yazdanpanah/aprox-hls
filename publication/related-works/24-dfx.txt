@@ -1,0 +1,1309 @@
+                                             DFX: A Low-latency Multi-FPGA Appliance for Accelerating Transformer-based
+                                                                         Text Generation
+
+
+                                                             Seongmin Hong                            Seungjae Moon                                  Junsoo Kim
+                                                         seongminhong@kaist.ac.kr                   sjaemoon@kaist.ac.kr                          junsoo999@kaist.ac.kr
+                                                                 KAIST                                    KAIST                                          KAIST
+                                                           Daejeon, South Korea                     Daejeon, South Korea                          Daejeon, South Korea
+
+                                                    Sungjae Lee                       Minsub Kim                       Dongsoo Lee                              Joo-Young Kim
+arXiv:2209.10797v1 [eess.SY] 22 Sep 2022
+
+
+
+
+                                             sung-jae.lee@navercorp.com minssub.kim@navercorp.com dongsoo.lee@navercorp.com jooyoung1203@kaist.ac.kr
+                                                   NAVER CLOVA               NAVER CLOVA               NAVER CLOVA                  KAIST
+                                               Seongnam, South Korea      Seongnam, South Korea     Seongnam, South Korea     Daejeon, South Korea
+
+
+
+                                                                                                                 Summarization Stage                     Generation Stage
+                                              Abstract—Transformer is a deep learning language model            Input Tokens
+                                           widely used for natural language processing (NLP) services           "Hello, my name"
+                                           in datacenters. Among transformer models, Generative Pre-                                                                        ...
+                                           trained Transformer (GPT) has achieved remarkable perfor-                  Language         Language      Language    Language   ...   Language
+                                           mance in text generation, or natural language generation                    Model            Model         Model       Model            Model
+                                           (NLG), which needs the processing of a large input context in
+                                           the summarization stage, followed by the generation stage that              "is"            "James"      "Smith"      "and"      ...     "."
+                                           produces a single word at a time. The conventional platforms                                                                      Output Tokens
+                                           such as GPU are specialized for the parallel processing of
+                                                                                                                      Figure 1.   Illustration of transformer-based text generation.
+                                           large inputs in the summarization stage, but their performance
+                                           significantly degrades in the generation stage due to its sequen-
+                                           tial characteristic. Therefore, an efficient hardware platform is
+                                                                                                               standard for natural language processing (NLP) applications
+                                           required to address the high latency caused by the sequential       such as text generation [4], [5], text classification [6], [7], and
+                                           characteristic of text generation.                                  machine translation [8], [9]. Among them, text generation,
+                                              In this paper, we present DFX, a multi-FPGA acceleration         broadly referred to as natural language generation (NLG),
+                                           appliance that executes GPT-2 model inference end-to-end with       is related to the automatic generation of human-readable
+                                           low latency and high throughput in both summarization and
+                                                                                                               text by a computer. It has become of great importance in
+                                           generation stages. DFX uses model parallelism and optimized
+                                           dataflow that is model-and-hardware-aware for fast simulta-         emerging applications such as dialogue system [10], [11],
+                                           neous workload execution among devices. Its compute cores           [12] and topic-to-essay generation [13], [14], [15], with a
+                                           operate on custom instructions and provide GPT-2 operations         rapid growth rate of 20% [16] in the NLG market. Among
+                                           end-to-end. We implement the proposed hardware architecture         transformer models, the Generative Pre-trained Transformer
+                                           on four Xilinx Alveo U280 FPGAs and utilize all of the channels
+                                                                                                               (GPT) is widely used in cloud services, achieving remarkable
+                                           of the high bandwidth memory (HBM) and the maximum
+                                           number of compute resources for high hardware efficiency.           performance particularly in text generation applications.
+                                           DFX achieves 5.58× speedup and 3.99× energy efficiency over            In the text generation process, consisting of the summariza-
+                                           four NVIDIA V100 GPUs on the modern GPT-2 model. DFX                tion and generation stages, the language model continuously
+                                           is also 8.21× more cost-effective than the GPU appliance,
+                                           suggesting that it is a promising solution for text generation      generates sequential output words (i.e., output tokens) using
+                                           workloads in cloud datacenters.                                     the input context made of multiple input words (i.e., input
+                                                                                                               tokens), as shown in Figure 1. In the summarization stage,
+                                              Keywords-Natural Language Processing; GPT; Text Genera-
+                                           tion; Datacenter; Multi-FPGA Acceleration; Model Parallelism        the language model processes a batch of input tokens with a
+                                                                                                               single run and generates a new output token. The generation
+                                                                                                               stage iterates the language model processing to generate the
+                                                                 I. I NTRODUCTION
+                                                                                                               subsequent output tokens, in which each iteration takes the
+                                             Transformer [1] is a deep learning language model that            single output token from the previous iteration as input to
+                                           uses the mechanism of attention, which gives a different            generate a single output token. Meanwhile, the language
+                                           weight of significance to each part of the input data. By           model accumulates the contextual features throughout the
+                                           solving the recursion and lack of global dependency problem         iterations. In current server platforms, GPU [17] is used to
+                                           of recurrent neural network (RNN) [2] and long short-term           accelerate text generation. Its massively parallel compute
+                                           memory (LSTM) [3], the transformer is becoming the de facto         units yield high performance in the summarization stage as
+                                                                              Summarization Stage                          Generation Stage
+the input tokens can be computed simultaneously. However, a          Input Tokens : "Hello, my name"
+significant performance degradation occurs in the generation                 WTE
+                                                                                 Emb         Token                      Token             Token
+                                                                         ID    Vector      Embedding                  Embedding         Embedding
+stage because GPU is not suitable for sequential processing,              0
+                                                                          1
+                                                                                 vec0
+                                                                                 vec1          +        Positional
+                                                                                                                          +                 +
+                                                                   Token ...                            Encoding
+                                                                                  ...
+suffering from severe underutilization.                              ID
+                                                                          n      vecn
+                                                                                             Matrix n×emb               Vector 1×emb      Vector 1×emb
+                                                                            Vector
+   Several architectures [18], [19], [20], [21] have been pro-        Create Q, K, V      Decoder Layer 1            Decoder Layer 1   Decoder Layer 1
+                                                                       Concat K, V
+posed to accelerate the transformer. The attention mechanism       Multi-Head Attention    LayerNorm                  LayerNorm         LayerNorm
+                                                                                                            Concat
+[1], composed of matrix multiplication and softmax for              Masked MatMul
+                                                                       (Q × KT)               Self-          K, V       Self-             Self-
+                                                                                            Attention                 Attention         Attention
+contextual understanding, has been their primary operation of           Softmax
+                                                                         MatMul             Residual                   Residual          Residual
+concern because it is the most computationally intensive task            (S × V)
+                                                                                           LayerNorm                  LayerNorm         LayerNorm
+                                                                         Fully-
+in the transformer. However, a language service requires an            Connected              Feed-                      Feed-             Feed-
+                                                                                            Forward                    Forward           Forward
+architecture that considers the entirety of the transformer              Fully-
+                                                                       Connected
+                                                                                            Network                    Network           Network
+                                                                                            Residual                   Residual          Residual
+model. For datacenters to adopt the above accelerator                     GELU
+                                                                         Fully-           Decoder Layer 2            Decoder Layer 2   Decoder Layer 2
+architectures, the server platforms would need CPU or extra            Connected
+
+
+
+
+                                                                                                                          ..
+                                                                                               ..
+
+
+
+
+                                                                                                                                            ..
+compute modules to cover the complete operations, which                                   Decoder Layer N            Decoder Layer N   Decoder Layer N
+                                                                       LayerNorm
+                                                                                             Vector 1×emb               Vector 1×emb      Vector 1×emb
+would lead to large processing overhead. Therefore, a unified            Fully-
+                                                                       Connected
+                                                                                            LM head                    LM head           LM head
+and programmable architecture that can support the whole                 Softmax
+
+GPT operations end-to-end is necessary.                               Output Tokens :         "is"                   "James"               "."
+   In this paper, we propose DFX, a multi-FPGA acceleration       Figure 2. GPT-2 structure and illustration of summarization and generation
+appliance that specializes in text generation workloads           stages in text generation.
+covering end-to-end inference of variously sized GPT models.
+To address the sequential characteristic of text generation,         operating cost that accelerates transformer-based language
+DFX compute core is optimized for single token processing,           services, achieving multiple times better performance and
+which is impracticable in GPU. It also uses an efficient tiling      efficiency than the conventional GPU platform. We believe
+scheme and dataflow based on the characteristics of GPT for          this new hardware platform is promising for handling ever-
+maximum high bandwidth memory (HBM) [22] bandwidth                   increasing text generation workloads in datacenters.
+usage. To address the increasing model size, DFX uses                                                II. BACKGROUND
+model parallelism on the multi-device system to increase the
+                                                                  A. GPT Language Model
+physical number of compute cores that work in parallel while
+evenly assigning full workload to each device. Furthermore,          GPT is based on the transformer [1] structure that achieves
+we exploit FPGAs because the transformer-based model              the best accuracy in NLP. The primitive transformer has two
+continues to undergo modifications and expansions for             parts, encoder and decoder, to process the input and output
+different language services in the datacenter. The FPGA-          sequence, respectively. However, GPT includes only the
+based accelerator provides fully reprogrammable hardware to       decoder because it focuses on generating text (i.e., creating
+support new operations and larger dimensions of the evolving      the next word sequence) by looking at the given context. GPT
+transformer with minimum cost for redesign when compared          is able to remove the encoder by using an alternate method
+to an ASIC-based accelerator.                                     called token embedding, a process that uses pre-trained
+   The main contributions of our work are as follows.             matrices in place of the encoder. Furthermore, the model
+                                                                  size of GPT and its decoder layer is constantly increasing
+• We identify that the generation stage of text generation        with more parameters and operations to gain better accuracy
+  workload is the bottleneck on parallel hardware such as         and sophistication in its token generation. Recently, OpenAI
+  GPU due to its sequential characteristic.                       announced the latest GPT model, GPT-3, but the model itself
+• We design a custom programmable compute core optimized          is not available in the public domain [23]. In this paper, we
+  for the end-to-end acceleration of GPT inference with a         are based on the publicly available GPT-2 model. Note that
+  high hardware utilization.                                      our hardware acceleration strategies for GPT-2 are applicable
+• We utilize the full HBM bandwidth complemented with             to GPT-3 because it has the same model structure but with
+  an efficient tiling scheme and dataflow based on the            a larger size. Figure 2 shows the GPT-2’s model structure
+  characteristics of GPT to achieve low latency and high          and GPT-2-based text generation workload.
+  throughput.                                                        GPT-2 Structure The token embedding, located at the
+• We apply model parallelism and efficient network to             beginning of the decoder, is responsible for converting an
+  the multi-FPGA system by evenly distributing the model          input word(s) into an embedding vector. The input word is
+  parameters to each FPGA in a way that requires minimal          converted to the numeric token ID based on a dictionary.
+  data synchronization among FPGAs and achieves maximal           Then, the pre-trained matrices, word token embedding (WTE)
+  parallel computation.                                           and word position embedding (WPE), are indexed with the
+• We build a multi-FPGA appliance with low upfront and            token ID to obtain the corresponding vectors. WTE contains
+token-related encoding, and WPE contains position-related         matrices increase their row dimension by 1 after each iteration.
+encoding. The two vectors are added to get the embedding          From the decoder, the next tokens that represent “James” and
+vector. LM head, located at the end of the decoder, has the       “.,” are outputted sequentially. Finally, the generated tokens
+opposite role to the token embedding. It converts the output      are detokenized altogether to form the sentence “Hello, my
+embedding vector into the token ID. This process requires a       name is James.”
+matrix multiplication with the transpose of WTE and selects           The length of the given context and the length of the output
+the token ID with the highest probability value by applying       words affect the amount of computation in the summarization
+the softmax function. The selected token ID represents the        and generation stage, respectively, so the time spent on either
+generated word.                                                   stage varies for different workloads.
+   GPT-2 has N number of decoder layers between token                 GPT-2 Workload Completing the processes above, GPT-
+embedding and LM head, in which N is determined by                2 is able to generate words or sentences from the input
+the model size. As shown in Figure 2, one decoder layer           context. Some prominent text generation workloads include
+is largely divided into four operations: self-attention, feed-    dialogue system and topic-to-essay generation (e.g., chatbot
+forward network, layer normalization, and residual. Self-         and article writing). Depending on the workload, the ratio
+attention, a type of attention for the decoder, is a key          of context to generation varies. For instance, the chatbot
+part of the transformer [1]; it creates the Query, Key, and       service has an average input token request of length 50, then
+Value matrix to obtain the attention matrix. Query is related     produces an output token of length 50, having a ratio of
+to a current given word, while Key and Value represent            1:1. In contrast, the article writing application from OpenAI
+the flow of the entire context. GPT-2 uses the multi-head         allows the user to input up to 50 tokens, then produces
+attention [24], a method of dividing attention weights into       up to 150 tokens, having a wide range of ratios from 50:1
+H columns to execute H independent matrix operations in           to 1:150 [28]. In other less widely used applications for
+parallel. H represents the number of attention heads, and this    GPT-2 like question-and-answer, the input context is much
+hyperparameter is increasing with the model size. Another         longer to generate a few-word answer. In datacenters, GPT-2
+significant operation is the feed-forward network, which is       is applied for language services that tend to require more
+commonly used in deep neural networks. It is made up              output tokens in the generation stages than the input tokens
+of two fully connected (FC) layers and Gaussian Error             in the summarization stage.
+Linear Unit (GELU) activation function [25]. Lastly, the
+layer normalization and residual, well-known techniques in        B. Parallelism in Deep Learning
+previous works [26], [27], are placed around self-attention          To train or inference large NLP models, multiple com-
+and feed-forward network to fine-tune the large model.            puting devices, usually GPUs, are used [29], [30]. Among
+   To generate tokens with the given context, GPT-2 contains      various ways to process a single model through multiple
+a summarization and generation stage. The summarization           workers, the following two parallelism schemes are mainly
+stage takes the entire context as input, so the decoder’s input   used.
+dimension after the token embedding is n × emb, in which n           Data Parallelism Data parallelism [31] is the method of
+is the length of the context in tokens and emb is the length      splitting the input batch across multiple workers. The workers
+of the embedding vector; for reference, emb = 1600 for the        individually perform operations with their own batch data.
+1.5B model. The embedding vector is fed to the decoder,           This method is suitable for training but not inference because
+which involves a series of matrix multiplications with weights    a single batch size, or non-batched input, is commonly used
+of size emb × emb or larger, to produce an output matrix          for inference applications that involve dynamic user requests.
+with the same initial dimension of n × emb. Only the last            Model Parallelism Model parallelism separates the model
+row of the output matrix is processed in LM head, and             parameters across multiple workers and processes them
+the first subsequent token is generated. The Key and Value        simultaneously. It is beneficial for large models such as
+matrices that represent the context are also created in the       GPT-2 [24] and BERT [32] because the size of the model
+summarization stage. In the generation stage, the previously      allocated to each worker is reduced. Two widely used model
+generated token enters the decoder, so the input dimension is     parallelism schemes are pipelined parallelism [33] and intra-
+1 × emb. Since the tokens generated are determined by the         layer parallelism [34]. In pipelined parallelism, only one
+previous context, the generation stage updates the Key and        worker performs a group of operations of the model and
+Value matrices by appending a row with each new input’s           transfer its output to different workers that process other
+context. For instance, if “Hello, my name” is the context with    operations of the model. The entire process is pipelined for
+an input token length of 4, 4 × emb Key and Value matrices        high throughput, but the latency cannot be reduced. In intra-
+are formed, and the first output token that represents the        layer parallelism, the parallelizable operations (e.g., matrix
+word, “is,” is generated in the summarization stage. If the       multiplication) can be divided into multiple devices, so the
+requested output token length is 3, the output token enters       execution time of operation is significantly reduced. However,
+two iterations of the generation stage, and the Key and Value     synchronization may be required before certain operations
+                  300      Summarization      Generation                                                    0.1%              0.01%
+                                                                                          Number of
+                                                                                                                   33.31%                               66.59%
+   Latency (ms)
+
+                                                                                          Operations
+                  200
+                                                                                             Latency        9.9%                  56.5%                   12.9%         20.7%
+                  100                                                                                  0%             20%           40%          60%              80%           100%
+                                                                                                              LayerNorm     Self-Attention   Residual     Feed-Forward Network
+                    0
+                        [128:1]   [96:1]    [64:1] [32:1] [32:2]        [32:3]   [32:4]
+                                            [Input Size: Output Size]
+                                                                                          Figure 4.         GPT-2 latency and number of operations breakdown on GPU.
+Figure 3. Latency of text generation with increased number of input tokens
+(leftward) and output tokens (rightward) on GPU for GPT-2 1.5B model.                     disregard accelerating these additional processes because
+                                                                                          the time spent on the attention mechanism outweighs other
+that require the entire output, so the performance is dependent                           processes. However, if these architectures are to run GPT-2
+on the number of synchronizations and physical devices.                                   end-to-end on an existing application or service, the rest of
+                                                                                          the processes would need to be completed on the host. As
+                                           III. M OTIVATION
+                                                                                          the model repeats the decoder layer processing many times,
+A. Sequential Characteristic                                                              extensive data transactions between the host and accelerator
+   As described in Section II-A, GPT-2’s summarization and                                through the PCIe would easily become the bottleneck in the
+generation stage have different computational property. The                               system performance. We need an accelerator that supports
+summarization stage needs multiple tokens simultaneously,                                 the entire GPT-2 process without missing any functions in
+so processing multiple tokens in parallel is advantageous. On                             the middle for practical usage.
+the other hand, the generation stage is a rather sequential                                  Moreover, GPT-2 contains operations that are suboptimal
+process that processes a single token one by one. Thus, the                               for the GPU to complete. Figure 4 shows that the time spent
+opportunity for parallel processing is low. In datacenters,                               for layer normalization and residual is at 22.8% for the
+GPU is typically used to run the text generation applications.                            GPU even when the number of raw mathematical operations
+GPU is ideal for processing large input tokens in the summa-                              that accounts for them is extremely low at 0.11%. This
+rization stage with its massively parallel compute units and                              breakdown demonstrates that low-level operations of the
+high memory bandwidth, but it shows significant performance                               layer normalization and residual are inefficient in the GPU.
+degradation in the generation stage. The sequential process of                            Domain-specific accelerators allow for hardware design that
+the generation stage is not parallelizable, and the operations                            is specialized for these complex computations. Therefore, an
+are not compute-intensive enough to effectively utilize GPU’s                             alternative accelerator optimized for all GPT-2 operations is
+large compute units. As a result, significant underutilization                            necessary.
+occurs in the GPU. Figure 3 shows that each additional
+                                                                                          C. Parallel Computing
+output token leads to a large increase in latency, 75.45ms on
+average, whereas each additional input token increases the                                   GPT-2 requires massive computations with large model
+latency only by 0.02ms on average for the GPU with GPT-2                                  parameters, which suggests the need for a parallelism scheme
+1.5B model. Since text generation workloads typically create                              that divides the large model into multiple nodes for parallel
+long output tokens, devising an architecture that speeds up                               computation. With the growing dimensions of the GPT-2
+the generation stage while maintaining high throughput in                                 model, a single device is not sufficient because it lacks
+both stages is imperative.                                                                both memory bandwidth and capacity to do the required
+   We also examine the effect of batch size on the latency                                computations. The latency is also critical in text generation
+and throughput of the GPT-2. On the application level, if the                             workloads, so multiple devices must share the workload
+datacenter chooses to batch the input of different users, the                             to reduce the overall execution time for the given input
+latency increases with the batch size because of the time spent                           token. To address this shortcoming, a multi-device system that
+gathering the input from different users [35]. Consequently,                              adopts model parallelism and efficient network is necessary to
+current datacenters prefer to run the model without fully                                 maximize the amount of parallel computation with minimal
+gathering the input (i.e., non-batched input). In this case,                              additional latency.
+the utilization decreases linearly by the number of unfilled                                                         IV. DFX A RCHITECTURE
+inputs in the given batch, so an optimized datapath that can
+                                                                                          A. Architecture Overview
+run a single input token with low latency is required.
+                                                                                             DFX architecture is designed to efficiently accelerate large
+B. End-to-End Acceleration                                                                transformer-based language models based on FPGAs. As
+   Most previous works target the acceleration of only the                                shown in Figure 5, DFX is a server appliance architecture
+attention mechanism in transformers [18], [19], [36], and                                 that consists of dual-socket CPUs and multiple FPGAs. One
+few include the feed-forward network [20]. However, GPT-                                  CPU and a homogeneous cluster of four FPGAs form a
+2 contains additional processes: token embedding, layer                                   system to compute an independent workload. Each FPGA
+normalization, residual, and LM head. Previous works                                      contains one compute core for a total of four cores per cluster.
+                       Model Parallelism
+                                                               Partitioned Models (M)
+                                                               M0               M1                                                                                                 Accelerator
+
+
+                       =
+
+                             =
+
+                                     =
+
+                                            =
+                                                                                                                                                                                 Memory     Memory
+                         Synchronization                                                                                                                         PCIe               Interconnect
+                                                        M3              M2         CPU                             QPI                          CPU
+                                                                                                                                                                                   Compute Core
+                                                                                                                                                                                    Register File
+                            LayerNorm                                   PCIe Switch Gen3 x16                                  PCIe Switch Gen3 x16
+           Attention       Self-Attention
+             Head                                                                                                                                                                 Matrix     Vector
+                           Attention Head       Sync                                                                                                                            Processing Processing
+            Parallel                        H                 FPGA             FPGA                               FPGA                    FPGA
+                                                Sync                                                                                                                               Unit       Unit
+                              Residual
+                            LayerNorm
+                       Feed-Forward Network                                                                                                                                              Router
+            Column              Weight
+                                                       FPGA             FPGA                     FPGA                        FPGA
+            Parallel                            Sync                                                                                                                              QSFP            QSFP
+                                Matrix                                                                                                            QSFP
+                                                Sync                                                                                            100 Gb/s
+                              Residual
+                           GPT Model                   FPGA Cluster 0                          FPGA Cluster 1
+
+Figure 5. Overall DFX appliance architecture. Left is the illustration of GPT-2 model parallelism. Center is the mapping of the partitioned models into the
+DFX appliance. Right is the accelerator’s microarchitecture.
+
+
+                                                                                                Divide head-wise            Divide column-wise          Load from memory              Store to memory         Synchronization
+The FPGAs are connected to the host CPU via PCIe Gen                                     FPGA 0 LayerNorm                FC for Q, K, V          Multi-Head Attention
+                                                                                                                                                Head 0    … Head7                   Sync          FC
+                                                                                                                                                                                            for Attention      Sync Residual
+3 subsystem that transfers data at 16 GB/s. The FPGA-to-                                                             Memory                                                                           Memory
+
+FPGA communication is enabled by a QSFP transceiver                                                    Model
+                                                                                                     Parameters
+                                                                                                                            WQ0    WK0    WV0
+                                                                                                                                                   K0    V0   ... K   7    V7
+                                                                                                                                                                                           Model
+                                                                                                                                                                                         Parameters
+                                                                                                                                                                                                         W0
+                                                                                         Head
+that transfers data at 100 Gb/s. As each FPGA is limited                                        WQ     WK    WV
+                                                                                                                             BQ0   BK0    BV0
+                                                                                                                                                                                             W
+                                                                                                                                                                                                         B0
+
+
+to two QSFP ports, a ring network is chosen instead of                                                               Memory
+                                                                                                                                                                                             B
+                                                                                                                                                                                                      Memory
+                                                                                                BQ      BK   BV
+other network topologies that require more node-to-node                                                                     WQ8    WK8    WV8
+                                                                                                                                                   K8    V8   ... K   15   V15
+                                                                                                                                                                                                         W1
+
+                                                                                                                             BQ8   BK8    BV8                                                            B1
+connections. Although we chose four FPGAs per cluster, it
+                                                                                                                                                 Multi-Head Attention                             FC
+is scalable within a server appliance with only consideration                            FPGA 1 LayerNorm                FC for Q, K, V         Head 8    … Head15                  Sync    for Attention      Sync Residual
+
+of monetary cost.
+                                                                                                     Figure 6.            Intra-layer model parallelism strategy on 2 FPGAs.
+B. Homogeneous Multi-FPGA Cluster                                                        feed-forward network, which sums to a total of four times per
+   In order to efficiently process the large-scale language                              decoder layer. Hence, we minimize the data synchronization
+model, we apply model parallelism to the model parameters.                               and transfer needed among the FPGAs while taking advantage
+In particular, we adopt intra-layer parallelism scheme [34]                              of model parallelism on the predominant self-attention and
+instead of pipelined parallelism scheme [33]. A specific                                 feed-forward network operations. Overall, each FPGA runs
+intra-layer partitioning method is applied to reduce the                                 identical operations on identical hardware to run GPT-2 end-
+latency of matrix operations, proportional to the number of                              to-end, so the four FPGAs form a homogeneous cluster.
+workers, with minimal synchronization overhead. In contrast,                                Memory Mapping The FPGA harnesses 8 GB HBM
+pipelining incurs high latency because all the workers execute                           and 32 GB DDR, whose theoretical peak bandwidths are
+entirety of each operation for a single input. Moreover, if                              460 GB/s and 38 GB/s, respectively. Since GPT-2 requires
+the final output result of the model is the following input                              the partitioned model parameters frequently and in large
+(i.e., feedback loop), like in text generation, the difference                           portions, the memory bandwidth has a significant impact on
+in latency between the two schemes would increase linearly                               the overall performance. Therefore, the weight matrices are
+per decoder layer. Figure 6 illustrates DFX’s intra-layer                                stored in the HBM. On the other hand, input/output tokens,
+parallelism strategy. The weight matrices for multi-head                                 bias vectors, and other model parameters are stored in the
+attention are divided head-wise, and the weight matrices for                             DDR because these data are accessed once per few iterations
+the fully-connected layer are divided column-wise into two                               of matrix operations or once per entire decoder stage (e.g.,
+portions (i.e., the number of FPGAs) so that each FPGA can                               WTE and WPE), thus having a negligible effect on the overall
+individually work on the assigned partition. To this end, the                            performance. DFX also utilizes the standard half-precision
+partitioned matrices are stored in the memory of the FPGA                                floating-point (FP16) model parameters to retain the inference
+where their assigned core is, and each core executes identical                           accuracy.
+operations in parallel with the partitioned model parameters.
+Each core then obtains the final result of the matrix operations,                        C. Instruction Set Architecture
+which is a subvector of the output vector. Each subvector is                                DFX has a flexible and custom instruction set architecture
+then circulated to the other FPGAs through the ring network                              (ISA) at the assembly language level to support the end-to-
+for data synchronization. After synchronization, each core                               end processing for GPT-2 inference, unlike previous NLP
+has the complete vector and is ready to proceed to the next                              accelerators that primarily focus on attention [18], [19], [20].
+vector operation, such as residual. Overall, we need this                                   Instruction Set There are three types in the DFX ISA:
+synchronization once during and once after self-attention and                            compute, dma, and router instructions. The compute
+Algorithm 1 GPT-2 Decoder Layer                                      matrix generation and the feed-forward network. In this
+  Input: in emb, input embedding vector                              instruction, weight matrix A, input vector x, and bias
+  Output: out emb, output embedding vector
+  Parameter: H, number of attention heads                            vector b are required for execution. Conv1D has a
+   1: /* Layer Norm */                                               convolutional aspect in that if its input is longer than the
+   2: lnorm1 = LayerNorm(in emb, γl1 , βl1 )                         maximum input size, the operation is performed through
+   3: /* Self-Attention */                                           a sliding window.
+   4: value = Conv1D(lnorm1,Wv , bv )
+   5: key = Conv1D(lnorm1,Wk , bk )                              2) MaskedMM: Masked matrix multiplication (MM) has the
+   6: query = Conv1D(lnorm1,Wq , bq )                                equation, Ax. MaskedMM calculates Query × KeyT , also
+   7: for h = 0 to H do
+   8:      mat = MaskedMM(query[h], keyT [h])
+                                                                     known as the Score matrix. Note that the Query matrix
+   9:      redu max = ReduMax(mat)                                   is loaded as vectors. The masking operation puts a −∞
+  10:      score = So f tmax(mat − redu max)                         mask on the upper diagonal elements of the Score matrix
+  11:      attn0 [h] = MM(score, value[h])
+  12: end for
+                                                                     to indicate that the current token is not impacted by
+  13: attn = Sync(attn0 )                                            future contexts. In combination with Softmax, a vector
+  14: c attn0 = Conv1D(attn,Wa , ba )                                instruction, MaskedMM creates a lower triangular matrix
+  15: c attn = Sync(c attn0 )
+  16: /* Residual */
+                                                                     and outputs the maximum value of each row.
+  17: c attn = c attn + in emb                                   3) MM : MM instruction is the same as MaskedMM without
+  18: /* Layer Norm */                                               masking. It is used in LM head for calculating logit, an
+  19: lnorm2 = LayerNorm(c attn, γl2 , βl2 )
+  20: /* Feed-Forward Network */                                     intermediate value produced while converting the output
+  21: f f n10 = GELU(Conv1D(lnorm2,W f 1 , b f 1 ))                  embedding vector to its token ID, and in the attention
+  22: f f n1 = Sync( f f n10 )                                       layer for calculating Score ×Value.
+  23: f f n20 = Conv1D( f f n1,W f 2 , b f 2 )
+  24: f f n2 = Sync( f f n20 )                                      Vector instructions execute low-level vector-vector and
+  25: /* Residual */                                             vector-scalar operations along with load and store. They
+  26: out emb = f f n2 + c attn
+                                                                 support various basic operations, including add, sub, mul,
+instructions are for running the main processing units           accum, recip_sqrt, recip, and exp. Thus, some high-
+and have the format (type, src1, src2, dst) with                 level operations such as LayerNorm and Softmax are
+additional bits to determine if the source or destination        effectively implemented by several vector instructions.
+location is off-chip memory or on-chip register file. The        1) LayerNorm: Layer normalization has the equation
+dma and router instructions are for controlling the DMA              y(xi ) = γi xi −µ
+                                                                                    σ + βi , in which the µ and σ are mean
+and the network router to move data of the given transfer size       and standard deviation, and γ and β are weight and
+to and from the cores and have the format (type, src,                bias vectors, respectively. Calculating the mean requires
+dst, xfer_size).                                                     accum and mul instructions, and the standard deviation
+   Each instruction type is executed through the instruction         requires recip_sqrt in addition. The formula is then
+chaining [35], in which sequences of dependent instructions          executed by the sub, mul, and add instructions. The
+operate with minimal stalling. Meanwhile, instructions with-         parameters are fetched to the register file through the
+out dependencies work in parallel; for instance, compute             load instruction.
+                                                                                                                           x
+processes data, dma fetches data, and router fill the            2) Softmax: Softmax has the equation y(xi ) = e eix j , in
+                                                                                                                        ∑j
+buffer with data from the peer device simultaneously for            which j is the number of elements in the row. This
+synchornization. The combination of instruction chaining             operation can be performed with basic vector instructions,
+and parallel execution enables continuous use of memory              such as exp, add, and accum. The summation is similar
+and communication bandwidth. Algorithm 1 shows the                   to calculating the mean in the LayerNorm. The division
+pseudocode of GPT-2 decoder layer using the ISA.                     is substituted by the recip and mul instructions.
+   Compute Instructions The compute instructions ac-
+count for the majority of the core instruction set and are                         V. M ICROARCHITECTURE
+composed of two groups to control the main processing units:        Figure 7 shows the proposed compute core’s microarchi-
+matrix instructions and vector instructions.                     tecture, which mainly consists of matrix processing unit and
+   Matrix instructions are for executing matrix-vector multi-    vector processing unit. The primary goal of microarchitecture
+plication and additional functions such as GELU and reduce       is to efficiently process text generation workloads that have
+max. Matrix is loaded in tiles, and vectors are also loaded      sequential processes with non-batched input. In the following
+in portions. Any matrix-matrix multiplications are done by a     subsections, we explain the details of microarchitecture.
+sequence of matrix-vector multiplications. The description
+of the major matrix instructions is as follows.                  A. Control Unit
+1) Conv1D: This essential matrix instruction, written as           The control unit contains logic to control the overall flow of
+    the equation Ax + b, is used in Query, Key, Value            data by keeping track of the state of each unit and arbitrating
+                                                         Register File Manager                                              Since a sequence of instructions may cause data hazards, the
+                                                        64x16-bit                               16-bit
+                                                       Vector                                  Scalar
+                                                                                                                            scoreboard monitors source and destination addresses. The
+                                                      Register                                Register                      scoreboard uses a RAM to represent the address space and
+  Control Unit                                          File                                    File
+                                          2x64x16-bit                2x64x16-bit              2x16-bit                      marks the current instruction’s address with a stale bit
+     Score                                    Matrix                                 Vector
+     board                               Operand Collector                      Operand Collector                           when in execution and with a valid bit when in writeback.
+                                      64x16-bit 16x64x16-bit 16x16-bit         64x16-bit 64x16-bit       16-bit
+                                                                                                                            If the source and destination addresses overlap, the next
+                                      Matrix Processing Unit                   Vector Processing Unit                       instruction stalls until the current computation finishes.
+   Scheduler
+                                               Matrix
+                                              Matrix
+                                              Matrix
+                                              Function                                 Vector
+                                                                                                                            B. Direct Memory Access
+                                             Function
+  Instruction                              Function
+                                                UnitUnit
+                                                Unit                                Function Unit
+    Buffer                                                                                                                     The DMA, which contains the read and write interface,
+                                                 16x16-bit                                 64x16-bit
+                                                                                                                            serves a vital role in distributing the data that is transferred
+   Controller                                 Special                                  Special
+                                           Function Unit                            Function Unit                           at high bandwidth. To maximize the bandwidth of the HBM,
+                                        64x16-bit        16-bit                   64x16-bit        16-bit
+                                                                                                                            the DMA’s read and write interface is connected to all 32
+                                                                     Arbiter
+                                                             64x16-bit + 16-bit
+                                                                                                                            HBM channels and handles single-channel data bitwidth of
+         Instruction
+    Control
+                                                                                                                            512 bits at 200 MHz for a total of 32 × 512 bits per cycle.
+                                                                                                                            The DMA stores and loads tiled weights, Key, and Value to
+                                                 DMA                                                       Router
+                 64x16-bit 64x16-bit 16x16-bit       16x64x16-bit              64x16-bit           64x16-bit 64x16-bit      and from the HBM optimized for the matrix operation. In
+                                                                   Key, Value
+                 Embed Load/   Bias
+                        Store Buffer                  Weight          Buffer                                                our dataflow, the output Value needs to be transposed when
+                 Buffer Buffer                        Buffer                                            TX     RX
+                                                                    Transpose                          Buffer Buffer        being written, so a transpose unit is placed in the DMA.
+                                                             Arbiter
+                  512-bit   512-bit   512-bit
+                                                                  32x512-bit                           256-bit    256-bit   Besides the HBM channels, the single DDR channel is also
+                                  Interconnect                                                                              accessible by the DMA. The input token, bias, WTE, and
+     PCIe
+   Controller
+                     DDR
+                   Controller
+                                                          HBM
+                                                        Controller                                       Network            WPE are read from DDR to their corresponding buffers in the
+                                                                                                                            DMA. The final output token is also written from the DMA
+                Figure 7.         DFX compute core microarchitecture.                                                       to DDR. Moreover, weights and biases cannot be reused in
+                                                                                                                            matrix multiplications due to no input batching, so they are
+which modules to run. It is composed of the controller,
+                                                                                                                            buffered in the DMA and streamed into the processing units
+scheduler, and scoreboard.
+                                                                                                                            for the computation with the preloaded input.
+   Controller The controller’s main job is to receive the start                                                                Tiling Scheme DFX uses an optimized tiling scheme
+signal and system configuration from the host. The system                                                                   that maximizes the number of computations and throughput
+configuration includes the core ID and the number of cores in                                                               in the memory-intensive generation stage while retaining
+the system, and the number of decoder layers and tokens that                                                                performance in the summarization stage. To process a single
+the system needs to run on. These parameters determine the                                                                  token in the generation stage, a large amount of weights
+behavior of each core. The core ID and the number of cores                                                                  needs to be read from the HBM for the matrix multiplication.
+direct the corresponding core on which section of the model                                                                 Therefore, the weights are tiled in the HBM, and the DMA
+weights to work on and which peer device to receive from                                                                    reads the tiled weights at the maximum read bandwidth of
+and transmit to. The number of decoder layers determines                                                                    32 × 512 bits per cycle. This dimension can be rearranged to
+when single token processing completes, and the number of                                                                   d × l × BWdata weight bits, in which d is the tile dimension,
+input and output tokens determines when the entire service                                                                  l is the number of lanes, and BWdata is the data bitwidth.
+completes. Since a different portion of the HBM needs to                                                                    The number of lanes is the number of columns in a tile that
+be accessed for each layer, the layer number designates the                                                                 can be computed in parallel by the matrix function units
+address the DMA needs to access. The token number is used                                                                   (see Section V-C). Since DFX uses FP16 data as its data
+specifically for knowing where to mask during MaskedMM.                                                                     type, BWdata is set to 16. We propose a model-and-hardware-
+Lastly, the controller returns the done signal back to the host                                                             aware tiling scheme that finds 1) the optimal d and l value
+once the entire GPT-2 operation finishes.                                                                                   for loading the weights of size emb × emb or larger to the
+   Scheduler The scheduler receives the decoded system                                                                      DMA and 2) the effective loading direction that translates
+configuration from the controller and instructions from the                                                                 to the order of matrix-vector multiplication.
+instruction buffer. The scheduler contains multiple finite state                                                               We conduct a design space exploration to determine
+machines for each instruction type that checks the status                                                                   that the optimal d and l is 64 and 16, respectively.
+of the DMA, processing units, register file, and the router                                                                 We evaluate the performance with different d values,
+to decide whether to run or wait on each instruction type.                                                                  and the corresponding l values are chosen to maxi-
+The chosen instruction is sent to the scoreboard for the last                                                               mize the memory bandwidth with FP16 data: (d, l) =
+dependency check with the running instruction.                                                                              {(8, 128), (16, 64), (32, 32), (64, 16), (128, 8)}. Figure 8(a)
+   Scoreboard The register file needs to check for depen-                                                                   shows that (d, l) = {(16, 64), (32, 32), (64, 16)} have the
+dencies to run instructions based on the chaining method.                                                                   best performance on multi-head attention with negligible
+                                           Utilization (%)
+         200                                                 50     LUT       FF         BRAM     DSP         64x16-bit          16x64x16-bit 16x16-bit   16-bit    64x16-bit          64x16-bit
+
+
+
+
+                                             Resource
+         150                                                 40
+                                                                                                         16-way
+                                                                                                        Duplicate             ...                                        ...                  ...
+GFLOPS
+
+
+
+
+         100                                                 30
+                                                             20
+                                                                                                                 × × ... × ×
+                                                                                                                ×× ×× ... ×× ××
+         50
+
+                                                                                                                      ….. ++
+                                                             10                                                                                                    Mul         Add        Sub
+                                                                                                                   + …..
+                                                                                                                     ...                                                                             Bypass
+          0                                                   0
+                                                                                                                 ++
+                d=8 d=16 d=32 d=64 d=128                          d=16            d=32          d=64                                                                                          ex
+               l=128 l=64 l=32 l=16 l=8                           l=64            l=32          l=16                       +
+                         (a)                                                  (b)
+
+
+
+
+                                                                                                                              ++
+                                                                                                                     MAC
+                                                                                                                    MAC                                                                              VFU
+
+
+
+
+                                                                                                                               +
+                                                                                                                                       MAC
+                                                                                                                                                                               ...
+                                                                                                                               +
+                                                                                                                              ++
+Figure 8. Design choices in tile dimension and lane number and their
+impact on (a) multi-head attention performance and (b) resource utilization
+                                                                                                                                                                         + + ...+ +
+for the matrix processing unit.                                                                                               Buffer
+                                                                                                                            Buffer
+                                                                                                                                                                             ….. +
+                                                                                                                           Buffer
+
+                                                                                                                                                                          ++ ….. ++
+                                    l
+                                                                                                                                             MFU                           + ...
+                                        d Tile
+
+
+
+
+                                                                                                                                                                                     +
+                                                                                                                                                                           MAC
+                                                                                                                                                                          MAC                      Adder
+
+
+
+
+                                                                                                                                                                                      +
+                                                                                                                                                              Bypass                                Tree
+                                d
+                                                                                                              GELU Mask Bypass
+                                                                          l                                                            Reduce                            Recip
+           d                                                                  d                                                         Max                              Sqrt          Recip        Bypass
+
+                                                                     =                                              Vectorizer
+                   emb                                                               emb                                                     SFU                                                     SFU
+                  Vector                                                            Vector                              ...
+                                                                                                                     64x16-bit          16-bit              64x16-bit                16-bit
+               from Reg File
+                                                                                                                              (a)                                                (b)
+                                           Matrix
+                                         from HBM                                                       Figure 10. DFX processing units. (a) Matrix processing unit. (b) Vector
+                                                                                                        processing unit.
+  Figure 9.         Illustration of tiling scheme for matrix-vector multiplication.
+                                                                                                        needs to be transposed, but in our dataflow, the multiplicand
+difference. Since attention head dimension, H, for the state-                                           Value needs to be transposed because the read from the HBM
+of-the-art models, GPT-2 and GPT-3, is around 64 [24], [37],                                            is column-wise and the write is row-wise; therefore, the
+we examine that d > 64 leads to underutilized compute units                                             intermediate matrices are transposed by default when loaded
+and thus lower performance when computing the multi-head                                                to the DMA. Value requires high memory capacity (e.g., 0.31
+attention. Specifically, performance degradation occurs when                                            MB per token for 1.5B model), so the conventional transpose
+computing Query × KeyT because KeyT has H rows which                                                    scheme of transposing the entire matrix in the on-chip
+is smaller than d when d > 64. Similarly, l > 64 also leads                                             memory is inefficient. To address this issue, DFX transposes
+to performance degradation when calculating Score ×Value                                                the Value matrix while its partial tiles are being written to
+because Value has H columns. Then, we synthesize the                                                    the off-chip memory, instead of doing it when they are read.
+hardware resource utilization required for the three choices                                            The long latency of transpose can be completely hidden by
+to find that d = 64 requires the least amount of hardware                                               changing the computation order. Based on GPT’s order of
+resource as shown in Figure 8(b). For d = 16 and d = 32,                                                operation, ValueT is needed after Query, Key, and Value are
+larger l is required to maintain the same number of operations.                                         generated. Therefore, we rearrange the DFX instructions so
+With larger l, the number of MAC remains unchanged, but                                                 that Value is calculated earlier than Query and Key. This
+the resources in the matrix processing unit (e.g., accumulator,                                         rearrangement guarantees a sufficient period of time for the
+operators in the special function unit, and the control logic)                                          Value transpose, while Query and Key are being generated.
+increase linearly. Therefore, we standardize the hardware
+with d = 64 and l = 16.                                                                                 C. Processing Units
+   Furthermore, the DMA loads d ×l weights in the horizontal                                               The DFX core has two processing units, matrix processing
+direction to fill in a tile, and moves to the tile below, as shown                                      unit (MPU) and vector processing unit (VPU), as shown in
+in Figure 9. Moving in the horizontal direction maximizes                                               Figure 10. These processing units are designed to execute
+input reuse, but it requires a significant number of buffers to                                         main mathematical operations required for the end-to-end
+store the partial sums that are produced when the input of                                              acceleration of GPT-2, and they fully exploit parallel comput-
+length d iterates across many columns of the weight matrix.                                             ing and hardware resources. The two processing units consist
+As the core’s requirements of deep pipelining and other                                                 of four main functional units, matrix function unit and vector
+buffers cause a shortage of on-chip memory, completing                                                  function unit, each accompanied by a special function unit,
+the horizontal direction is infeasible. The vertical direction                                          which all consist of FP16 operators. The functional units are
+decreases the number of buffers to one, but it removes                                                  composed of deep and diversified pipelines for maximum
+input reuse. The inability to reuse the input increases the                                             throughput and utilize bypasses at each sub-computation to
+amount of register file access, which decreases the throughput.                                         asynchronously execute instructions at low latency.
+Therefore, the zigzag direction with a tile size of d × d                                                  Matrix Function Unit The matrix instructions operate
+balances hardware resource and data reuse for maximum                                                   on the matrix function unit (MFU). Its primary workload
+performance.                                                                                            is matrix-vector multiplication. The MFU contains a tree-
+   Transpose Scheme In a standard attention operation, Key                                              based multiplier-accumulators (MACs) that take vectors of
+d dimensions as input. The unit is also composed of l lanes,       range because the slope converges on either side at this
+which means l number of tree-based MAC hardware are in             range. Linear approximation is sufficient for GELU that has
+parallel. Input remains constant throughout the lanes, but l       piecewise linear characteristics, and it reduces the hardware
+different multiplicands from different columns of the weight       overhead of supporting complex mathematical operations.
+matrix are passed to each lane, so d × l multiplications are       The vectorizer uses an asymmetric buffer to concatenate
+done in parallel. The products in each lane are then passed        outputs to match the tiling, and it is placed after the above
+to the parallel adder tree of depth log2 (d) to calculate the      modules to increase hardware reuse. Lastly, the reduce max
+partial sum.                                                       unit, which finds either max or argmax value of the given
+   Each of the FP16 multiplier and adder is mapped to              vector, is designed using a parallel tree of comparators.
+one digital signal processing slice (DSP) and two DSPs,               SFUV is responsible for computations that follow the vector
+respectively. The multiplier takes 6 cycles, and the adder         operations by VFU; they are accumulation followed by scalar
+takes 11 cycles. The MFU uses a total of 3 × (d × l) DSPs:         reciprocal, multiplication, addition, and reciprocal square root.
+d × l DSPs for the multipliers, 2 × (d − 1) × l DSPs for the       An adder tree is in the SFU instead of in the VFU because
+adder trees, and 2 × l DSPs for scalar additions. In our case,     VFU supports instructions that only require vector outputs.
+d and l are set to 64 and 16 as explained in Section V-B,          The rest of the functions are provided by the floating-point
+comprising of 3072 DSPs for the MFU.                               DSP. Similar to SFUM , SFUV uses a multiplier to divide a
+   Vector Function Unit The vector instructions operate on         constant value of embedding size.
+the vector function unit (VFU). VFU is a floating-point               Both SFUs also utilize bypasses so that operations that
+arithmetic logic unit (ALU) that supports element-wise             do not require certain hardware in the dataflow can skip the
+vector operations. Specifically, the VFU supports addition,        hardware without cycle penalties. The ordering of GPT-2
+subtraction, and multiplication of two vectors of d dimension.     operations can be conveniently alternated with the use of
+Similar to the MFU, DSP is used for all VFU operations. Ad-        matrix and vector instructions, which is advantageous in
+dition, subtraction, multiplication, and exponential operation     speeding up the sequential generation.
+take 11 cycles, 11 cycles, 6 cycles, and 4 cycles, respectively.
+Exponential operation uses two DSPs, and other operations          D. Register File Manager
+use one DSP each. No instruction requires more than one               The register file manager contains on-chip memory struc-
+ALU operation, so all instructions are completed in the            tures or register files for storing a multitude of FP16 data
+shortest possible cycles without synchronization. Additionally,    prior to and post computation in the processing units. We
+VFU supports bypass to reduce unnecessary computational            have two types of register files: vector and scalar register files.
+cycles. For instance, load and store instructions do not require   These register files are responsible for communicating with
+any computation, so the data can skip the execution stage. As      the memory interface via the DMA and network via the router.
+VFU has a bypass path that directly connects the input and         The register file manager also contains operand collectors
+output ports, the load and store instructions take only one        that generate and collect the processing unit instructions and
+cycle. The data hazards that occur with such asynchronous          determine which register file data to access based on the
+dataflow are handled in the scoreboard.                            instructions.
+   Special Function Units The special function units (SFUs)           Matrix Operand Collector The matrix operand collec-
+handle the nonlinear functions in GPT-2. The output from the       tor generates matrix microcodes based on the instruction
+MFU and VFU is passed into SFUM and SFUV , respectively.           mentioned in Section IV-C during runtime. The runtime
+The SFUs use the combination of DSP, combinational logic,          generation of microcodes decreases the amount of instruction
+and the lookup table method for optimal hardware utilization.      transfer from the host. The matrix operand collector passes
+   SFUM is responsible for executing computations that             these microcodes and operands, such as the input vector,
+follow matrix-vector multiplication, such as masking, GELU,        weight matrix, and bias vector, to the MPU for execution. It
+vectorization, and reduce max. The masking unit creates            reads a single input vector from the vector register file while
+a lower triangular matrix based on the tile information, in        taking the weight and bias from the DMA buffer. It counts
+which elements above the diagonal of the output matrix are         the tiling order and allocates the corresponding input and
+masked with the closest representable value to −∞, which is        weight to the MPU. The identical input vector is broadcasted
+eventually zeroed out after softmax. For the division needed       to the parallel hardware, while different weights and biases
+for dividing the result with the number of attention heads, a      are distributed to each vector lane. In addition, the double
+scalar constant, we use a multiplier instead to save hardware      buffer is used for all operands to reduce the latency and
+resources. To support GELU p      activation function with the     obtain high throughput.
+equation y(x) = 0.5x(1 + tanh[ 2/π(x + 0.044715x3 )]), the            Vector Operand Collector The vector operand collector
+lookup table is used with linear approximation. We sam-            generates the microcodes the VPU to execute vector instruc-
+ple 2048 inputs that achieve a mean squared error of 0             tions, similar to the matrix operand collector. Since the VPU
+in half-precision floating-point and choose [−8, 8] as the         needs various operand types, the vector operand collector can
+                                       Router                                                                                   NVMe SSD 2 TB       DDR4 256 GB        Quad-port 1 GbE NIC
+               Left                      Arbiter                        Right                                                            Intel Xeon                                                                     QSFP Cables
+            Interface              Src             Dst                Interface                                                        16-core 2.9 GHz             PCIe Switch      4x Xilinx Alveo U280                 100 Gb/s
+  256-bit               512-bit                             512-bit           256-bit
+ 2 4                                                                              1 2
+                                                                                        Router 1            Router 2
+ 1 3                                                                              3
+
+                                                                                                   Core 1              Core 2
+                                                        1    2   3    4
+               Control                        Reorder
+ Control        Unit
+(Core ID, Type, Src, Dst, Xfer Size)      1             2 4 3 1
+                                                                                        Router 4            Router 3
+                     Local           TX            RX
+                   Interface
+                                                                                                   Core 4              Core 3                   Figure 12.    Image of DFX server appliance.
+                                  64x16-bit 64x16-bit
+                           Partitioned Synchronized
+                              Data         Data                                                                                   SLR2                            Component        LUT         FF       BRAM        URAM        DSP
+                                                                                                                                                                                        6K       110K        88.5          0          0
+                                                                                                                                                                  Register File
+                                                                                                                                                                                   (0.53%)    (4.22%)    (4.39%)      (0.0%)     (0.0%)
+ Figure 11.              Illustration of data synchronization with lightweight router.                                                                                                170K       381K          56          0       3136
+                                                                                                                                                                  MPU
+                                                                                                                                  SLR1                                            (13.06%)   (14.65%)    (2.78%)      (0.0%)   (34.75%)
+                                                                                                                                                                                       36K        55K         1.5          0        390
+                                                                                                                                                                  VPU
+                                                                                                                                                                                   (2.77%)    (2.13%)    (0.07%)      (0.0%)    (4.32%)
+read both vector and scalar register files. It can also access                                                                                                    DMA
+                                                                                                                                                                                       38K        97K      134.5          52          0
+                                                                                                                                                                                   (2.97%)    (3.74%)    (6.67%)     (5.42%)     (0.0%)
+the DMA and network router buffers to perform the DMA or                                                                          SLR0
+                                                                                                                                                                  Router
+                                                                                                                                                                                        3K        13K          24          0          0
+                                                                                                                                                                                   (0.28%)    (0.55%)    (1.19%)      (0.0%)     (0.0%)
+network instructions (i.e., load, store, and synchronization).                                                                                                    Interconnect
+                                                                                                                                                                                      180K       303K       1237           0          4
+                                                                                                                                                                                  (13.83%)   (11.64%)   (10.11%)      (0.0%)    (0.04%)
+                                                                                                                                                                                      520K       1107       1192         104       3533
+                                                                                                                                         HBM        HBM           Total
+E. Router                                                                                                                                                                         (39.93%)   (42.52%)   (59.13%)    (10.83%)   (39.15%)
+
+                                                                                                                                Figure 13.     FPGA layout and resource utilization on Xilinx Alveo U280.
+   The multi-FPGA network is enabled by the lightweight
+router. Each core utilizes the router to synchronize the                                                                        motherboard with 20 PCIe Gen3 x16 slots. Installing more
+data in the register files with every other core in peer                                                                        FPGA cards and configuring their clusters at the system
+devices across the ring network. Figure 11 shows the router                                                                     would be sufficient. Figure 12 shows the setup of the DFX
+structure and the data synchronization. The router seamlessly                                                                   server appliance hardware.
+transfers 64 × 16 bit data to fetch the output vector from                                                                         U280 FPGA chip uses a chiplet-based (i.e., multi-die)
+the processing units and pass it peer-to-peer (inter-device).                                                                   design with three super logic regions (SLRs) and supports 8
+The router contains a control unit that indicates which                                                                         GB of HBM with 32 channels. We integrate 4 DFX cores,
+device’s core to communicate with, buffers to hold the                                                                          1 core per device, across the four FPGAs. Considering the
+transmitted and received vectors, and a reorder module that                                                                     total bitwidth of data path is 32×512, the place-and-route
+uses the core ID to organize the data order to be identical                                                                     (PnR) over three different dies is challenging. Since the HBM
+in every core. Unlike general routers, this router does not                                                                     controller is physically located in the bottom SLR (i.e., SLR0)
+contain additional logic for packet encoding or decoding.                                                                       and the DFX core is large enough over the dies, we discover
+The synchronization is necessary after executing a Conv1D                                                                       that the implementation is eventually constrained by the
+instruction in the self-attention and feed-forward network                                                                      number of super long line routes (SLLs) which connect the
+because model parallelism leads to each core only computing                                                                     logic between the dies. To handle this multi-die crossing issue
+a portion of the output matrix’s row, and the next operation                                                                    effectively, we first decide to split the DFX microarchitecture
+like layer normalization and residual requires the entire row.                                                                  into kernels, in which the kernel represents a top-level design
+   The network’s peer-to-peer communication is enabled                                                                          module to be implemented within a single die. Then, we
+by Aurora 64b/66b IP [38]. The Aurora IP implements a                                                                           map the kernel with the DMA and MPU modules into the
+light link-layer protocol for high-speed serial communication                                                                   SLR closest to the HBM, or SLR0, because these modules
+between two devices. The protocol uses 64b/66b encoding,                                                                        frequently access the memory interconnect that requires the
+which requires a low resource cost with only 3% transmission                                                                    most amount of routing; otherwise, these routings would
+overhead. Consequently, the router provides a lightweight                                                                       need to be SLR-crossing and exceed the number of available
+communication interface between supported devices, resulting                                                                    SLLs. However, when we try to map all the MPU lanes
+in low latency data communication.                                                                                              and memory channels in a single die, the kernel causes PnR
+                                                                                                                                failure due to routing congestion. As a result, we map the
+                          VI. A PPLIANCE I MPLEMENTATION                                                                        maximum possible lanes of MPU that can meet the routing
+   We build a DFX appliance prototype that uses Intel Xeon                                                                      constraint of SLR0 and map the rest into the other SLRs. By
+Gold 6226R CPU and four Xilinx Alveo U280 data center                                                                           having separate kernels that minimize die-crossing signals,
+acceleration cards [39] for evaluation. Although it uses a                                                                      the DFX core overcomes the routing congestion and achieves
+single homogeneous multi-FPGA cluster with four FPGA                                                                            the maximum bandwidth utilization out of the device.
+cards, the appliance itself is capable of harnessing two sets                                                                      We run all U280 FPGAs at 200 MHz kernel frequency
+of these configurations and/or increasing the number FPGA                                                                       and 410 MHz memory interface frequency, utilizing 39.93%
+cards per cluster in a 4U server chassis. The server appliance                                                                  of LUT, 42.52% of FF, 59.13% of BRAM, 10.83% of
+can be easily extended as it is already based on a dual-socket                                                                  URAM, and 39.15% of DSP. Figure 13 shows the final
+      100000                                                                                                                                                                                                                                  GPU Appliance                               DFX
+                                                                                                                                                                                                                         19873.6                    19072.1                     22869.4
+                                                       9506.4                                           9554.8                   15877.4                   15558.7
+                                                                                                                                                             9449.7
+                                                                                                                                                                                       17692.3
+                                                                                                                                                                                               4.46 x                                                                                   5.58 x
+           10000                                                                                                            3915.8                    3903.6                  3.20 x
+                                                                                                                                                                            979.3 4150.8 2609.1 4333.1
+                                                                                                                                                                                                                    5232.2                     4921.2
+                                                                                                                                                                                                                                                                    1313.5
+                                                                                                                                                                                                                                                                           5193.2       5479.7
+                                                               2362.1                                                                                                                                                                                   2201.2                    2641.5
+                                      2370.4
+                                             1546.8                    1718.7       595.0 2378.6 2062.42531.6                        1956.8 462.0982.8         2174.2
+                                                                                                                                                                                    1304.5                    1276.4
+                                                                                                                                                                                                                            1981.1 467.8
+                                                                                                                                                                                                                                          1187.5                             1320.7
+                                                         593.9    1031.2                     1031.2                   984.6                              869.7           896.9 978.4             970.7                                            880.5           908.0 990.6            982.8
+Latency (ms)
+
+
+
+
+                           150.1 592.4 515.6                                692.8 709.0 773.4            790.2 250.5           652.3                               876.5                                310.3          660.4                                887.4
+               1000                              349.1 365.2 429.7
+                                                                                                             224.2 244.6 326.1
+                                                                                                                                         441.6     543.6
+                                                                                                                                                                                                     227.0 247.6 330.2
+                                                                                                                                                                                                                                 447.1      550.3
+                       177.2 193.4 257.8            151.1                       152.0
+                                                                                                                                             248.5                     251.2                                                         357.6                      311.7
+                                                                                                           66.5                         67.0                      67.7                             86.7                        100.5                       89.1
+               100    38.1                     39.7                        40.1
+
+                10
+                 1
+                      [32:1]
+                               [32:4]
+                                        [32:16]
+                                                  [32:64]
+                                                            [32:256]
+                                                                       [64:1]
+                                                                                [64:4]
+                                                                                         [64:16]
+                                                                                                   [64:64]
+                                                                                                             [64:256]
+                                                                                                                        [128:1]
+                                                                                                                                  [128:4]
+                                                                                                                                            [128:16]
+                                                                                                                                                       [128:64]
+                                                                                                                                                                  [128:256]
+                                                                                                                                                                              Average
+                                                                                                                                                                                        [32:1]
+                                                                                                                                                                                                 [32:4]
+                                                                                                                                                                                                          [32:16]
+                                                                                                                                                                                                                    [32:64]
+                                                                                                                                                                                                                              [32:256]
+                                                                                                                                                                                                                                         [64:1]
+                                                                                                                                                                                                                                                  [64:4]
+                                                                                                                                                                                                                                                           [64:16]
+                                                                                                                                                                                                                                                                     [64:64]
+                                                                                                                                                                                                                                                                               [64:256]
+                                                                                                                                                                                                                                                                                          [128:1]
+                                                                                                                                                                                                                                                                                                    [128:4]
+                                                                                                                                                                                                                                                                                                              [128:16]
+                                                                                                                                                                                                                                                                                                                         [128:64]
+                                                                                                                                                                                                                                                                                                                                    [128:256]
+                                                                                                                                                                                                                                                                                                                                                Average
+                                                                                                                                                                                                                                                                                                                                                          [32:1]
+                                                                                                                                                                                                                                                                                                                                                                   [32:4]
+                                                                                                                                                                                                                                                                                                                                                                            [32:16]
+                                                                                                                                                                                                                                                                                                                                                                                      [32:64]
+                                                                                                                                                                                                                                                                                                                                                                                                [32:256]
+                                                                                                                                                                                                                                                                                                                                                                                                           [64:1]
+                                                                                                                                                                                                                                                                                                                                                                                                                    [64:4]
+                                                                                                                                                                                                                                                                                                                                                                                                                             [64:16]
+                                                                                                                                                                                                                                                                                                                                                                                                                                       [64:64]
+                                                                                                                                                                                                                                                                                                                                                                                                                                                 [64:256]
+                                                                                                                                                                                                                                                                                                                                                                                                                                                            [128:1]
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                      [128:4]
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                [128:16]
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           [128:64]
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      [128:256]
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  Average
+                                                                       [Input Size:Output Size]                                                                                                                                      [Input Size:Output Size]                                                                                                                                              [Input Size:Output Size]
+                                                                       345M, 1 GPU vs 1 FPGA                                                                                                                                        774M, 2 GPUs vs 2 FPGAs                                                                                                                                                1.5B, 4 GPUs vs 4 FPGAs
+
+                                                                                   Figure 14.                                 Inference latency of DFX compared to the GPU appliance on various GPT-2 models.
+
+
+                                                                      Table I
+                                                            GPT-2 M ODEL C ONFIGURATION                                                                                                                                                                              (WSC) [45], Childrens’ Book Common Noun (CBT-CN),
+         Number of                         Embedding                                        Number of                                                         Head                                        Number of
+                                                                                                                                                                                                                                                                     and Children’s Book Named Entities (CBT-NE) [46], which
+         Parameters                        Dimension                                      Attention Heads                                                   Dimension                                      Layers                                                    predict a word based on the given context.
+           345M                              1024                                                16                                                            64                                            24                                                         Accuracy DFX achieves no loss, 0.3% loss, and 0.15%
+           774M                              1280                                                20                                                            64                                            36
+            1.5B                             1536                                                24                                                            64                                            48
+                                                                                                                                                                                                                                                                     gain in accuracy for WSC, CBT-CN, and CBT-NE, respec-
+                                                                                                                                                                                                                                                                     tively, when compared to the baseline GPU. The GPU runs its
+                                                                                                                                                                                                                                                                     kernel with FP16 operators, a standard for NLP applications.
+FPGA layout and resource utilization of one of the U280s.
+                                                                                                                                                                                                                                                                     To minimize the error in text generation applications, DFX
+We use Xilinx Vivado [40] to synthesize the hardware written
+                                                                                                                                                                                                                                                                     also runs its cores with FP16 operators based on the Xilinx
+in SystemVerilog and the Xilinx Vitis 2020.2 platform [41]
+                                                                                                                                                                                                                                                                     Floating-Point Operator IP. Both FP16 operators are based on
+for the host-FPGA communication.
+                                                                                                                                                                                                                                                                     IEEE 754 with 1-bit sign, 5-bit exponent, and 10-bit mantissa.
+                                                                          VII. E VALUATION                                                                                                                                                                           Since all the operations are identical in both systems except
+                                                                                                                                                                                                                                                                     for the GELU operation, the difference comes from the
+   We use the DFX appliance prototype to evaluate the system                                                                                                                                                                                                         subtle difference in approximation between the GPU and
+performance. We use a GPU appliance, a custom server of                                                                                                                                                                                                              DFX, which is negligible.
+four NVIDIA V100 GPUs [42], as the evaluation baseline
+to compare the results with DFX. The V100 GPU has the                                                                                                                                                                                                                B. Performance Analysis
+most comparable hardware specification to the U280 FPGA,                                                                                                                                                                                                                Methodology We evaluate the end-to-end performance of
+especially the memory capacity and bandwidth, to yield a                                                                                                                                                                                                             DFX on various GPT-2 models (345M, 774M, and 1.5B)
+fair comparison. We run the GPT-2 models on this GPU                                                                                                                                                                                                                 with different combinations of input and output token lengths
+appliance using NVIDIA’s GPU-optimized Megatron-LM                                                                                                                                                                                                                   to represent the dialogue system, topic-to-essay generation,
+source code [34] and CUDA Toolkit 11.1 with the provided                                                                                                                                                                                                             and other text generation workloads. We use the same model
+parallelism scheme that supports both multi-GPU training                                                                                                                                                                                                             and the same number of accelerators in both appliances for
+and inference. In addition, we run the cloud TPU [43], [44]                                                                                                                                                                                                          a fair comparison. We compare one V100 GPU and one
+to analyze the performance of different accelerator platforms.                                                                                                                                                                                                       U280 FPGA for the 345M model, two V100 GPUs and two
+Regarding each model, we use the open-source 345M model                                                                                                                                                                                                              U280 FPGAs for the 774M model, and four V100 GPUs
+from NVIDIA Megatron-LM [34], and 774M and 1.5B model                                                                                                                                                                                                                and four U280 FPGAs for the 1.5B model. Specifically, we
+from OpenAI [24]. We slightly adjust OpenAI’s 1.5B model’s                                                                                                                                                                                                           run each model with input lengths of 32, 64, and 128 tokens
+number of attention heads from 25 to 24 because OpenAI’s                                                                                                                                                                                                             and various output lengths between 1 and 256 tokens, which
+configuration is difficult to parallelize for both hardware                                                                                                                                                                                                          are the typical ranges of user requests for transformer-based
+platforms to run. Table I shows the GPT-2 configuration                                                                                                                                                                                                              language services in datacenters [28].
+for each model. We use Xilinx Board Utility (xbutil) and                                                                                                                                                                                                                Latency Figure 14 shows the text generation latency of
+NVIDIA system management interface (nvidia-smi) for power                                                                                                                                                                                                            the GPU appliance and DFX on various GPT-2 models,
+measurements. We measure the inference accuracy, latency,                                                                                                                                                                                                            as well as the speedup that DFX achieves. Note that the
+throughput, and energy efficiency. Furthermore, we discuss                                                                                                                                                                                                           Y-axis for latency is in log scale. The result shows that
+the scalability of DFX and compare the cost of the two                                                                                                                                                                                                               DFX achieves an average of 5.58× speedup compared to
+systems.                                                                                                                                                                                                                                                             the GPU appliance for the 1.5B model. For the workload
+                                                                                                                                                                                                                                                                     with significantly more output tokens compared to the input
+A. Inference Accuracy                                                                                                                                                                                                                                                token, i.e., 32:256, DFX shows substantially lower latency,
+   Methodology To ensure that DFX does not incur any                                                                                                                                                                                                                 10.03×, than the GPU appliance. For the 345M and 774M
+accuracy loss on GPT-2, we compare the accuracy for widely                                                                                                                                                                                                           models, DFX achieves an average of 3.20× and 4.46×
+used open-source datasets with the baseline V100 GPU on                                                                                                                                                                                                              speedup, respectively, compared to the GPU appliance with
+the 345M model. We compare Winograd Schema Challenge                                                                                                                                                                                                                 the equivalent number of accelerators. The result presents
+                                              0.8%                                                                                                                                                               10000                                      GPU        TPU       DFX
+                                                                                                                                                                                                                                        1632.1
+                                         9.3%                                                                                                                                                                                                 674.5
+                                                                                                                                                                                                                 1000
+                                                                                                                            Self-Attention                                                                                                        185.6                  181.8                     184.1
+
+
+
+
+                                                                                                                                                                                                        GFLOPS
+                                                                                                                                                                                                                                                                                         80.4
+                                                                                                                            Feed-Forward Network                                                                  100                                           40.6
+                            17.3%                             43.0%                                                                                                                                                                                                                             16.1
+                                                                                                                            Synchronization                                                                                                                            8.2
+                                                                                                                            LayerNorm                                                                              10
+                                  29.6%                                                                                     Residual                                                                                   1
+                                                                                                                                                                                                                                        Summarization          Generation                   Total
+                                                                                                                                                                                                    Figure 17. Performance comparison with GPU, TPU, and DFX (1 FPGA)
+   Figure 15.                             Latency breakdown of 4 FPGAs on the 1.5B model.                                                                                                           on the 345M model.
+
+
+                          200                                     GPU Appliance                                         DFX                     Speedup                                                                                 250
+      Tokens Per Second
+
+
+
+
+                                                                                                                                                                                                                                                                                       207.56
+
+
+
+
+                                                                                                                                                                                                                    Tokens Per Second
+                          150                           10.03 x                                                         8.66 x                                         8.66 x                                                           200                                  1.42 x
+                          100                                                                                                                                                                                                                                        146.25
+                                                                                                                                                                                          3.78 x                                        150                1.57 x
+                           50                                                                                                                                                                                                                      93.10
+                                                                                                                                                                                                                                        100
+                            0
+                                                                                                                                                                                                                                         50
+                                                  [32:16]
+                                                            [32:64]
+
+
+
+
+                                                                                                    [64:16]
+                                                                                                              [64:64]
+
+
+                                                                                                                                    [128:1]
+                                                                                                                                              [128:4]
+                                                                       [32:256]
+
+
+
+
+                                                                                                                         [64:256]
+
+
+
+                                                                                                                                                        [128:16]
+                                                                                                                                                                   [128:64]
+
+
+                                                                                                                                                                                          Average
+                                                                                                                                                                              [128:256]
+                                [32:1]
+                                         [32:4]
+
+
+
+
+                                                                                  [64:1]
+                                                                                           [64:4]
+
+
+
+
+                                                                                                                                                                                                                                          0
+                                                                                                                                                                                                                                                 1 FPGA             2 FPGAs           4 FPGAs
+                          15                                                       GPU Appliance                               DFX
+    Energy Efficiency
+
+
+
+
+                                                                                                                                                                                                                  Figure 18.                  Scalability of DFX on the 345M model.
+      Normalized
+
+
+
+
+                          10
+
+                           5                                                                                                                                                              3.99 x
+                                                                                                                                                                                                    throughput result shows that GPU maintains a relatively
+                           0                                                                                                                                                                        constant throughput even when the output tokens are scaled
+                                                  [32:16]
+                                                            [32:64]
+
+
+
+
+                                                                                                    [64:16]
+                                                                                                              [64:64]
+
+
+                                                                                                                                    [128:1]
+                                                                                                                                              [128:4]
+
+
+
+
+                                                                                                                                                                                          Average
+                                                                      [32:256]
+
+
+
+
+                                                                                                                        [64:256]
+
+
+
+
+                                                                                                                                                        [128:16]
+                                                                                                                                                                   [128:64]
+                                                                                                                                                                              [128:256]
+                                [32:1]
+                                         [32:4]
+
+
+
+
+                                                                                  [64:1]
+                                                                                           [64:4]
+
+
+
+
+                                                                                                                                                                                                    up, which indicates that the performance is bottlenecked
+                                                                                                                                                                                                    by low hardware utilization during the generation stage.
+                                                                                   [Input Size: Output Size]
+                                                                                   1.5B, 4 GPUs vs 4 FPGAs                                                                                          Furthermore, we observe that 1) each V100 GPU consumes
+Figure 16. Throughput and energy efficiency of DFX compared to the                                                                                                                                  only 47.5W, on average, based on the nvidia-smi tool, and 2)
+GPU appliance on the 1.5B model.                                                                                                                                                                    the average power consumption decreases as the number of
+                                                                                                                                                                                                    output tokens increases. Since the GPU runs at a high base
+that the additional number of output tokens leads to a more                                                                                                                                         clock frequency of 1.23GHz, the low power consumption can
+significant increase in latency on the GPU appliance than on                                                                                                                                        only be explained by low hardware utilization. Meanwhile,
+DFX. In fact, the speedup of DFX over the GPU appliance                                                                                                                                             DFX runs at an even lower 45W, not because of low hardware
+can be greater for even smaller input and larger output sizes.                                                                                                                                      utilization but because the FPGA runs at a lower operating
+Although the future NLG applications may require longer                                                                                                                                             frequency of 200MHz.
+token generations, we only focus on the range of current use                                                                                                                                           We also analyze the GFLOPS performance of different
+cases. The overall speedup of DFX is attenuated with a larger                                                                                                                                       accelerator platforms, DFX accelerator (1 FPGA), TPU, and
+input size because the GPU is able to take advantage of its                                                                                                                                         GPU, for the 345M model with 64:64 tokens, as shown in
+massively parallel computation to execute the large input. As                                                                                                                                       Figure 17. The GPU and TPU show similar behavior with
+long as the ratio between the input and output lengths is lower                                                                                                                                     high throughput in the summarization stage (1632.1 and
+than 4:1, which is the case for text generation workloads,                                                                                                                                          674.5 GFLOPS) and signficantly reduced throughput in the
+DFX performs better than the GPU appliance.                                                                                                                                                         generation stage (40.6 and 8.2 GFLOPS), which implies that
+   Figure 15 shows the latency breakdown of running the 1.5B                                                                                                                                        these devices are highly utilized in a batched process but
+model on 4 FPGAs. The result shows that the majority of the                                                                                                                                         severely underutilized in a non-batchable process. Meanwhile,
+time is consumed by self-attention and feed-forward network                                                                                                                                         DFX retains an average of 184.1 GFLOPS during both
+at 72.6%. At 17.3%, synchronization may seem critical in                                                                                                                                            summarization and generation stages because its dataflow
+DFX when compared to the GPU appliance because GPU                                                                                                                                                  is specialized for the iterative matrix-vector multiplication
+has high-speed communication such as NVLink [47] to lower                                                                                                                                           rather than the infrequent matrix-matrix multiplication.
+the synchronization latency. However, DFX has 5.58× lower                                                                                                                                              Scalability Figure 18 shows the scalability of U280
+overall latency, so the high synchornization proportion is                                                                                                                                          FPGA in DFX for the 345M model with 64:64 tokens. On
+attributed to the speedup in other operations.                                                                                                                                                      average, DFX achieves 93.10 tokens/sec for 1 FPGA, 146.25
+   Throughput and Energy Efficiency Figure 16 shows the                                                                                                                                             tokens/sec for 2 FPGAs, and 207.56 tokens/sec for 4 FPGAs.
+throughput and energy efficiency of the two appliances on the                                                                                                                                       The performance of DFX increases linearly with the number
+1.5B model. DFX achieves an average of 3.78× throughput                                                                                                                                             of FPGAs at the rate of 1.5, which means the processing
+and 3.99× high energy efficiency compared to the GPU                                                                                                                                                unit for DFX is designed to retain high utilization with more
+appliance. The throughput was measured by dividing the                                                                                                                                              devices, even on relatively small models. The performance
+number of output tokens by the text generation latency. The                                                                                                                                         gain is not directly proportional to the number of devices
+                               Table II
+                      A PPLIANCE C OST A NALYSIS                            text generation workloads, so there is less emphasis on ag-
+                 GPU Appliance                DFX
+                                                                            gressively speeding up a specific operation in the transformer
+                 2 × Intel Xeon Gold          2 × Intel Xeon Gold           but more emphasis on the model-parallel dataflow that can
+  CPUs
+                 14-Core @2.2 GHz             16-Core @2.9 GHz              address both memory and compute-intensive problems in its
+  Memory         384 GB DDR4                  512 GB DDR4
+  Storage        12 TB NVMe                   4 TB NVMe
+                                                                            end-to-end inference.
+  Accelerators
+                 4 × NVIDIA Tesla V100        4 × XILINX Alveo U280            Hardware Architecture for Datacenters Many domain-
+                 32 GB HBM2 (900 GB/s)        8 GB HBM2 (460 GB/s)
+  Performance    13.01 tokens/sec             72.68 tokens/sec
+                                                                            specific acceleration architectures have been proposed for
+  Cost           $45,832 ($11,458 per GPU)    $31,180 ($7,795 per FPGA)     machine learning but few at the scale of datacenters. Mi-
+  Performance
+                 283.86 tokens/sec/million$   2330.98 tokens/sec/million$   crosoft’s Brainwave [35] is a relevant work that implements
+  / Cost
+                                                                            an FPGA-based neural processing unit for datacenters with
+                                                                            high-performance processing units. However, Brainwave does
+because we do not parallelize layer normalization and residual              not utilize high-bandwidth off-chip memory, so it cannot
+due to their even larger synchronization overhead. There is                 effectively run memory-intensive workloads, such as GPT
+also a marginal drop in throughput with each additional                     inference. Google [43], [53], [54] proposes the systolic-based
+FPGA due to more data synchronization.                                      TPU architecture for various DNN applications, and Facebook
+                                                                            [55] designs accelerators specialized for recommendation
+C. Cost Analysis
+                                                                            systems. A few of these previous architectures for datacenters
+   Table II shows the cost analysis of DFX and the GPU                      [35], [54] support the transformer, but none have design
+appliance. DFX has an upfront cost that is $14,652 lower than               optimizations to drastically improve the performance for text
+that of the GPU appliance when 4 devices are installed on                   generation workloads specifically.
+both appliances [48], [49], [50]. For comparison, we exclude
+the cost of components (e.g., CPU and storage) other than                                         IX. C ONCLUSION
+the accelerators. To measure the overall cost-effectiveness,                   This paper presents DFX, a low-latency multi-FPGA
+we consider both performance and upfront cost (i.e., retail                 appliance for accelerating transformer-based text generation
+price). We choose the 1.5B model with the input-to-output                   workloads. Our work identifies the need for designing a
+token ratio of 64:64 to measure the performance per cost,                   datacenter-level system that provides low-latency inference,
+which is representative of the chatbot service as described in              end-to-end acceleration, and parallel computing for text
+Section II-A. Comparing the performance-to-cost ratio, DFX                  generation. We combine multi-device hardware with model
+is 8.21× more cost-effective than the GPU appliance.                        parallelism, custom instructions and dataflow, and other
+   We can draw similar conclusions between the DFX and the                  hardware optimizations to maximize the potential of the
+NVIDIA DGX system because our custom GPU appliance is                       specified hardware. Based on the implementation results
+comparable in cost and performance to DGX-1 [51]. DGX-1                     of our DFX appliance prototype with four Xilinx Alveo
+is a purchasable GPU-based appliance that harnesses 8 Tesla                 U280 FPGAs, DFX achieves 5.58×, 3.99×, and 8.21×
+V100 GPUs for machine learning workloads in datacenters.                    improvements in performance, energy-efficiency, and cost-
+Our custom GPU appliance is an upgraded version of DGX-1                    effectiveness, respectively, compared to conventional multi-
+with the same number of GPUs, in which each GPU has a                       GPU appliances.
+better performance grade and a larger HBM2 than those of
+DGX-1. As the GPU-based appliance would perform worse                                          ACKNOWLEDGEMENTS
+when scaled up to 8 devices, the stated improvement in cost-                   This research was supported in part by NAVER CLOVA
+effectiveness for DFX would be even greater when compared                   and the MSIT (Ministry of Science and ICT), Korea,
+to real datacenter appliances.                                              under the ITRC (Information Technology Research Center)
+                                                                            support program (IITP-2020-0-01847) supervised by the IITP
+                      VIII. R ELATED W ORK
+                                                                            (Institute for Information & Communications Technology
+   Accelerator for Transformer Model Hardware accel-                        Planning & Evaluation).
+erators that support transformer-based NLP models have
+been recently proposed. A3 [18], GOBO [36], SpAtten [20],                                            R EFERENCES
+EdgeBERT [52], and ELSA [19] discuss designs that only                       [1] A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones,
+speed up the attention mechanism in the transformer using                        A. N. Gomez, Ł. Kaiser, and I. Polosukhin, “Attention is
+various pruning, quantization, or both, without taking into                      all you need,” in Advances in neural information processing
+consideration the end-to-end process. For instance, SpAtten                      systems, 2017, pp. 5998–6008.
+uses pruning to accelerate the attention mechanism and the
+                                                                             [2] K. Cho, B. Van Merriënboer, C. Gulcehre, D. Bahdanau,
+layer normalization process but does not consider token                          F. Bougares, H. Schwenk, and Y. Bengio, “Learning phrase
+embedding, residual, and LM head. Our work targets the                           representations using rnn encoder-decoder for statistical ma-
+language services at the datacenter, especially focusing on                      chine translation,” arXiv preprint arXiv:1406.1078, 2014.
+ [3] S. Hochreiter and J. Schmidhuber, “Long short-term memory,”        [18] T. J. Ham, S. J. Jung, S. Kim, Y. H. Oh, Y. Park, Y. Song, J.-H.
+     Neural computation, vol. 9, no. 8, pp. 1735–1780, 1997.                 Park, S. Lee, K. Park, J. W. Lee et al., “Aˆ 3: Accelerating
+                                                                             attention mechanisms in neural networks with approximation,”
+ [4] Y. Zhang, G. Wang, C. Li, Z. Gan, C. Brockett, and                      in 2020 IEEE International Symposium on High Performance
+     B. Dolan, “Pointer: Constrained progressive text generation             Computer Architecture (HPCA). IEEE, 2020, pp. 328–341.
+     via insertion-based generative pre-training,” arXiv preprint
+     arXiv:2005.00558, 2020.                                            [19] T. J. Ham, Y. Lee, S. H. Seo, S. Kim, H. Choi, S. J. Jung, and
+                                                                             J. W. Lee, “Elsa: Hardware-software co-design for efficient,
+ [5] D. Pascual, B. Egressy, C. Meister, R. Cotterell, and R. Watten-        lightweight self-attention mechanism in neural networks,” in
+     hofer, “A plug-and-play method for controlled text generation,”         2021 ACM/IEEE 48th Annual International Symposium on
+     arXiv preprint arXiv:2109.09707, 2021.                                  Computer Architecture (ISCA). IEEE, 2021, pp. 692–705.
+
+                                                                        [20] H. Wang, Z. Zhang, and S. Han, “Spatten: Efficient sparse
+ [6] S. González-Carvajal and E. C. Garrido-Merchán, “Comparing            attention architecture with cascade token and head pruning,”
+     bert against traditional machine learning text classification,”         in 2021 IEEE International Symposium on High-Performance
+     arXiv preprint arXiv:2005.13012, 2020.                                  Computer Architecture (HPCA). IEEE, 2021, pp. 97–110.
+
+ [7] S. Garg and G. Ramakrishnan, “Bae: Bert-based adver-               [21] L. Lu, Y. Jin, H. Bi, Z. Luo, P. Li, T. Wang, and Y. Liang,
+     sarial examples for text classification,” arXiv preprint                “Sanger: A co-design framework for enabling sparse attention
+     arXiv:2004.01970, 2020.                                                 using reconfigurable architecture,” in MICRO-54: 54th Annual
+                                                                             IEEE/ACM International Symposium on Microarchitecture,
+ [8] Y. Wu, M. Schuster, Z. Chen, Q. V. Le, M. Norouzi,                      2021, pp. 977–991.
+     W. Macherey, M. Krikun, Y. Cao, Q. Gao, K. Macherey et al.,
+     “Google’s neural machine translation system: Bridging the          [22] D. U. Lee, K. W. Kim, K. W. Kim, H. Kim, J. Y. Kim, Y. J.
+     gap between human and machine translation,” arXiv preprint              Park, J. H. Kim, D. S. Kim, H. B. Park, J. W. Shin et al., “25.2
+     arXiv:1609.08144, 2016.                                                 a 1.2 v 8gb 8-channel 128gb/s high-bandwidth memory (hbm)
+                                                                             stacked dram with effective microbump i/o test methods using
+ [9] Q. Wang, B. Li, T. Xiao, J. Zhu, C. Li, D. F. Wong, and                 29nm process and tsv,” in 2014 IEEE International Solid-
+     L. S. Chao, “Learning deep transformer models for machine               State Circuits Conference Digest of Technical Papers (ISSCC).
+     translation,” arXiv preprint arXiv:1906.01787, 2019.                    IEEE, 2014, pp. 432–433.
+
+                                                                        [23] “Openai api.” [Online]. Available: https://openai.com/blog/
+[10] Z. Lin, P. Xu, G. I. Winata, F. B. Siddique, Z. Liu, J. Shin,           openai-api/
+     and P. Fung, “Caire: An end-to-end empathetic chatbot,” in
+     Proceedings of the AAAI Conference on Artificial Intelligence,     [24] A. Radford, J. Wu, R. Child, D. Luan, D. Amodei, I. Sutskever
+     vol. 34, no. 09, 2020, pp. 13 622–13 623.                               et al., “Language models are unsupervised multitask learners,”
+                                                                             OpenAI blog, vol. 1, no. 8, p. 9, 2019.
+[11] P. Budzianowski and I. Vulić, “Hello, it’s gpt-2–how can i help
+     you? towards the use of pretrained language models for task-       [25] D. Hendrycks and K. Gimpel, “Gaussian error linear units
+     oriented dialogue systems,” arXiv preprint arXiv:1907.05774,            (gelus),” arXiv preprint arXiv:1606.08415, 2016.
+     2019.
+                                                                        [26] J. L. Ba, J. R. Kiros, and G. E. Hinton, “Layer normalization,”
+                                                                             arXiv preprint arXiv:1607.06450, 2016.
+[12] T. Wolf, V. Sanh, J. Chaumond, and C. Delangue, “Trans-
+     fertransfo: A transfer learning approach for neural network        [27] K. He, X. Zhang, S. Ren, and J. Sun, “Deep residual learning
+     based conversational agents,” arXiv preprint arXiv:1901.08149,          for image recognition,” in Proceedings of the IEEE conference
+     2019.                                                                   on computer vision and pattern recognition, 2016, pp. 770–
+                                                                             778.
+[13] X. Feng, M. Liu, J. Liu, B. Qin, Y. Sun, and T. Liu, “Topic-to-
+     essay generation with neural networks.” in Proceedings of the      [28] “Input:output token ratio.” [Online]. Available: https:
+     27th International Joint Conference on Artificial Intelligence,         //beta.openai.com/docs/usage-guidelines/use-case-guidelines
+     2018, pp. 4078–4084.
+                                                                        [29] N. Shazeer, Y. Cheng, N. Parmar, D. Tran, A. Vaswani,
+[14] P. Yang, L. Li, F. Luo, T. Liu, and X. Sun, “Enhancing topic-           P. Koanantakool, P. Hawkins, H. Lee, M. Hong, C. Young
+     to-essay generation with external commonsense knowledge,”               et al., “Mesh-tensorflow: Deep learning for supercomputers,”
+     pp. 2002–2012, 2019.                                                    arXiv preprint arXiv:1811.02084, 2018.
+
+                                                                        [30] Y. Huang, Y. Cheng, A. Bapna, O. Firat, D. Chen, M. Chen,
+[15] L. Qiao, J. Yan, F. Meng, Z. Yang, and J. Zhou, “A sentiment-           H. Lee, J. Ngiam, Q. V. Le, Y. Wu et al., “Gpipe: Efficient
+     controllable topic-to-essay generator with topic knowledge              training of giant neural networks using pipeline parallelism,”
+     graph,” arXiv preprint arXiv:2010.05511, 2020.                          Advances in neural information processing systems, vol. 32,
+                                                                             pp. 103–112, 2019.
+[16] “Natural language generation market,” Markets and Markets,
+     Tech. Rep., 2018.                                                  [31] T. H. Cormen and M. T. Goodrich, “A bridging model
+                                                                             for parallel computation, communication, and i/o,” ACM
+[17] “Nvidia dgx appliance.” [Online]. Available: https://www.               Computing Surveys (CSUR), vol. 28, no. 4es, pp. 208–es,
+     nvidia.com/en-us/data-center/dgx-station-a100/                          1996.
+[32] J. Devlin, M.-W. Chang, K. Lee, and K. Toutanova, “Bert:            [47] A. Li, S. L. Song, J. Chen, J. Li, X. Liu, N. R. Tallent, and K. J.
+     Pre-training of deep bidirectional transformers for language             Barker, “Evaluating modern gpu interconnect: Pcie, nvlink,
+     understanding,” arXiv preprint arXiv:1810.04805, 2018.                   nv-sli, nvswitch and gpudirect,” IEEE Transactions on Parallel
+                                                                              and Distributed Systems, vol. 31, no. 1, pp. 94–110, 2019.
+[33] J. M. Tarnawski, A. Phanishayee, N. Devanur, D. Mahajan, and
+     F. Nina Paravecino, “Efficient algorithms for device placement      [48] “Nvidia      tesla   v100   cost.”   [Online].     Avail-
+     of dnn graph operators,” Advances in Neural Information                  able: https://www.microway.com/hpc-tech-tips/nvidia-tesla-
+     Processing Systems, vol. 33, pp. 15 451–15 463, 2020.                    v100-price-analysis/
+
+[34] M. Shoeybi, M. Patwary, R. Puri, P. LeGresley, J. Casper, and       [49] “Nvidia tesla v100 cost - amazon.” [Online].
+     B. Catanzaro, “Megatron-lm: Training multi-billion parameter             Available: https://www.amazon.com/NVIDIA-Tesla-Volta-
+     language models using model parallelism,” arXiv preprint                 Accelerator-Graphics/dp/B07JVNHFFX
+     arXiv:1909.08053, 2019.
+                                                                         [50] “Xilinx alveo u280 cost.” [Online]. Available: https:
+[35] J. Fowers, K. Ovtcharov, M. Papamichael, T. Massengill,                  //colfaxdirect.com/store/pc/viewPrd.asp?idproduct=3720
+     M. Liu, D. Lo, S. Alkalay, M. Haselman, L. Adams, M. Ghandi
+     et al., “A configurable cloud-scale dnn processor for real-time     [51] “Nvidia        dgx-1      cost.”    [Online].      Avail-
+     ai,” in 2018 ACM/IEEE 45th Annual International Symposium                able: https://www.anandtech.com/show/12587/nvidias-dgx2-
+     on Computer Architecture (ISCA). IEEE, 2018, pp. 1–14.                   sixteen-v100-gpus-30-tb-of-nvme-only-400k
+
+[36] A. H. Zadeh, I. Edo, O. M. Awad, and A. Moshovos, “Gobo:            [52] T. Tambe, C. Hooper, L. Pentecost, T. Jia, E.-Y. Yang, M. Do-
+     Quantizing attention-based nlp models for low latency and                nato, V. Sanh, P. Whatmough, A. M. Rush, D. Brooks et al.,
+     energy efficient inference,” in 2020 53rd Annual IEEE/ACM                “Edgebert: Sentence-level energy optimizations for latency-
+     International Symposium on Microarchitecture (MICRO).                    aware multi-task nlp inference,” in MICRO-54: 54th Annual
+     IEEE, 2020, pp. 811–824.                                                 IEEE/ACM International Symposium on Microarchitecture,
+                                                                              2021, pp. 830–844.
+[37] T. B. Brown, B. Mann, N. Ryder, M. Subbiah, J. Kaplan,
+     P. Dhariwal, A. Neelakantan, P. Shyam, G. Sastry, A. Askell         [53] N. P. Jouppi, D. H. Yoon, G. Kurian, S. Li, N. Patil, J. Laudon,
+     et al., “Language models are few-shot learners,” arXiv preprint          C. Young, and D. Patterson, “A domain-specific supercomputer
+     arXiv:2005.14165, 2020.                                                  for training deep neural networks,” Communications of the
+                                                                              ACM, vol. 63, no. 7, pp. 67–78, 2020.
+[38] “Xilinx aurora 64b/66b ip.” [Online]. Available: https://www.
+     xilinx.com/products/intellectual-property/aurora64b66b.html         [54] N. P. Jouppi, D. H. Yoon, M. Ashcraft, M. Gottscho, T. B.
+                                                                              Jablin, G. Kurian, J. Laudon, S. Li, P. Ma, X. Ma et al., “Ten
+[39] “Xilinx alveo u280 data center accelerator card.” [Online].              lessons from three generations shaped google’s tpuv4i: Indus-
+     Available: https://www.xilinx.com/products/boards-and-kits/              trial product,” in 2021 ACM/IEEE 48th Annual International
+     alveo/u280.html                                                          Symposium on Computer Architecture (ISCA). IEEE, 2021,
+                                                                              pp. 1–14.
+[40] “Xilinx vivado.” [Online]. Available: https://www.xilinx.com/
+     support/university/vivado.html                                      [55] M. Anderson, B. Chen, S. Chen, S. Deng, J. Fix, M. Gschwind,
+                                                                              A. Kalaiah, C. Kim, J. Lee, J. Liang et al., “First-generation
+[41] “Xilinx vitis unified software platform.” [Online].                      inference accelerator deployment at facebook,” arXiv preprint
+     Available: https://www.xilinx.com/products/design-tools/vitis/           arXiv:2107.04140, 2021.
+     vitis-platform.html
+
+[42] “Nvidia v100 gpu.” [Online]. Available: https://www.nvidia.
+     com/en-us/data-center/v100/
+
+[43] N. P. Jouppi, C. Young, N. Patil, D. Patterson, G. Agrawal,
+     R. Bajwa, S. Bates, S. Bhatia, N. Boden, A. Borchers et al.,
+     “In-datacenter performance analysis of a tensor processing unit,”
+     in Proceedings of the 44th annual international symposium
+     on computer architecture, 2017, pp. 1–12.
+
+[44] “Google cloud tpu.” [Online]. Available: https://cloud.google.
+     com/tpu
+
+[45] H. Levesque, E. Davis, and L. Morgenstern, “The winograd
+     schema challenge,” in Thirteenth International Conference on
+     the Principles of Knowledge Representation and Reasoning,
+     2012.
+
+[46] O. Bajgar, R. Kadlec, and J. Kleindienst, “Embracing data
+     abundance: Booktest dataset for reading comprehension,”
+     arXiv preprint arXiv:1610.00956, 2016.
+

@@ -1,0 +1,1033 @@
+                                                  ScaleHLS: A New Scalable High-Level Synthesis Framework on Multi-Level
+                                                                       Intermediate Representation
+
+                                                Hanchen Ye1 , Cong Hao2 , Jianyi Cheng3 , Hyunmin Jeong1 , Jack Huang1 , Stephen Neuendorffer4 , Deming Chen1
+                                           1
+                                               University of Illinois at Urbana-Champaign, 2 Georgia Institute of Technology, 3 Imperial College London, 4 Xilinx Inc.
+                                                     hanchen8@illinois.edu, callie.hao@gatech.edu, jianyi.cheng17@imperial.ac.uk, hyunmin2@illinois.edu,
+                                                                           jackh4@illinois.edu, stephenn@xilinx.com, dchen@illinois.edu
+
+
+
+                                            Abstract—High-level synthesis (HLS) has been widely                  design space and produce high-quality design solutions [12].
+arXiv:2107.11673v4 [cs.PL] 22 Dec 2021
+
+
+
+
+                                         adopted as it significantly improves the hardware design pro-           As a result, existing HLS tools often provide user-specified
+                                         ductivity and enables efficient design space exploration (DSE).         directives to control or guide the HLS process to generate
+                                         Existing HLS tools are built using compiler infrastructures
+                                         largely based on a single-level abstraction, such as LLVM. How-         different micro-architectures, which means the tools would
+                                         ever, as HLS designs typically come with intrinsic structural           rely on designers for writing ’good’ code and setting ’good’
+                                         or functional hierarchies, different HLS optimization problems          directives to achieve good design quality [13].
+                                         are often better solved with different levels of abstractions. This        In recent years, we have witnessed many studies for inves-
+                                         paper proposes ScaleHLS1 , a new scalable and customizable              tigating different design space exploration (DSE) methods of
+                                         HLS framework, on top of a multi-level compiler infrastructure
+                                         called MLIR. ScaleHLS represents HLS designs at multiple                setting HLS directives [12]. These efforts can be classified
+                                         representation levels and provides an HLS-dedicated analysis            into two main types of methods: synthesis-based and model-
+                                         and transform library to solve the optimization problems at             based. Synthesis-based methods [13]–[16] invoke down-
+                                         the suitable levels. Using this library, we provide a DSE engine        stream HLS tools to evaluate the quality of result (QoR),
+                                         to generate optimized HLS designs automatically. In addition,           including the latency, throughput, and resource utilization,
+                                         we develop an HLS C front-end and a C/C++ emission back-
+                                         end to translate HLS designs into/from MLIR for enabling an             of discovered design points. Model-based methods [17]–
+                                         end-to-end compilation flow. Experimental results show that,            [21] instead extract necessary design information from static
+                                         comparing to the baseline designs without manual directives             dataflow graphs or dynamic execution traces and pass such
+                                         insertion and code-rewriting, that are only optimized by Xilinx         information to predefined analytical models for estimating
+                                         Vivado HLS, ScaleHLS improves the performances with amaz-               the QoR without invoking HLS tools. Recently, machine
+                                         ing quality-of-results – up to 768.1× better on computation
+                                         kernel level programs and up to 3825.0× better on neural                learning methods are also investigated [22]–[25] to extract
+                                         network models.                                                         unique features that cannot be easily characterized by analyt-
+                                                                                                                 ical models and deduce estimations for more complicated de-
+                                           Keywords-High-Level Synthesis; MLIR; Compiler; FPGA;
+                                         Optimization; Design Space Exploration;                                 signs. Once performance and resource utilization estimates
+                                                                                                                 can be determined, the DSE process can be regularized
+                                                                 I. I NTRODUCTION                                and solved through simulated annealing [14], linear pro-
+                                            High-level synthesis (HLS) automatically translates high-            gramming [20], or other dedicated heuristics [13], [16], etc.
+                                         level languages into dedicated hardware accelerators,                   Apart from different DSE methods, some other studies [9],
+                                         thereby removing the reliance of the cumbersome and                     [26], [27] leverage parallel-programming languages, such
+                                         potentially error-prone hardware design practices that use              as CUDA [28], as inputs to expose the parallelism of the
+                                         dedicated hardware description languages [1], [2]. In recent            accelerator designs and generate synthesizable C code with
+                                         years, HLS has been widely used in many application                     HLS directives inserted.
+                                         developments, such as neural networks [3], [4], IoT applica-               However, we find that existing research efforts and so-
+                                         tions [5]–[7], and video processing [8]. Existing algorithmic           lutions face significant difficulty to handle large-scale HLS
+                                         HLS tools typically focus on extracting parallelism from                designs containing a large number of sub-modules and so-
+                                         algorithmic descriptions and compiling the result into a                phisticated inter-dependencies. The challenges mainly come
+                                         parallel hardware execution model [9], [10]. Thus, HLS tools            from three aspects:
+                                         would enable a designer to implement different algorith-                   Representation. Existing works exploit C/C++ abstract
+                                         mic choices quickly, identify high-level area-performance               syntax tree (AST) [29], traditional software compiler in-
+                                         tradeoffs, and avoid premature optimizations [11]. While                termediate representation (IR) [30], or C/C++ source-level
+                                         some of these alternatives can be explored automatically,               IR [31], [32], to represent and analyze HLS designs. These
+                                         it is also true that large-scale designs often make it very             representations are originally designed for software compi-
+                                         challenging to comprehensively explore the resulting large              lation and only contain a single operation-level abstraction.
+                                                                                                                 However, HLS optimizations can often be carried out at
+                                           1 ScaleHLS is open-sourced at https://github.com/hanchenye/scalehls   or across different levels of abstraction for better results.
+For example, task/module level parallelization should be ap-       func @foo(%A, %B) {                                                         func @foo(%A, %B) {
+                                                                     affine.for %i = 0 to 16 step 1 {                                          ^bb0(%A, %B):
+plied on high-level operators, such as convolution operators,          %0 = affine.load %A[%i]                                                   %c0 = constant 0
+                                                                       affine.store %0, %B[%i]                                                   %c16 = constant 16
+rather than nested loops to avoid conservative assumption
+
+
+
+
+                                                                                                              Pii iii: lower SCF to Standard
+                                                                     }                                                                           %c1 = constant 1
+and sophisticated memory dependency analysis. Directly               return                                                                      br ^bb1(%c0)
+                                                                   }                             (i) Affine
+combining different levels of representation from differ-                                                                                      ^bb1(%0):
+                                                                             Pi➔ii: lower Affine to SCF                                          %1 = cmpi slt, %0, %c16
+ent frameworks could cause significant fragmentation and                                                                                         cond_br %1, ^bb2, ^bb3
+cumbersome and inconsistent cross-level optimizations. We          func @foo(%A, %B) {
+                                                                     %c0 = constant 0                                                          ^bb2:
+argue that we should have a systematic approach to represent         %c16 = constant 16                                                          %2 = memref.load %A[%0]
+                                                                     %c1 = constant 1                                                            memref.store %2, %B[%0]
+HLS designs at multiple abstraction levels in order to honor
+
+
+
+
+                                                                                                                              ➔
+                                                                     scf.for %i = %c0 to %c16 step %c1 {                                         %3 = addi %0, %c1
+the intrinsic hierarchies of HLS designs. This representation          %0 = memref.load %A[%i]                                                   br ^bb1(%3)
+                                                                       memref.store %0, %B[%i]
+should act as the foundation of HLS optimization and                 }                                                                         ^bb3:
+                                                                     return                                                                      return
+address the various fragmentation and inconsistency issues         }                                                                           }
+                                                                                                 (ii) SCF                                                 (iii) unstructured
+that we are facing.
+   Optimization. Existing works leave many important HLS
+                                                                  Figure 1. An IR example, where affine and scf dialect represents
+optimizations, such as task/module level resource-sharing         structured control flow. affine dialect can be lowered to scf and then
+and parallelization, hardware IP integration, and loop level      lowered to unstructured IR. All types are omitted for simplicity.
+analysis and transformation, to human designers done by
+manual code rewriting. Such an approach is not productive
+                                                                        optimizes HLS designs at graph, loop, and directive
+and scalable enough to deal with large HLS designs and
+                                                                        levels holistically, to handle the complexity of the
+may obstruct the comprehensive DSE. We argue that HLS
+                                                                        increasing HLS design space.
+optimizations should be fully automated and parameter-
+                                                                     • ScaleHLS provides an HLS-dedicated transform and
+ized rather than relying on manual code rewriting. These
+                                                                        analysis library, which turns a set of HLS optimization
+optimizations should be carried out at multiple different
+                                                                        techniques from manual code rewriting to callable and
+abstraction levels automatically to reduce the complexity
+                                                                        tunable interfaces, saves significant amount of human
+of program analysis and make the compilation flow more
+                                                                        effort and establishes the foundation of automated DSE.
+scalable to large HLS designs.
+                                                                     • ScaleHLS contains a novel automated DSE engine
+   Exploration. In the domain of compiler development,
+the parameters of each optimization technique are typically             to search for the Pareto frontier of the latency-area
+determined by a cost model indicating the ’benefit’ of the              tradeoff space. A QoR estimator is also developed to
+combination of such parameters. However, in HLS designs,                evaluate design points discovered by the DSE engine
+because the effects of different HLS optimizations correlate            rapidly.
+                                                                     • ScaleHLS expands the MLIR framework by providing
+(and sometimes in conflict) with one another, we cannot
+calculate the ’benefit’ of one optimization in isolation of the         an HLS C front-end and a synthesizable HLS C/C++
+other optimizations. In order to solve this problem, a global           emission back-end for bridging the gap between the
+DSE engine is desired to take all HLS optimizations across              multi-level IR and C-based HLS designs, thus enabling
+different levels of abstraction into consideration and explore          an end-to-end HLS compilation flow.
+the large design space effectively.                                  The remaining of this paper is organized as follows. Sec-
+   In this paper, we propose a new tool, named as ScaleHLS,       tion II introduces the background. In Section III, we provide
+to tackle the challenges present in the representation, opti-     an overview of the ScaleHLS framework. In Sections IV and
+mization, and exploration of HLS designs. ScaleHLS rep-           V, we introduce the details of the multi-level representation
+resents HLS designs with a multi-level IR for the first           and optimization for HLS designs, respectively. In Section
+time, solves HLS optimization problems at the right levels        VI, we present the front-end and back-end integration of
+of abstraction, and automates such optimizations through a        ScaleHLS. In Sections VII and VIII, we provide the evalu-
+new end-to-end flow. ScaleHLS can optimize large HLS              ation results and conclude this paper, respectively.
+designs and still deliver high QoR for FPGA hardware
+                                                                                             II. BACKGROUND
+implementation. We summarize the main contributions of
+our work as follows.                                              A. MLIR Framework
+   • To the best of our knowledge, ScaleHLS is the first             ScaleHLS is built on top of MLIR [33], [34], a compila-
+      end-to-end automated HLS compilation flow built on          tion framework supporting multiple levels of functional and
+      multiple levels of design abstraction naturally honoring    representational hierarchy. In the remainder of this paper,
+      intrinsic structural or functional hierarchies of large-    we use MLIR to refer to the MLIR compilation framework
+      scale designs.                                              and IR for the intermediate representation of programs in
+   • ScaleHLS proposes a hierarchical and scalable HLS            MLIR. MLIR includes a single static assignment (SSA)
+      representation and optimization methodology, which          style IR [35] where an Operation is the minimal unit
+                                                                 ...    HLS C                 ONNX               PyTorch                 Transform
+of code. Each operation accepts a set of typed Operands                                                                                 and Analysis
+                                                                                                                                          Library
+and produces a set of typed Results. Connections between                                             Graph-level IR                                         ScaleHLS
+the results of one operation and the operands of another                HLS C
+                                                                       Front-end
+                                                                                              ONNX                   Torch
+                                                                                                                                          Graph
+                                                                                                                                        Opt Passes
+operation describe the SSA-style flow of data. For instance,                                         Loop-level IR
+%3 = addi %0, %c1 in Fig. 1(iii) is an operation with                              Affine                  SCF
+                                                                                                                                          Loop              Automated
+                                                                                                                                        Opt Passes          DSE Engine
+operands %0 and %c1 and result %3. Each operation can also
+                                                                                                   Directive-level IR
+be parameterized by a set of Attributes indicating important                                                                             Directive
+                                                                         Affine                SCF               HLSCpp
+characteristics of the operation. Unlike operands, which                                                                                Opt Passes
+                                                                                                                                                               Translate
+typically model values produced by other operations when                                                                                                       Lowering
+                                                                       HLS C/C++                                                         HLS QoR
+a program is executed, attributes have values that are known            Emitter
+                                                                                            Unstruct. IR
+                                                                                                                                         Estimator             Transform
+
+and fixed at compile time. A sequential list of operations                                                                                                      Analysis
+
+without control flow is defined as a Block and a control flow    ...   HLS C/C++             LLVM IR                    ScaleHLS Tool    ScaleHLS Dialect   Existing Dialect
+graph (CFG) of blocks is organized into a Region in MLIR.
+Regions are, in turn, contained by operations, enabling the
+                                                                                               Figure 2.         ScaleHLS framework.
+description of arbitrary design hierarchy. In MLIR, Function
+is defined as a built-in callable operation always owning one
+region. For instance, function @foo in Fig. 1(iii) owns one      control flow operations (e.g., br and cond_br). Taking
+region containing four blocks, bb0 to bb3.                       Fig. 1 as example, the structured control flows in Fig. 1(i)
+   A Dialect in MLIR defines a namespace for a group             and (ii) represented with affine and scf operations are
+of related operations, attributes, and types. MLIR not only      flattened to the unstructured br and cond_br operations
+provides multiple built-in dialects to represent common          in Fig. 1(iii).
+functionalities, but also features an open infrastructure al-    C. Relevant MLIR Front-ends
+lowing to define new dialects at different abstraction levels.
+                                                                    ScaleHLS uses existing third-party front-ends, Torch-
+Pass is a key component of compiler which traverses the
+                                                                 MLIR [36] and ONNX-MLIR [37], to parse PyTorch [38]
+IR for the purpose of optimization or analysis. Similar
+                                                                 and ONNX [39] models, respectively. Torch-MLIR first
+to LLVM [30], users can design Transform and Analysis
+                                                                 translates PyTorch models into torch dialect, then lowers
+passes in MLIR to perform the IR transformation and
+                                                                 the IR to affine dialect as the end of compilation. ONNX-
+analysis, respectively. However, in the context of MLIR,
+                                                                 MLIR defines a subset of ONNX operations in an onnx
+Transform typically refers to the transformation within a
+                                                                 dialect for translating ONNX models into MLIR. The onnx
+dialect. The transformation between different dialects is
+                                                                 operations are then lowered to krnl (kernel) dialect and
+typically referred as Conversion, while the transformation
+                                                                 finally lowered to affine dialect by the ONNX-MLIR
+between MLIR and external representation is referred as
+                                                                 compilation flow.
+Translation. Lowering is a terminology referring to the
+process of lowering the abstraction level of IR.                              III. S CALE HLS F RAMEWORK OVERVIEW
+                                                                    ScaleHLS compiles programs described in HLS C code
+B. Relevant MLIR Dialects
+                                                                 or programming frameworks, such as ONNX and PyTorch,
+   Many dialects in MLIR are immediately applicable for          to optimized and synthesizable HLS C/C++ designs. Fig.
+representing nested loop programs commonly used in HLS.          2 shows the architecture of ScaleHLS. In this section, we
+The affine dialect provides a powerful abstraction for           organize the main components into four categories (rep-
+affine operations in order to make dependence analysis and       resentation, optimization, exploration, and integration) and
+loop transformations efficient and reliable. The affine          introduce them one by one.
+dialect defines Affine Map as a mathematical function that
+transforms a list of affine values into a list of results.       A. Representation
+Affine operations (e.g., affine.for and if) must take               Graph-level IR (Section IV-A) exploits existing third-
+affine values as input operands, therefore the loop bounds       party onnx [37] dialect to represent computation graphs
+of affine.for operation and conditions of affine.if              constructed with tensor operations. Loop-level IR (Section
+operation must be the expression of affine values. The           IV-B) exploits MLIR built-in affine and scf dialects
+scf (structured control flow) dialect defines control flow       to represent the loop structures and leverage the powerful
+operations (e.g., scf.for and if) whose loop bounds              loop transformation and analysis infrastructures of MLIR.
+or conditions can be any SSA values. Therefore, scf              Directive-level IR (Section IV-C) is enabled by our cus-
+operations are not constrained by the affine requirements        tomized hlscpp dialect to represent the HLS-specific struc-
+and can represent a wider range of programs. MLIR also           tures and program directives, which provides the capability
+provides several fundamental built-in dialects to represent      of conducting directive optimizations and supports the emis-
+basic arithmetic operations (e.g., addf) and unstructured        sion of synthesizable C/C++ code.
+                                                                                               Table I
+B. Optimization                                                                      S UPPORTED HLS DIRECTIVES .
+   On each level of IR, we have designed a set of Optimiza-                              Function     Loop       Array
+tion passes (Section V-A to V-D) to improve the HLS design
+                                                                                                     dataflow
+quality automatically. The hierarchical IR allows the passes                              dataflow
+                                                                                                     pipeline
+                                                                                                                partition
+                                                                            Directives    pipeline              resource
+to be applied at the most suitable abstraction level, thereby                              inline
+                                                                                                      unroll
+                                                                                                                interface
+minimizing the processing complexity and improving the                                                merge
+scalability. In order to efficiently explore the large design
+spaces brought by large HLS designs, we propose a fast HLS
+                                                                  %output = "onnx.Conv"(%input, %weight) {...} :
+QoR estimator (Section V-E1) based on analytical models,            (tensor<1x3x34x34xf32>, tensor<64x3x3x3xf32>)
+which can estimate the latency and resource utilization of          -> tensor<1x64x32x32xf32>
+programs on top of the structured directive-level IR.
+                                                                  where the matrix operands and result are typed as tensors.
+C. Exploration                                                    Operations of this dialect consume and produce tensor-
+   The interfaces of the QoR estimator and transform passes       type values, which allows optimizing the IR at this level
+of every abstraction level are packaged into an HLS trans-        through simple define-use analysis. If these operations are
+form and analysis library (Section V). All the interfaces         lowered to loop-level and tensors are bufferized to memories,
+in the library are highly parameterized and can be tuned          tensor data must be accessed through memory read and
+by DSE engines. This library turns the HLS optimization           write operations, making optimization and transformation
+techniques from manual code rewriting to callable and             more cumbersome due to the need for sophisticated memory
+tunable interfaces at different abstraction levels. Leveraging    dependency analysis. In contrast, many high level analyses
+the HLS transform and analysis library, we have designed          and transformations, such as graph node merging, can be
+an Automated DSE engine (Section V-E2) to search for              easily supported in a graph-level IR by manipulating tensor
+the Pareto frontier of the multi-dimensional design space,        operations. The graph-level transformations implemented in
+where each dimension corresponds to a tunable parameter           ScaleHLS are discussed further in Section V-A.
+of a transform pass. The DSE engine is extensible to support
+different optimization algorithms in the future.                  B. Loop-level IR
+
+D. Integration                                                       Once the graph-level optimizations are completed, the
+                                                                  IR will be lowered to loop-level for further optimization.
+   We have implemented an HLS C front-end (Section                ScaleHLS exploits the MLIR built-in dialects, particularly
+VI-A) based on Clang that directly translates input C pro-        affine and scf, to represent loop-level IR for reusing
+grams into the scf dialect. An scf to affine raising              the powerful analysis and transform libraries provided by
+pass identifies affine regions and converts scf operations        MLIR. The code block (ii) of Fig. 5 shows the loop-level
+to their corresponding affine operations automatically,           IR of an SYRK (symmetric rank-k update of a matrix)
+which enables subsequent affine transformations and anal-         computation kernel [41] in MLIR where types and attributes
+yses. In the end of compilation, the structured directive-        of all operations are omitted for simplicity. Memory ac-
+level IR is translated into synthesizable C++ code by an          cess and arithmetic operations are nested in affine.for
+HLS C/C++ emitter (Section VI-B). Meanwhile, LLVM                 operations, which explicitly represent the loop structures.
+IR [30] can also be generated, enabling software simulation       Similarly, the code block (iii) of Fig. 5 shows the struc-
+and direct interfacing with existing LLVM-compatible tools,       tured representation of a conditionally executed MLIR block
+such as Xilinx Vitis HLS [40].                                    contained by an affine.if operation. Compared to the
+            IV. S CALE HLS R EPRESENTATION                        unstructured IR, the structured loop-level IR enables more
+                                                                  flexible and efficient loop optimizations (e.g., loop tiling).
+   ScaleHLS features an unique multi-level representation
+                                                                  Furthermore, the fast affine expression composition and the
+which allows the transform and analysis passes to be ap-
+                                                                  use of affine transformation theory allow ScaleHLS to per-
+plied on multiple abstraction levels, thereby exploring more
+                                                                  form efficient and comprehensive analyses and transforma-
+comprehensive design spaces and improving scalability. In
+                                                                  tions on affine operations. The loop-level optimizations
+this section, we introduce the graph, loop, and directive level
+                                                                  are discussed in detail in Section V-B.
+IRs of ScaleHLS in detail.
+A. Graph-level IR                                                 C. HLS Directives
+   ScaleHLS exploits existing third-party onnx dialect from         HLS tools typically use program directives to guide the
+ONNX-MLIR [37] to represent and optimize graph-level              hardware generation and fine-tune the latency-area tradeoff.
+IR. The assembly form of an onnx.Conv operation is (at-           In this section, we introduce how ScaleHLS represents the
+tributes and non-tensor operands are omitted for simplicity):     function, loop, and array HLS directives shown in Tab. I.
+   1) Function Directives: ScaleHLS supports coarse-                                 d1: none                                d1: none
+
+grained and fine-grained parallelism through applying di-
+
+
+
+
+                                                                                                              d0: cyclic-2
+                                                                   d0: none
+rectives. The dataflow directive enables task parallelism by
+pipelining all sub-functions that appear in the target function.
+In the generated hardware, the top-module will be ready to
+                                                                        (a) affine_map<(d0, d1) ->             (b) affine_map<(d0, d1) ->
+accept a new frame of data once the first sub-module is                          (d0, d1)>                 (d0 mod 2, 0, d0 floordiv 2, d1)>
+done, which effectively improves the throughput of the top-
+                                                                                                     d1: block-4
+module. The pipeline directive enables operation parallelism
+
+
+
+
+                                                                                      d0: cyclic-2
+by scheduling all operations in the target function into
+multiple pipelined stages that can be executed in parallel.
+For the pipeline directive, ScaleHLS allows specifying the
+targeted initiation interval (II), which indicates that the                                (c) affine_map<(d0, d1) ->
+pipeline can accept and process a new input every II clock                    (d0 mod 2, d1 floordiv 2, d0 floordiv 2, d1 mod 2)>
+cycles, impacting the resource usage and performance of the
+generated pipeline. To represent and parse these directives in     Figure 3. Affine-based array partition. d{n} indicates the n-th dimension
+                                                                   of the array. Partition fashions and factors: (a) without partition; (b) cyclic
+ScaleHLS, we customize a struct MLIR attribute named               partitioned along the dimension-0 with a factor of 2; (c) block partitioned
+FuncDirective in hlscpp dialect. The customized                    along dimension-1 with a factor of 4.
+attribute contains two Boolean parameters, dataflow and
+pipeline, and one integer parameter, targetII, which
+triggers the generation of appropriate directives compatible       memory type for encoding the memory layout, ScaleHLS
+with downstream HLS tools, such as Xilinx Vivado HLS               reuses the affine-based memory typing system of MLIR to
+[42]. In ScaleHLS, the function inline directive is not            flexibly represent the partition factor (the number of memory
+explicitly represented with an MLIR attribute, but instead         blocks after partition) and various partition fashions (e.g.,
+directly inlines the target function in the IR to ease the         cyclic and block). Fig. 3 shows three examples including:
+transformation and analysis.                                       (a) array without partition, (b) partitioned along the first
+   2) Loop Directives: The throughput and latency of loop          dimension, and (c) partitioned along both two dimensions.
+regions can also be optimized by applying the dataflow and         The partition fashions and factors and the corresponding
+pipeline directives, which largely share the same character-       affine map are annotated to each example as well. As we
+istics with the corresponding function directives. Note that       introduced in Section II-B, affine map is a transform function
+ScaleHLS can automatically identify perfectly nested loops         mapping a list of affine inputs to a list of results. To represent
+and flatten them into a single hierarchy, which helps to           array partition in ScaleHLS, assuming an N -dimensional
+further improve the pipeline throughput and latency. Similar       target array, the attached affine map has N inputs and
+to function directives, ScaleHLS also exploits customized          2N results. While the inputs are the logical indices of the
+MLIR attributes to represent the loop dataflow and pipeline        array, the first and last N results are used to encode the
+directives and the targeted II. A LoopDirective at-                expressions of partition indices and physical indices after
+tribute is defined in hlscpp dialect and attached to the           array partition, respectively. Taking the affine map of Fig.
+corresponding affine.for or scf.for operations when                3(b) as an example, the partition index and physical index
+directives are applied.                                            of d0 can be calculated as d0 % 2 and bd0 / 2c when
+   The computation parallelism of loops can be improved by         dimension-0 is partitioned cyclically with a factor of two.
+applying the loop unroll directive with the cost of consuming         By encoding the partition information into memory types,
+more resources. The merge directive is used to fuse adjacent       ScaleHLS can flexibly support different partition fash-
+loop nests to improve data locality and decrease the loop          ions, and quickly infer the partition index and physical
+control overhead. ScaleHLS does not explicitly represent           index through affine expression composition. This tech-
+these two directives through MLIR attributes, but instead          nique is used in the QoR estimator (Section V-E1) and
+directly performs corresponding loop transformation on the         the -array-partition pass (Section V-C2). Note that
+target loops in the IR, which is semantically equivalent to        unsupported memory partition fashions by the downstream
+applying the directives.                                           HLS tools are disallowed in the directive-level IR of
+   3) Array Partition: Array partition is one of the most im-      ScaleHLS.
+portant HLS directives because HLS designs require enough             4) Array Resource and Interface: The HLS-based accel-
+on-chip memory bandwidth to comply with the computation            erators can use different kinds of memories, including on-
+parallelism. However, single on-chip memory block has              chip memories (e.g., BRAM) and off-chip memories (e.g.,
+limited read/write ports and hence needs to be partitioned         DRAM). The resource directive is introduced for indicating
+into multiple physical blocks to enable massive simultaneous       what kind of memories should an array be allocated to.
+read and write. As MLIR attaches an affine map to each             This is similar to the concept of memory space in the
+                              Table II
+                        S CALE HLS PASSES .                              In this section, we first introduce the graph, loop, and
+                                                                      directive passes accordingly. Then, we introduce other trans-
+                      Passes               Target     Parameters      form passes provided by ScaleHLS for eliminating redun-
+  Graph
+            -legalize-dataflow            function    insert-copy     dancies. Finally, we introduce the QoR estimator and the
+            -split-function               function    min-gran        automated DSE algorithm. In addition, downstream HLS
+            -affine-loop-perfectization   loop band   -               tools are observed unpredictable: changing parameters in
+            -affine-loop-order-opt        loop band   perm-map
+            -remove-variable-bound        loop band   -
+                                                                      the program that should improve performance can counter
+   Loop                                                               intuitively yield slower and larger designs [44]. ScaleHLS
+            -affine-loop-tile             loop band   tile-sizes
+            -affine-loop-unroll           loop        unroll-factor   deals with this problem with predictable transform passes
+            -loop-pipelining              loop        target-ii       and the integrated QoR estimator, which will be elaborated
+  Direct.   -func-pipelining              function    target-ii       further in this section.
+            -array-partition              function    part-factors
+            -simplify-affine-if           function    -               A. Graph Transform Passes
+            -affine-store-forward         function    -
+   Misc.                                                                 1) Legalize Dataflow: Downstream HLS tools often sup-
+            -simplify-memref-access       function    -
+            -canonicalize -cse            function    -               port dataflow pipelining with specific restrictions in coding
+  Boldface ones are new passes provided by ScaleHLS, while others     style. In particular, for Vivado HLS each intermediate result
+  are MLIR built-in passes.                                           must have only one producer and one consumer, bypass and
+                                                                      feedback paths are not allowed, and conditional executions
+                                                                      of sub-functions are not allowed [42]. Previously, users were
+software, where BRAM and DRAM respond to cache and
+                                                                      required to manually legalize the target function by splitting
+main memory of a common computer system. As MLIR also
+                                                                      the function body into multiple sub-functions and rewriting
+encodes the memory space into the memory type system,
+                                                                      the code structure to eliminate the bypass, multi-producer,
+ScaleHLS reuses this for representing resource directive by
+                                                                      or multi-consumer data paths. This procedure is (1) error-
+mapping different kinds of memories into different mem-
+                                                                      prone and unpredictable since careless rewriting can easily
+ory spaces. Notably, ScaleHLS distinguishes single port,
+                                                                      result in incorrect functionality or undesired effect in terms
+simple dual-port, and true dual-port on-chip memories to
+                                                                      of performance and resource utilization and (2) less effective
+precisely control the resource utilization. Additionally, if
+                                                                      since large HLS designs containing tens of sub-functions can
+an array is identified as a function argument or returned
+                                                                      take up to hours for human designers to reorganize and split.
+value, ScaleHLS will automatically determine the interface
+                                                                      The drawbacks of such manual efforts obstruct the existing
+category (e.g., AXI [43] or naive BRAM interface) of the
+                                                                      HLS tools to effectively explore different configurations
+array according to its memory space.
+                                                                      of the dataflow pipelining. Previous work [45] proposes
+                                                                      an automatic method to enable thread-level dataflow on
+               V. S CALE HLS O PTIMIZATION
+                                                                      GPGPUs, yet the dataflow issue in HLS designs has not
+   On top of the hierarchical representation of ScaleHLS,             been well-studied.
+we propose a multi-level HLS optimization methodology                    To address this problem, we introduce a -legalize
+to address the challenges of optimizing large HLS designs.            -dataflow pass in ScaleHLS to analyze the dependen-
+This methodology is implemented using a set of MLIR                   cies between dataflow nodes and automatically legalize the
+transformation passes, each operating on MLIR dialects at             targeted function. Fig. 4(a) shows an example dataflow
+an appropriate abstraction level, either the graph, loop, or          containing five procedures, where each edge corresponds
+directive levels described above. All ScaleHLS transform              to a tensor delivering. We can observe that Fig. 4(a) is
+passes are listed in Tab. II, together with their transform           illegal as there is a path between Proc0 and Proc3 bypassing
+targets (e.g., function) and the tunable parameters, where a          Proc1-2. This dataflow can be conservatively legalized to
+Loop Band refers to a continuous set of loops. These passes           Fig. 4(b) through the -legalize-dataflow pass. To
+traverse the whole IR and operate on all suitable targets in          eliminate the bypass path, Proc1-3 are organized into the
+the IR, making it difficult to apply different combinations of        same dataflow stage, thereby Proc0, Proc1-3, and Proc4 can
+passes on different targets through the command line tool. To         construct a 3-stages dataflow. Note that in Fig. 4(b), the
+solve this problem, we also expose the functionality of each          output buffers of Proc0 and Proc3 are automatically double
+transform pass as a callable method, allowing precise control         buffered after the directive is successfully applied, with the
+on where transforms are applied. These methods together               cost of utilizing more memory resources than the original
+with the QoR estimator are packaged into an HLS transform             dataflow in Fig. 4(a).
+and analysis library, which opens the opportunity to perform             Alternatively, the dataflow can be aggressively legalized to
+comprehensive DSEs by applying different combinations of              Fig. 4(c) through inserting Copy nodes. The original bypass
+transforms on different targets in the IR and tuning their            path is broken by the two inserted copy nodes, which enable
+parameters.                                                           a more fine-grained 5-stage dataflow. Assuming each proce-
+          Proc 0      Stage 0     Proc 0       Stage 0   Proc 0        Stage 0   Proc 0
+                                                                                               5 b , etc.), result in imperfect loops that may interfere with
+                      Stage 1                  Stage 1
+                                                                                               some important optimizations (e.g., loop tiling) and prevent
+ Proc 1                  Proc 1                    Proc 1     Copy         Proc 1     Copy     the outer loops from being flattened for reducing latency.
+                                               Stage 2                 Stage 1                 The -affine-loop-perfectization pass relocates
+ Proc 2                  Proc 2                    Proc 2     Copy         Proc 2
+                                                                                               the three in-between operations (5 a ) into the innermost
+                                               Stage 3
+                                                                                               loop and transforms them to 5 A , where all in-between
+                                                                                               operations are moved into a newly created affine.if.
+          Proc 3                  Proc 3                 Proc 3                  Proc 3
+                                                                                               Then, operations except the state-modifying operations, such
+                      Stage 2                  Stage 4                 Stage 2
+                                                                                               as stores, are hoisted out of the conditional.
+          Proc 4                  Proc 4                 Proc 4                  Proc 4            2) Loop Order Optimization: Loop permutation can
+  (a) interval = 5t        (b) interval = 3t       (c) interval = 1t       (b) interval = 2t   change the distance of loop-carried memory dependencies,
+                                                                                               thereby reducing the achievable II of loop pipelining and
+Figure 4. Graph-level dataflow optimization. (a) original dataflow; (b)
+legalized dataflow without copy nodes; (c) legalized dataflow with inserting
+                                                                                               reducing latency. The -affine-loop-order-opt pass
+copy nodes; (d) dataflow with a minimum granularity of 2.                                      can automatically perform affine-based memory dependency
+                                                                                               analysis and apply the best legal loop order to the targeted
+                                                                                               loop band. Specifically, loops associated with loop-carried
+dure in the dataflow has a latency of 1t, the conservative                                     dependencies are permuted to the outside in order to increase
+and aggressive legalization improves the dataflow interval                                     the distance of the dependencies. In the SYRK example,
+from 5t to 3t and 1t, respectively. However, the downside of                                   the original innermost %k-loop (5 b ) is permuted to the
+the aggressive legalization is more computation and memory                                     outermost location (5 B ) by the loop order optimization pass.
+resources are consumed. The strategy of inserting copy                                         This pass also accepts an optional integers list, perm-map,
+nodes can be tuned through a insert-copy pass option.                                          allowing the loop order to be explicitly specified. The i-
+If the insert-copy option is enabled, copy nodes are                                           th element of perm-map indicates the new position of the
+inserted until the main path and the bypass path have the                                      i-th loop in the loop band, where positions are from the
+same number of nodes on them. Note that if the target                                          outermost loop to inner loops.
+function cannot be legalized, ScaleHLS will provide such                                           3) Remove Variable Loop Bound: Because MLIR fo-
+diagnostics back to users and avoid unpredictable design                                       cuses on rectangular iteration spaces, there are lim-
+transforms to be applied.                                                                      itations on analyzing non-rectangular nested loops in
+   2) Split Function: Once the dataflow is legalized, the                                      MLIR. As a result, variable loop bounds may obstruct
+original function can be splitted into a top function and                                      some loop optimizations and disrupt QoR estimation. The
+multiple sub-functions by a -split-function pass.                                              remove-variable-bound pass can calculate the mini-
+Procedures or inserted copy nodes organized into the same                                      mum or maximum value of the expression of a variable loop
+dataflow stage can be safely clustered into a new sub-                                         bound as long as each item is a loop induction variable and
+function and converted to a function call. At this stage, we                                   has known lower and upper bounds. In the SYRK example,
+find a throughput-area tradeoff space can be explored by                                       the variable loop bound of the %j-loop (5 c ) is substituted
+merging adjacent dataflow stages into one. For example, in                                     with the constants and an affine.if operation (5 C ) is
+Fig. 4(d), every two adjacent stages are merged together,                                      generated in the innermost loop for the conditional execution
+constructing a new 3-stages dataflow with less resource                                        of the loop body. Although this pass may increase the overall
+utilization compared to Fig. 4(c) and an interval of 2t.                                       iteration number of the loop band, it opens opportunities for
+To enable this design space, we define granularity as the                                      subsequent optimizations which may offset the negative side
+number of adjacent dataflow stages to be merged. The                                           effect.
+-split-function pass supports a min-gran param-                                                    4) Loop Tiling: Loop tiling is a common loop transform
+eter to specify the minimum granularity during the splitting.                                  to improve data locality and accommodate the limited ca-
+Therefore, at least min-gran adjacent dataflow stages are                                      pacity of on-chip buffers. In the SYRK example, the %i-
+splitted into the one sub-function and converted to one                                        loop (5 d ) is tiled with a factor of 2 and transformed into
+function call.                                                                                 5 D , and the generated intra-tile %ii-loop is relocated into
+                                                                                               the innermost loop. The legality of loop tiling is validated
+B. Loop Transform Passes
+                                                                                               through affine analysis before the transform is applied. The
+   We use the SYRK computation kernel shown in Fig. 5 as                                       tiling size is determined by a tile-size parameter which
+the example in the following discussion. In this section, we                                   can be tuned by the DSE engine.
+introduce the loop transform passes provided by ScaleHLS,
+which corresponds to the Pii→iii transformation of Fig. 5.                                     C. Directive Transform Passes
+   1) Loop Perfectization: Operations between loop state-                                        In this section, we introduce the directive-level transform
+ments, such as Fig. 5 a (hereinafter referred to as 5 a ,                                      passes of ScaleHLS, which manipulate HLS-specific direc-
+void syrk(float alpha, float beta,
+    float C[16][8], float A[16][16]) {                                                                    #map = affine_map<(d0, d1)                                                             void syrk(float v0, float v1,
+ for (int i = 0; i < 16; i++) {                                                                               -> (d0 mod 2, 0, d0 floordiv 2, d1)>                                                   float v2[16][8], float v3[16][16]) {
+  for (int j = 0; j <= i; j++) {                                                                          func @syrk(%alpha, %beta,                                                              #pragma HLS resource variable=v2 \
+   C[i][j] *= beta;                                                                                           %A: memref<16x8xf32, #map, 1>,                                                         core=ram_s2p_bram
+   for (int k = 0; k < 8; k++) {                                                                              %C: memref<16x16xf32, #map, 1>) F m                                                #pragma HLS array_partition variable=v2 \
+    C[i][j] += alpha * A[i][k] * A[j][k];                                                                     attributes {top_function = true} {                                                     cyclic factor=2 dim=1
+}}}}                                                                                                       affine.for %k = 0 to 8 {
+                                   (i) input C                                                              affine.for %i = 0 to 16 step 2 {                                                     #pragma HLS resource variable=v3 \
+                                                                                                             affine.for %j = 0 to 16 {                                                               core=ram_s2p_bram              M
+                Pi➔ii: parse C into MLIR
+                                                                                                              affine.if (%i - %j >= 0) {                                                         #pragma HLS array_partition variable=v3 \
+                                                                                                               %0 = affine.load %C[%i, %j] G                                                         cyclic factor=2 dim=1
+func @syrk(%alpha, %beta, %A, %C) {
+                                                                                                               %1 = mulf %beta, %0
+ affine.for %i = 0 to 16 { d
+                                                                                                               %2 = affine.load %A[%i, %k]                                                        for (int v4 = 0; v4 < 8; v4 += 1) {
+  affine.for %j = 0 to (%i + 1) { c                                                                            %3 = affine.load %A[%j, %k]                                                         for (int v5 = 0; v5 < 16; v5 += 2) {
+
+
+
+
+                                                   Piii iv: directive transforms and IR simplifications
+   %0 = affine.load %C[%i, %j]                                                                                 %4 = affine.if (%k == 0) {                                                           for (int v6 = 0; v6 < 16; v6 += 1) {
+   %1 = mulf %beta, %0               a                                                                          affine.yield %1                                                                  #pragma HLS pipeline N
+   affine.store %1, %C[%i, %j]
+                                                                                                               } else {                      H
+   affine.for %k = 0 to 8 { b
+                                                                                                                affine.yield %0                                                                      if ((v5 - v6) >= 0) {
+    %2 = affine.load %A[%i, %k]
+                                                                                                               }                                                                                      float v7 = v3[v5][v6];
+    %3 = affine.load %A[%j, %k]
+
+
+
+
+                                                                                                                                                             Piv v: synthesizable C++ emission
+                                                                                                               %5 = mulf %alpha, %2                                                                   float v8 = v1 * v7;
+    %4 = affine.load %C[%i, %j]
+                                                                                                               %6 = mulf %5, %3                                                                       float v9 = v2[v5][v4];
+    %5 = mulf %alpha, %2
+                                                                                                               %7 = addf %6, %4                                                                       float v10 = v2[v6][v4];
+    %6 = mulf %5, %3                                                                                           affine.store %7, %C[%i, %j]                                                            float v11 = (v4 == 0) ? v8 : v7;
+    %7 = addf %6, %4
+                                                                                                              }                                                                                       float v12 = v0 * v9;
+    affine.store %7, %C[%i, %j]                                                                               affine.if (%i - %j + 1 >= 0) {                                                          float v13 = v12 * v10;
+}}}}                        (ii) baseline MLIR                                                                 %0 = affine.load %C[%i + 1, %j] G                                                      float v14 = v13 + v11;
+                                                                                                               %1 = mulf %beta, %0                                                                    v3[v5][v6] = v14;
+                Pii➔iii: loop transfroms                                                                       %2 = affine.load %A[%i + 1, %k]                                                       }
+                                                                                                               %3 = affine.load %A[%j, %k]         E                                                 if ((v5 - v6 + 1) >= 0) {
+func @syrk(%alpha, %beta, %A, %C) { f                                                                                                                                                                 float v15 = v3[(v5 + 1)][v6];
+ affine.for %k = 0 to 8 { B                                                                                    ... ...                                                                                float v16 = v1 * v15;
+                                                                                ➔
+
+
+
+
+                                                                                                                                                                               ➔
+  affine.for %i = 0 to 16 step 2 { D                                                                                                                                                                  float v17 = v2[(v5 + 1)][v4];
+   affine.for %j = 0 to 16 {                                                                                   affine.store %7, %C[%i + 1, %j]                                                        float v18 = v2[v6][v4];
+    affine.for %ii = (%i) to (%i + 2) { e                                                                     }
+     affine.if (%ii - %j >= 0) { C                                                                           } {flatten = false, pipeline = true} n                                                   ... ...
+      %0 = affine.load %C[%ii, %j] g                                                                        } {flatten = true, pipeline = false}
+      %1 = mulf %beta, %0                                                                                  } {flatten = true, pipeline = false}                                                       v3[(v5 + 1)][v6] = v22;
+      affine.if (%k == 0) {                   A                                                           }                                                                                      }}}}}
+        affine.store %1, %C[%ii, %j] h                                                                                           (iv) directive-opted MLIR                                                                (v) synthesizable C++
+       }
+      %2 = affine.load %A[%ii, %k]
+      %3 = affine.load %A[%j, %k]                                                                         Pi➔ii: scalehls-clang | scalehls-opt -raise-scf-to-affine
+      %4 = affine.load %C[%ii, %j] h                                                                      Pii➔iii: scalehls-opt -affine-loop-perfection -remove-variable-bound -affine-loop-order-opt
+      %5 = mulf %alpha, %2                                                                                         -partial-affine-loop-tile
+      %6 = mulf %5, %3
+      %7 = addf %6, %4                                                                                    Piii➔iv: scalehls-opt -legalize-to-hlscpp -loop-pipelining -canonicalize -simplify-affine-if
+      affine.store %7, %C[%ii, %j]                                                                                -affine-store-forward -simplify-memref-access -array-partition -cse
+}}}}}}                     (iii) loop-opted MLIR                                                          Piv➔v: scalehls-translate -emit-hlscpp
+
+
+
+Figure 5. An SYRK computation kernel example. scalehls-clang compiles C program into the MLIR framework. scalehls-opt is the command
+line tool for conducting all conversion, transform, and analysis passes of ScaleHLS, while scalehls-translate is for the MLIR to C/C++ translation.
+Some operation attributes or types are omitted for simplicity.
+
+
+tives to further improve the design quality. The effect of the                                                                       The -function-pipelining pass uses the same
+discussed passes are showcased in the Piii→iv transforma-                                                                         mechanism to legalize the targeted function before setting
+tion of Fig. 5.                                                                                                                   the function pipeline directive. Both the loop and function
+                                                                                                                                  pipelining will recognize and diagnose illegal transform
+   1) Function and Loop Pipelining: A legal pipeline                                                                              targets to avoid unpredictable compilation and allow speci-
+directive allows no hierarchy in the target function or                                                                           fying the targeted II for exploring the tradeoff design space
+loop, thus all the sub-loops must be fully unrolled and                                                                           between throughput and resource utilization.
+all the sub-functions should be also pipelined [42]. The                                                                             2) Array Partition: ScaleHLS enhances the method pro-
+-loop-pipelining pass first attempts to legalize the                                                                              posed in [19] to automatically detect the memory access
+targeted loop by fully unrolling all contained loops and                                                                          pattern of a program and apply the suitable array partition
+pipelining all sub-functions. If the legalization succeeds,                                                                       factor and fashion to each dimension of each array. The array
+loop pipeline directive is applied to the target loop with                                                                        partition metric P of the d-th dimension of the i-th array
+the specified II. In the SYRK example, loop pipelining is                                                                         can be represented with:
+applied to the %j-loop and thus the contained %ii-loop                                                                                                                        Accessesi
+(5 e ) is fully unrolled and the duplicated loop body after                                                                                        Pi,d =                                          ,                                         (1)
+                                                                                                                                                                      max(indexm          n
+                                                                                                                                                                               i,d − indexi,d + 1)
+loop unrolling is shown in 5 E . The %j-loop is annotated                                                                                                                       m,n
+
+as pipeline and all outer perfectly nested loops, %k and                                                                           where Accessesi is the number of unique memory accesses
+%i-loop, are annotated as flatten.                                                                                                in the targeted MLIR blocks, indexm             n
+                                                                                                                                                                     i,d and indexi,d are the
+                                       Pareto Point                                                            Pareto Point
+             104                       Non-Pareto Point                           40                           Non-Pareto Point   analytical model-based QoR estimator for exploring the
+
+
+
+
+                                                          Principal Component 1
+                                                                                  20                                              design space.
+DSP Number
+
+
+
+
+             103
+                                                                                  0                                                  1) QoR Estimation: The RTL generation downstream
+             102                                                                  -20                                             tools, such as Vivado HLS, can take minutes to hours to
+                                                                                  -40                                             complete the compilation and to report the synthesis results,
+             101
+                   102   103             104                                            -20     0        20    40      60
+                                                                                                                                  which (1) limits the total number of design points that can be
+                         Latency (Cycle)                                                      Principal Component 0
+                                                                                                                                  evaluated during DSE, thus results in sub-optimal solutions
+                                                                                                                                  and (2) significantly increases the DSE time to up to tens
+Figure 6. Design space profiling of a GEMM kernel. (a) the latency-area
+space; (b) PCA of the multi-dimensional design space.                                                                             of hours. To solve these problems and rapidly evaluate the
+                                                                                                                                  design points found by the DSE engine, we develop a QoR
+                                                                                                                                  estimator to estimate the latency and resource utilization of
+indices of the m-th and n-th memory access operations. Note                                                                       the HLS designs. We adopt an ALAP (as late as possible)
+that m and n can be any two different memory accesses.                                                                            algorithm to schedule each MLIR block in the design. The
+The -array-partition pass applies cyclic and block                                                                                memory ports are considered as non-shareable resources
+partitions to the d-th dimension of the i-th array when                                                                           and constrained in the scheduling except between two or
+Pi,d >= 1 and Pi,d < 1, respectively, with the partition                                                                          more memory read operations with identical address indices.
+factor set to Accessesi . Taking the first dimension of the                                                                       The dependencies between operations are extracted through
+%C-array (5 F ) as example, the index distance between the                                                                        define-use and memory dependency analysis, where function
+only two memory accesses (5 G ) is (%i + 1) − %i + 1 = 2.                                                                         calls and loops are viewed as nodes in the dependency graph.
+Therefore, we have P = 1 and the applied partition fashion                                                                        By accurately modeling the latency and resource utilization,
+is cyclic, which is encoded into the affine map of %C-array.                                                                      ScaleHLS can estimate the effect of design transforms
+   As instantiated arrays can be accessed by sub-functions,                                                                       in the early stage of compilation, which makes the HLS
+an inter-procedural analysis is conducted to ensure: (1) the                                                                      optimizations more predictable.
+array partition directives are applied in the correct function                                                                       2) DSE Algorithm: The target of the DSE engine is to
+scopes; (2) the globally optimal partition strategies are se-                                                                     search for the Pareto frontier of the latency-area tradeoff
+lected. The array partitioning process can also be guided by                                                                      space. By tuning the parameters of the transform passes
+specifying the partition factors of each array which appears                                                                      shown in Tab. II, we can construct a multi-dimensional
+in the function through the part-factors parameter.                                                                               design space for each input HLS design. Although the
+                                                                                                                                  proposed QoR estimator can rapidly map a design point dis-
+D. IR Redundancy Elimination
+                                                                                                                                  covered in the multi-dimensional design space to the latency-
+   In addition to the graph, loop, and directive trans-                                                                           area space, the powerful ScaleHLS transform passes can
+forms, ScaleHLS adopts the methodology described in [46]                                                                          easily generate millions of design points, making exhaustive
+and provides multiple passes to remove the redundant                                                                              search impossible. The design space profiling of a GEMM
+operations in the IR. The -simplify-affine-if                                                                                     (general matrix multiply) kernel [41] is shown in Fig. 6,
+pass eliminates dead branches of affine.if opera-                                                                                 where we employ principle component analysis (PCA) for
+tions by detecting always-true/false conditions using affine                                                                      dimensionality reduction and exploratory analysis. We can
+analysis. The -affine-store-forward pass elimi-                                                                                   observe that the Pareto points (deep blue) in the latency-
+nates redundant memory access operations and unused                                                                               area space are clustered in the PCA space. For instance, if
+memory instances through store-to-load forwarding. The                                                                            pipeline II = 2 is a Pareto point for a nested loop, there is
+-simplify-memref-access pass folds identical mem-                                                                                 a high possibility that its neighbors (e.g., pipeline II = 3)
+ory access operations if no dependency conflict exists. In the                                                                    are also Pareto points with different latency-area tradeoffs.
+SYRK example, the memory access operations (5 h ) are                                                                             Based on this observation, we design a 5-step neighbor-
+eliminated and the IR is transformed to 5 H . ScaleHLS also                                                                       traversing algorithm to explore the design space.
+exploits MLIR built-in passes, such as -canonicalize                                                                                 In Step1 Initial Sampling, we randomly sample the
+and -cse (common subexpression elimination) [34], to                                                                              whole design space and evaluate the latency and resource
+eliminate the redundancies in the IR and further optimize                                                                         utilization of each sampled design point using the QoR
+the quality of the HLS design.                                                                                                    estimator. Then, the initial Pareto frontier is extracted from
+                                                                                                                                  all sampled points. In Step2 Point Proposal, we randomly
+E. Automatic Design Space Exploration                                                                                             select a design point in the current Pareto frontier and
+  On top of the representation and optimization of                                                                                propose its closest neighbor as the new point to evaluate.
+ScaleHLS, we can construct a multi-dimensional design                                                                             This point proposal method can effectively inherit beneficial
+space, where each dimension corresponds to the on/off or                                                                          optimization parameters from evaluated design points. In
+a tunable parameter of a transform pass. In this section,                                                                         Step3 Point Evaluation, we call the QoR estimator to
+we propose an automated DSE engine assisted with an                                                                               evaluate the new design point proposed by Step2. The
+current Pareto frontier is then updated if any point in the       code for generating the RTL code. The Piv→v transformation
+current frontier is dominated by the new design point. In         of Fig. 5 shows the MLIR to C++ emission of the SYRK
+Step4 Frontier Evolution, we repeat Step2 and Step3               example. The HLS C/C++ emitter of ScaleHLS requires the
+until no eligible neighbor can be found or meeting the            control flow to be represented by affine or scf oper-
+early-termination criteria (e.g., maximum iteration number).      ations. Then, it can directly translate affine/scf.for
+In this procedure, the discovered Pareto frontier evolves         and if operations to the for and if statements in C/C++.
+in each iteration and progressively approaches the ”real”         The array partition, resource, and interface information is
+Pareto frontier. In Step5 Design Finalization, we sort the        decoded from the type of memories (5 m ) and emitted as
+discovered Pareto points in ascending order of latency and        pragma directives (5 M ). Meanwhile, the applied HLS-
+then select the first point meeting the resource constraints      specific optimizations represented as attributes (5 n ) are also
+as the final solution. The finalized design is emitted as         parsed by the emitter accordingly and inserted into the corre-
+synthesizable C++ code. This DSE algorithm is implemented         sponding code region. Notably, to ensure the synthesizability
+as an MLIR transform pass called -dse which can be                of the generated C/C++, the emitter always converts returned
+applied on the input HLS designs without any manual               values to input pointers.
+efforts. The evaluation of the DSE engine is performed in
+Section VII. Note that given the HLS transform and analysis                     VII. E XPERIMENTAL R ESULTS
+library of ScaleHLS, the DSE engine is extensible to support
+                                                                     To evaluate the ScaleHLS compilation framework, we
+different optimization algorithms.
+                                                                  conduct comprehensive experiments and ablation studies in
+             VI. E ND - TO -E ND I NTEGRATION                     this section. Xilinx Vivado HLS 2019.1 is adopted for gen-
+A. HLS C Front-end                                                erating RTL code. All reported performances and resources
+                                                                  utilization are collected from the synthesis results reported
+   The C front-end takes synthesizable HLS C code and             by Vivado HLS.
+emits the corresponding MLIR in the scf dialect. The scf
+dialect provides an abstraction for static control flow and       A. Large-Scale Computation Kernels
+has a similar set of operations to statements in C, which
+reduces the analysis process in the front-end. For instance,         1) Automatic DSE results: We evaluate the DSE en-
+a for loop can be directly translated to an scf.for               gine on six different computation kernels (BICG, GEMM,
+operation. The output in the scf dialect is then raised           GESUMMV, SYR2K, SYRK, and TRMM) picked from
+into the affine dialect using an ScaleHLS pass called             PolyBench-C [48] with a problem size of 4096. The target
+-raise-scf-to-affine. This pass checks whether an                 platform is Xilinx XC7Z020 FPGA, which is an edge FPGA
+scf.for operation is an affine loop and translates it into an     with 4.9 Mb memories, 220 DSPs, and 53,200 LUTs. The
+affine.for operation if it is. Otherwise, the loop remains        resource constraints and non-optimized computation kernels
+as an scf.for operation. Also, the MLIR pass raises each          written in C are passed into the DSE engine, which is then
+memory statement to an affine operation if its address            launched to search for the optimized solutions. Finally, the
+indices have affine formats. The Pi→ii transformation of          generated designs are evaluated and the results are shown
+Fig. 5 shows the procedure of parsing HLS C codes into            in Tab. III. Among all six benchmarks, a speedup ranging
+the MLIR framework.                                               from 41.7× to 768.1× is obtained compared to the base-
+   MLIR has its unique memory and indexing types. First,          line design, which is the original computation kernel from
+the memory type memref is a set of exclusive pointers             PolyBench-C without the optimization of DSE or manual
+to the memory and size parameters of the memory [33].             code rewriting. Tab. III also lists the parameters selected by
+The memref type solves delinearization problem of para-           DSE for each transform pass. Notably, in the procedure of
+metrically sized arrays, which was not well-supported in          loop tiling, all generated intra-loops are absorbed into the
+LLVM [47]. The translation to memref is simplified in our         innermost loop region and fully unrolled for increasing the
+front-end because common HLS tools, such as Vivado HLS,           computation parallelism.
+only accepts a subset of C [42]. For instance, all the arrays        After studying the solutions discovered by the DSE en-
+have to have fixed sizes. These types are directly translated     gine, we find the performance gains come from multiple
+to fixed-size memref types. A pointer that points to a scalar     sources: (1) loop perfectization and variable loop bound
+has a 1 × 1 memref type in MLIR. If an unsupported struct         removal regularize the target loop bands and enable the
+such as pointer to pointer is found, the input code is rejected   subsequent optimizations; (2) loop permutation alleviates
+by the C front-end.                                               (or eliminates) the impact of memory dependencies and im-
+                                                                  proves the achievable pipeline II by reducing the distance of
+B. HLS C/C++ Code Emission                                        loop-carried dependencies; (3) the computation parallelism
+   After the completion of all conversions and optimizations,     and resource utilization are increased through loop tiling
+the structured IR can be emitted as synthesizable C/C++           and intra-tile loop unrolling; (4) loop pipelining is applied
+                                                                  Table III
+                                             DSE RESULTS OF LARGE - SCALE COMPUTATION KERNELS .
+
+    Kernel        Prob. Size    Speedup     LP     RVB       Perm. Map     Tiling Sizes    Pipeline II              Array Partition Factors
+   BICG             4096         41.7×      No      No         [1, 0]         [16, 8]          43             A:[8, 16], s:[16], q:[8], p:[16], r:[8]
+  GEMM              4096         768.1×     Yes     No        [1, 2, 0]     [8, 1, 16]         3                 C:[1, 16], A:[1, 8], B:[8, 16]
+ GESUMMV            4096         199.1×     Yes     No         [1, 0]         [8, 16]          9          A:[16, 8], B:[16, 8], tmp:[16], x:[8], y:[16]
+  SYR2K             4096         384.0×     Yes     Yes       [1, 2, 0]      [8, 4, 4]         8                  C:[4, 4], A:[4, 8], B:[4, 8]
+   SYRK             4096         384.1×     Yes     Yes       [1, 2, 0]     [64, 1, 1]         3                      C:[1, 1], A:[1, 64]
+  TRMM              4096         590.9×     Yes     Yes       [1, 2, 0]     [4, 4, 32]         13                     A:[4, 4], B:[4, 32]
+ The data types of all kernels are 32-bits floating-points. Speedup is with respect to the baseline designs from PolyBench-C without the optimization of
+ DSE. LP and RVB denote Loop Perfectization and Remove Variable Bound, respectively. In the Loop Order Optimization, the i-th loop in the loop nest
+ is permuted to location P ermM ap[i], where locations are from the outermost loop to inner.
+
+
+
+
+                                                                                                                                        Problem Size
+
+
+
+Figure 7. Scalability study of computation kernels. The problem sizes of computation kernels are scaled from 32 to 4096 and the DSE engine is launched
+to search for the optimized solutions under each problem size.
+
+                         Table IV
+  C ASE STUDY OF GEMM KERNEL WITH A PROBLEM SIZE OF 4096.                     FPGA by assuming all DSPs on chip run without any
+                                                                              stall and the kernel can be perfectly parallelized. The case
+         Design                Cycles      Speedup        DSP (Util. %)       study results are shown in Tab. IV. We can observe that
+    Unoptimized            1.237 × 1012      1.0×           5 (2.3%)          the HLS design generated by our DSE achieves 0.97× of
+  DSE Optimized            1.610 × 109      768.1×        217 (98.6%)         the theoretical bound and is around 1.67× better than the
+ Manually Optimized        2.684 × 109      460.9×        220 (100.0%)
+ Theoretical Bound         1.562 × 109      791.9×        220 (100.0%)        manually optimized HLS design. Note that the DSE only
+                                                                              takes minutes to find the design, while the manual design
+                                                                              takes us about 10 hours to finish.
+and the target II is fine-tuned to tradeoff between resource-                    2) Comparison with Previous Works: Previous ef-
+sharing and throughput while accommodating the resource                       forts [17]–[19] also investigate automatic DSE methods to
+constraints; (5) array partitioning strategies are automatically              optimize computation kernel level algorithms. However, they
+selected to match the memory access patterns after loop                       only support directive optimizations, thus are difficult to
+transformations. The BICG benchmark cannot benefit from                       comprehensively explore the design space and find reason-
+loop permutation because every loop in the loop nests                         able design points when the problem sizes are large. For
+is associated with critical loop-carried dependency which                     example, on the six scaled-up benchmarks shown in Tab. III,
+prevents the DSE engine to effectively reduce the pipeline                    the open-sourced framework [19] either generates solutions
+II. However, the DSE engine still discovers a reasonable                      that cannot be synthesized by Vivado HLS or takes an
+solution for the BICG benchmark and achieves a 41.7×                          unreasonable long time on exploring the large design spaces.
+speedup through increasing the computation parallelism.                       Meanwhile, as previous DSE efforts do not support the
+Benchmarks except BICG benefit from all speedup sources                       transform and analysis library featured by ScaleHLS, they
+above, and achieve significant performance improvements                       still rely on human to provide optimization hints or rewrite
+under the constrained on-chip resources available on the                      the code before launching the DSE, leading to low-efficient
+edge FPGA platform.                                                           and partially-automated compilation flows. Our multi-level
+   To better understand the quality of solutions found by                     representation and automated optimization enable ScaleHLS
+the DSE, we perform a case study on the GEMM kernel.                          to find previously unachievable design points, explore a
+We manually implement an HLS design on the same FPGA                          more comprehensive design space, and directly generate
+platform using a rich set of directives as well as code-                      synthesizable HLS designs.
+rewriting driven by human design experience and expertise.                      3) Scalability Study: To understand the performance of
+We also calculate the best achievable latency on the targeted                 our framework on different problem sizes, we scale the
+                                                                    Table V
+                                             O PTIMIZATION RESULTS OF REPRESENTATIVE DNN MODELS .
+
+                                    Runtime        Memory             DSP                LUT            Our DSP Effi.        DSP Effi. of
+          Model        Speedup
+                                    (seconds)   (SLR Util. %)     (SLR Util. %)      (SLR Util. %)     (OP/Cycle/DSP)       TVM-VTA [49]
+        ResNet-18      3825.0×        60.8      91.7Mb (79.5%)     1326 (58.2%)     157902 (40.1%)           1.343                    0.344
+         VGG-16        1505.3×        37.3      46.7Mb (40.5%)     878 (38.5%)       88108 (22.4%)           0.744                    0.296
+        MobileNet      1509.0×        38.1      79.4Mb (68.9%)     1774 (77.8%)     138060 (35.0%)           0.791                    0.468
+        Speedup is with respect to the baseline designs compiled from PyTorch by ScaleHLS but without the multi-level optimization.
+
+
+
+
+                    (a) ResNet-18                                    (b) VGG-16                                       (c) MobileNet
+
+
+Figure 8. Ablation study of DNN models. D, L{n}, and G{n} denote directive, loop, and graph optimizations, respectively. Larger n indicates larger
+loop unrolling factor and finer dataflow granularity for loop and graph optimizations, respectively.
+
+
+problem sizes of the six benchmarks from 32 to 4096 and                      LUTs on each SLR. The PyTorch [38] implementations
+launch the DSE engine to search for the optimized solution                   are parsed into ScaleHLS and optimized using the pro-
+under each setting. Fig. 7 shows the experimental results. We                posed multi-level optimization methodology. Graph, loop,
+can observe that for BICG, GEMM, SYR2K, and SYRK                             and directive optimization passes are applied sequentially to
+benchmarks, the DSE engine can achieve stable speedup                        improve the design quality at the corresponding IR level. The
+under all problem sizes. For GESUMMV and TRMM, the                           experimental results are shown in Tab. V. We can observe
+speedups for small problem sizes are lower because the small                 that by combining three levels of optimization, the generated
+design space prevents the DSE engine from fully utilizing                    HLS designs achieve significant speedups ranging from
+the available on-chip resources. Overall, our framework                      1505.3× to 3825.0× on the metric of throughput compared
+shows a strong scalability and can effectively optimize                      to the baseline designs, which are compiled from PyTorch
+computation kernel level algorithms on a wide range of                       to HLS C/C++ through ScaleHLS but without the multi-
+problem sizes.                                                               level optimization applied. Notably, as shown in Tab. V,
+                                                                             ScaleHLS only consumes 37.3 to 60.8 seconds to optimize
+B. Large and Complicated Algorithms                                          the large HLS designs with a single line of command,
+   1) Optimization Results: We experiment the ability of                     which demonstrates the efficiency and scalability of our
+handling large and complicated HLS designs of ScaleHLS                       optimization methodology. The runtime is collected by using
+by evaluating three representative DNN (deep neural net-                     -pass-timing, a built-in statistic pass provided by the
+works) models for the CIFAR-10 [50] image classification                     MLIR framework.
+task, ResNet-18 [51], VGG-16 [52], and MobileNet [53].                          2) Comparison with Previous Works: To the best of our
+These DNN models are constructed with a large number                         knowledge, ScaleHLS is the first general-purpose HLS flow
+of different hidden layers and have sophisticated inter-layer                which can optimize and generate ResNet-18 level DNN
+dependencies. The target platform is one SLR (super logic                    accelerators without human-designed IPs or templates. Pre-
+region) of Xilinx VU9P FPGA which is a large FPGA                            vious HLS optimization flows [17]–[19] focus on small-scale
+containing 115.3 Mb memories, 2280 DSPs and 394,080                          algorithms, while compilation flows dedicated for DNNs rely
+on pre-defined IP libraries [49], [54], [55] or parameterized   ScaleHLS is an open-source project and we hope ScaleHLS
+templates [56], [57] to generate the accelerator, which can     could become an advanced open infrastructure of new HLS
+not be generalized to applications other than DNNs. To          research in the future and boost the innovation in this area
+better understand the optimization results of DNN models,       to face new challenges.
+we compare the DSP efficiency with TVM-VTA [49], a                 ScaleHLS leaves several directions for future works: (1)
+widely accepted DNN acceleration framework written in           IP integration. The graph-level IR of ScaleHLS opens the
+HLS. DSP efficiency is a common metric for comparing the        opportunity to integrate existing hardware IPs into the com-
+efficiency of DNN accelerators across different platforms,      pilation flow, making the integration and optimization of IPs
+which can be calculated as:                                     an interesting research direction. (2) DSE algorithms. The
+                                                                transform and analysis library provided by ScaleHLS en-
+                                OP/s
+              Ef f iDSP =                                 (2)   ables a great opportunity to further investigate the optimiza-
+                            N umDSP × F req
+                                                                tion algorithms for the multi-dimensional DSE problem of
+                                                                HLS. (3) Machine-learning based QoR estimation. Machine-
+   As shown in Tab. V, ScaleHLS reaches a better DSP            learning methods can potentially capture more features from
+efficiency, while saves hundreds of human hours for design-     the hierarchical IR of ScaleHLS, thereby generating better
+ing the dedicated hardware IPs. These experimental results      estimation results than the analytical model-based methods.
+demonstrate that ScaleHLS can achieve fruitful productivity     (4) RTL code generation within MLIR. Currently ScaleHLS
+improvement on large and complicated algorithms.                leverages external HLS tools for generating the RTL code.
+   3) Ablation Study: To quantify the speedup contributed       However, a direct RTL code generation within MLIR can
+by each of the three optimizations (directive, loop, and        keep more information from the higher level IR and exploit
+graph), we perform an ablation study shown in Fig. 8.           the RTL-level representation and optimization (CIRCT [58])
+We can observe that the directive (D), loop (L7), and           to further improve the quality of the accelerator designs.
+graph (G7) optimizations contribute 1.8×, 130.9×, and
+10.3× average speedups on the three DNN benchmarks,                                ACKNOWLEDGEMENTS
+respectively, demonstrating the effectiveness of our multi-        We thank Eric Cheng of Laboratory for Physical Sci-
+level optimization methodology. Note that because the effect    ences (LPS) and Samuel Bayliss of Xilinx for insightful
+of array partitioning is larger as the loop unrolling factors   discussions. This work is supported in part by Xilinx Center
+increase, the actual speedup of directive optimizations are     of Excellence at UIUC, Xilinx Adaptive Compute Cluster
+larger than 1.8× when combining with loop optimizations.        (XACC) initiative, and BAH HT 15-1158 contract.
+ScaleHLS allows to tune the optimization level n between
+                                                                                         R EFERENCES
+1 to 7 for loop and graph optimizations, which enables
+to explore the tradeoff space between area and speedup.          [1] K. Rupnow, Y. Liang, Y. Li, and D. Chen, “A study of high-
+Larger n indicates larger loop unrolling factor and finer            level synthesis: Promises and challenges,” in 2011 9th IEEE
+                                                                     International Conference on ASIC. IEEE, 2011, pp. 1102–
+dataflow granularity for loop and graph optimizations, re-           1105.
+spectively, leading to higher throughput and more on-chip
+resources utilization. By comparing the speedup achieved by      [2] R. Kastner, J. Matai, and S. Neuendorffer, “Parallel Program-
+G1 + L7 + D and G7 + L7 + D, we can observe that the                 ming for FPGAs,” ArXiv e-prints, May 2018.
+speedup margin between G1 and G7 is 2.1× on average.
+                                                                 [3] Y. Chen, J. He, X. Zhang, C. Hao, and D. Chen, “Cloud-
+Similarly, the speedup margin between L1 and L7 is 64.0×             dnn: An open framework for mapping dnn models to cloud
+on average.                                                          fpgas,” in Proceedings of the 2019 ACM/SIGDA international
+                                                                     symposium on field-programmable gate arrays, 2019, pp. 73–
+                   VIII. C ONCLUSION                                 82.
+   This paper presents ScaleHLS, an MLIR-based HLS com-          [4] X. Zhang, H. Lu, C. Hao, J. Li, B. Cheng, Y. Li, K. Rupnow,
+pilation flow, which features multi-level representation and         J. Xiong, T. Huang, H. Shi et al., “Skynet: a hardware-
+optimization of HLS designs and supports a transform and             efficient method for object detection and tracking on embed-
+analysis library dedicated for HLS. ScaleHLS enables an              ded systems,” arXiv preprint arXiv:1909.09709, 2019.
+end-to-end compilation pipeline by providing an HLS C            [5] D. Chen, J. Cong, S. Gurumani, W.-m. Hwu, K. Rupnow,
+front-end and a C/C++ emission back-end. An automated                and Z. Zhang, “Platform choices and design demands for
+and extensible DSE engine is developed to search for                 iot platforms: cost, power, and performance tradeoffs,” IET
+optimized solutions in the multi-dimensional design spaces.          Cyber-Physical Systems: Theory & Applications, vol. 1, no. 1,
+Experimental results demonstrate that ScaleHLS has strong            pp. 70–77, 2016.
+scalability to optimize large-scale and sophisticated HLS        [6] Z. Zhang, D. Chen, S. Dai, and K. Campbell, “High-level
+designs and achieves significant performance and produc-             synthesis for low-power design,” IPSJ Transactions on System
+tivity improvements on a set of benchmarks. In addition,             LSI Design Methodology, vol. 8, pp. 12–25, 2015.
+ [7] X. Zhang, A. Ramachandran, C. Zhuge, D. He, W. Zuo,              [19] J. Zhao, L. Feng, S. Sinha, W. Zhang, Y. Liang, and
+     Z. Cheng, K. Rupnow, and D. Chen, “Machine learning on                B. He, “Comba: A comprehensive model-based analysis
+     fpgas to face the iot revolution,” in 2017 IEEE/ACM Inter-            framework for high level synthesis of real applications,”
+     national Conference on Computer-Aided Design (ICCAD).                 in 2017 IEEE/ACM International Conference on Computer-
+     IEEE, 2017, pp. 894–901.                                              Aided Design (ICCAD). IEEE, 2017, pp. 430–437.
+
+ [8] X. Liu, Y. Chen, T. Nguyen, S. Gurumani, K. Rupnow, and          [20] W. Zuo, L.-N. Pouchet, A. Ayupov, T. Kim, C.-W. Lin,
+     D. Chen, “High level synthesis of complex applications: An h.         S. Shiraishi, and D. Chen, “Accurate high-level modeling
+     264 video decoder,” in Proceedings of the 2016 ACM/SIGDA              and automated hardware/software co-design for effective soc
+     International Symposium on Field-Programmable Gate Ar-                design space exploration,” in Proceedings of the 54th Annual
+     rays, 2016, pp. 224–233.                                              Design Automation Conference 2017, 2017, pp. 1–6.
+
+ [9] A. Papakonstantinou, K. Gururaj, J. A. Stratton, D. Chen,        [21] S. Wang, Y. Liang, and W. Zhang, “Flexcl: An analytical per-
+     J. Cong, and W.-M. W. Hwu, “Fcuda: Enabling efficient                 formance model for opencl workloads on flexible fpgas,” in
+     compilation of cuda kernels onto fpgas,” in 2009 IEEE 7th             2017 54th ACM/EDAC/IEEE Design Automation Conference
+     Symposium on Application Specific Processors. IEEE, 2009,             (DAC). IEEE, 2017, pp. 1–6.
+     pp. 35–42.
+                                                                      [22] K. O’Neal, M. Liu, H. Tang, A. Kalantar, K. DeRenard, and
+[10] A. Papakonstantinou, Y. Liang, J. A. Stratton, K. Gururaj,            P. Brisk, “Hlspredict: Cross platform performance prediction
+     D. Chen, W.-M. W. Hwu, and J. Cong, “Multilevel granularity           for fpga high-level synthesis,” in 2018 IEEE/ACM Inter-
+     parallelism synthesis on fpgas,” in 2011 IEEE 19th Annual             national Conference on Computer-Aided Design (ICCAD).
+     International Symposium on Field-Programmable Custom                  IEEE, 2018, pp. 1–8.
+     Computing Machines. IEEE, 2011, pp. 178–185.
+                                                                      [23] S. Dai, Y. Zhou, H. Zhang, E. Ustun, E. F. Young,
+[11] J. Cong, B. Liu, S. Neuendorffer, J. Noguera, K. Vissers, and         and Z. Zhang, “Fast and accurate estimation of quality
+     Z. Zhang, “High-level synthesis for FPGAs: From prototyp-             of results in high-level synthesis with machine learning,”
+     ing to deployment,” IEEE Transactions on Computer-Aided               in 2018 IEEE 26th Annual International Symposium on
+     Design of Integrated Circuits and Systems, vol. 30, no. 4, pp.        Field-Programmable Custom Computing Machines (FCCM).
+     473–491, 2011.                                                        IEEE, 2018, pp. 129–132.
+
+[12] B. C. Schafer and Z. Wang, “High-level synthesis design          [24] H. M. Makrani, F. Farahmand, H. Sayadi, S. Bondi, S. M. P.
+     space exploration: Past, present, and future,” IEEE Transac-          Dinakarrao, H. Homayoun, and S. Rafatirad, “Pyramid: Ma-
+     tions on Computer-Aided Design of Integrated Circuits and             chine learning framework to estimate the optimal timing and
+     Systems, vol. 39, no. 10, pp. 2628–2639, 2019.                        resource usage of a high-level synthesis design,” in 2019 29th
+                                                                           International Conference on Field Programmable Logic and
+[13] A. Sohrabizadeh, C. H. Yu, M. Gao, and J. Cong, “Autodse:             Applications (FPL). IEEE, 2019, pp. 397–403.
+     Enabling software programmers design efficient fpga accel-
+     erators,” arXiv preprint arXiv:2009.14381, 2020.                 [25] N. Wu, Y. Xie, and C. Hao, “Ironman: Gnn-assisted design
+                                                                           space exploration in high-level synthesis via reinforcement
+[14] B. C. Schafer, T. Takenaka, and K. Wakabayashi, “Adaptive             learning,” arXiv preprint arXiv:2102.08138, 2021.
+     simulated annealer for high level synthesis design space ex-
+     ploration,” in 2009 International Symposium on VLSI Design,      [26] K. Shagrithaya, K. Kepa, and P. Athanas, “Enabling devel-
+     Automation and Test. IEEE, 2009, pp. 106–109.                         opment of opencl applications on fpga platforms,” in 2013
+                                                                           IEEE 24th International Conference on Application-Specific
+[15] A. Cilardo and L. Gallo, “Interplay of loop unrolling and             Systems, Architectures and Processors. IEEE, 2013, pp. 26–
+     multidimensional memory partitioning in hls,” in 2015 De-             30.
+     sign, Automation & Test in Europe Conference & Exhibition
+     (DATE). IEEE, 2015, pp. 163–168.                                 [27] S. Lee, J. Kim, and J. S. Vetter, “Openacc to fpga: A
+                                                                           framework for directive-based high-performance reconfig-
+[16] L. Ferretti, G. Ansaloni, and L. Pozzi, “Lattice-traversing           urable computing,” in 2016 IEEE International Parallel and
+     design space exploration for high level synthesis,” in 2018           Distributed Processing Symposium (IPDPS). IEEE, 2016,
+     IEEE 36th International Conference on Computer Design                 pp. 544–554.
+     (ICCD). IEEE, 2018, pp. 210–217.
+                                                                      [28] J. Nickolls, I. Buck, M. Garland, and K. Skadron, “Scalable
+[17] W. Zuo, W. Kemmerer, J. B. Lim, L.-N. Pouchet, A. Ayupov,             parallel programming with cuda: Is cuda the parallel program-
+     T. Kim, K. Han, and D. Chen, “A polyhedral-based systemc              ming model that application developers have been waiting
+     modeling and generation framework for effective low-power             for?” Queue, vol. 6, no. 2, pp. 40–53, 2008.
+     design space exploration,” in 2015 IEEE/ACM International
+     Conference on Computer-Aided Design (ICCAD). IEEE,               [29] C. Lattner, “Llvm and clang: Next generation compiler tech-
+     2015, pp. 357–364.                                                    nology,” in The BSD conference, vol. 5, 2008.
+
+[18] G. Zhong, A. Prakash, Y. Liang, T. Mitra, and S. Niar, “Lin-     [30] C. Lattner and V. Adve, “Llvm: A compilation framework for
+     analyzer: a high-level performance analysis tool for fpga-            lifelong program analysis & transformation,” in International
+     based accelerators,” in 2016 53nd ACM/EDAC/IEEE Design                Symposium on Code Generation and Optimization, 2004.
+     Automation Conference (DAC). IEEE, 2016, pp. 1–6.                     CGO 2004. IEEE, 2004, pp. 75–86.
+[31] C. Dave, H. Bae, S.-J. Min, S. Lee, R. Eigenmann, and             [45] D. Voitsechov and Y. Etsion, “Single-graph multiple flows:
+     S. Midkiff, “Cetus: A source-to-source compiler infrastructure         Energy efficient design alternative for gpgpus,” ACM
+     for multicores,” Computer, vol. 42, no. 12, pp. 36–42, 2009.           SIGARCH computer architecture news, vol. 42, no. 3, pp.
+                                                                            205–216, 2014.
+[32] S. Lee and J. S. Vetter, “Openarc: Open accelerator research
+     compiler for directive-based, efficient heterogeneous comput-     [46] A. V. Aho, R. Sethi, and J. D. Ullman, “Compilers, principles,
+     ing,” in Proceedings of the 23rd international symposium on            techniques,” Addison wesley, vol. 7, no. 8, p. 9, 1986.
+     High-performance parallel and distributed computing, 2014,
+     pp. 115–120.                                                      [47] T. Grosser, J. Ramanujam, L.-N. Pouchet, P. Sadayappan, and
+                                                                            S. Pop, “Optimistic delinearization of parametrically sized
+[33] C. Lattner, J. Pienaar, M. Amini, U. Bondhugula, R. Rid-               arrays,” in Proceedings of the 29th ACM on International
+     dle, A. Cohen, T. Shpeisman, A. Davis, N. Vasilache, and               Conference on Supercomputing, 2015, pp. 351–360.
+     O. Zinenko, “Mlir: A compiler infrastructure for the end of
+     moore’s law,” arXiv preprint arXiv:2002.11054, 2020.              [48] L.-N. Pouchet et al., “Polybench: The polyhedral bench-
+                                                                            mark suite,” https://www.cs.colostate.edu/∼pouchet/software/
+[34] M. contributors, “Mlir: Multi-level intermediate represen-             polybench/, 2012.
+     tation,” https://github.com/llvm/llvm-project/tree/main/mlir,
+     2021.                                                             [49] T. Moreau, T. Chen, Z. Jiang, L. Ceze, C. Guestrin, and
+                                                                            A. Krishnamurthy, “Vta: an open hardware-software stack for
+                                                                            deep learning,” arXiv preprint arXiv:1807.04188, 2018.
+[35] R. Cytron, J. Ferrante, B. K. Rosen, M. N. Wegman, and
+     F. K. Zadeck, “Efficiently computing static single assignment
+                                                                       [50] A. Krizhevsky, G. Hinton et al., “Learning multiple layers of
+     form and the control dependence graph,” ACM Transactions
+                                                                            features from tiny images,” 2009.
+     on Programming Languages and Systems (TOPLAS), vol. 13,
+     no. 4, pp. 451–490, 1991.
+                                                                       [51] K. He, X. Zhang, S. Ren, and J. Sun, “Deep residual learning
+                                                                            for image recognition,” in Proceedings of the IEEE conference
+[36] T.-M. contributors, “Torch-mlir: Mlir based compiler toolkit           on computer vision and pattern recognition, 2016, pp. 770–
+     for pytorch programs,” https://github.com/llvm/torch-mlir,             778.
+     2021.
+                                                                       [52] K. Simonyan and A. Zisserman, “Very deep convolutional
+[37] T. D. Le, G.-T. Bercea, T. Chen, A. E. Eichenberger, H. Imai,          networks for large-scale image recognition,” arXiv preprint
+     T. Jin, K. Kawachiya, Y. Negishi, and K. O’Brien, “Compiling           arXiv:1409.1556, 2014.
+     onnx neural network models using mlir,” arXiv preprint
+     arXiv:2008.08272, 2020.                                           [53] A. G. Howard, M. Zhu, B. Chen, D. Kalenichenko, W. Wang,
+                                                                            T. Weyand, M. Andreetto, and H. Adam, “Mobilenets: Effi-
+[38] A. Paszke, S. Gross, F. Massa, A. Lerer, J. Bradbury,                  cient convolutional neural networks for mobile vision appli-
+     G. Chanan, T. Killeen, Z. Lin, N. Gimelshein, L. Antiga et al.,        cations,” arXiv preprint arXiv:1704.04861, 2017.
+     “PyTorch: An imperative style, high-performance deep learn-
+     ing library,” in Advances in neural information processing        [54] Y. Umuroglu, N. J. Fraser, G. Gambardella, M. Blott,
+     systems, 2019, pp. 8026–8037.                                          P. Leong, M. Jahre, and K. Vissers, “Finn: A framework for
+                                                                            fast, scalable binarized neural network inference,” in Proceed-
+[39] O. contributors, “Onnx: Open neural network exchange,”                 ings of the 2017 ACM/SIGDA International Symposium on
+     https://github.com/onnx/onnx, 2021.                                    Field-Programmable Gate Arrays, 2017, pp. 65–74.
+
+[40] X. Inc., “Vitis hls front-end,” https://github.com/Xilinx/HLS,    [55] X. Zhang, J. Wang, C. Zhu, Y. Lin, J. Xiong, W.-m. Hwu,
+     2021.                                                                  and D. Chen, “Dnnbuilder: an automated tool for building
+                                                                            high-performance dnn hardware accelerators for fpgas,” in
+[41] L. S. Blackford, A. Petitet, R. Pozo, K. Remington, R. C.              2018 IEEE/ACM International Conference on Computer-
+     Whaley, J. Demmel, J. Dongarra, I. Duff, S. Hammarling,                Aided Design (ICCAD). IEEE, 2018, pp. 1–8.
+     G. Henry et al., “An updated set of basic linear algebra
+     subprograms (blas),” ACM Transactions on Mathematical             [56] H. Ye, X. Zhang, Z. Huang, G. Chen, and D. Chen, “Hybrid-
+     Software, vol. 28, no. 2, pp. 135–151, 2002.                           dnn: A framework for high-performance hybrid dnn accel-
+                                                                            erator design and implementation,” in 2020 57th ACM/IEEE
+[42] X. Inc., Vitis High-Level Synthesis User Guide: UG1399                 Design Automation Conference (DAC). IEEE, 2020, pp. 1–6.
+     (v2020.2), 2020.
+                                                                       [57] Y. Meng, S. Kuppannagari, R. Kannan, and V. Prasanna,
+                                                                            “Dynamap: Dynamic algorithm mapping framework for low
+[43] ——, Vivado Design Suite AXI Reference Guide: UG1037
+                                                                            latency cnn inference,” in The 2021 ACM/SIGDA Interna-
+     (v4.0), 2017.
+                                                                            tional Symposium on Field-Programmable Gate Arrays, 2021,
+                                                                            pp. 183–193.
+[44] R. Nigam, S. Atapattu, S. Thomas, Z. Li, T. Bauer, Y. Ye,
+     A. Koti, A. Sampson, and Z. Zhang, “Predictable accelerator       [58] C. contributors, “Circt: Circuit ir compilers and tools,” https:
+     design with time-sensitive affine types,” in Proceedings of the        //github.com/llvm/circt/tree/main/, 2021.
+     41st ACM SIGPLAN Conference on Programming Language
+     Design and Implementation, 2020, pp. 393–407.
+

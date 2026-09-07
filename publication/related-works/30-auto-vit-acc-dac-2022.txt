@@ -1,0 +1,607 @@
+                                          Auto-ViT-Acc: An FPGA-Aware Automatic Acceleration Framework for
+                                                  Vision Transformer with Mixed-Scheme Quantization
+                                             Zhengang Li† 1 , Mengshu Sun† 1 , Alec Lu2 , Haoyu Ma3 , Geng Yuan1 , Yanyue Xie1 , Hao Tang4 , Yanyu Li1 ,
+                                                                    Miriam Leeser1 , Zhangyang Wang5 , Xue Lin1 , Zhenman Fang2
+                                                        1
+                                                          Northeastern University, 2 Simon Fraser University, 3 University of California, Irvine,
+                                                                          4
+                                                                            ETH Zurich, 5 The University of Texas at Austin
+                                             E-mail: {li.zhen, sun.meng, yuan.geng, xie.yany, li.yanyu, xue.lin}@northeastern.edu, 1 mel@coe.neu.edu,
+                                                     1
+                                              2
+                                                {alec lu, zhenman}@sfu.ca, 3 haoyum3@uci.edu, 4 hao.tang@vision.ee.ethz.ch, 5 atlaswang@utexas.edu
+arXiv:2208.05163v1 [cs.CV] 10 Aug 2022
+
+
+
+
+                                            Abstract—Vision transformers (ViTs) are emerging with sig-      PoT, and their mix—on ViT and make the following observa-
+                                         nificantly improved accuracy in computer vision tasks. However,    tions. First, fixed quantization possesses superior accuracy per-
+                                         their complex architecture and enormous computation/storage        formance, and its computation can be efficiently implemented
+                                         demand impose urgent needs for new hardware accelerator
+                                         design methodology. This work proposes an FPGA-aware auto-         with the DSP resources on FPGA. Second, the PoT scheme
+                                         matic ViT acceleration framework based on the proposed mixed-      offers a highly efficient quantization with still acceptable
+                                         scheme quantization. To the best of our knowledge, this is the     accuracy, where multiplications can be replaced by simple shift
+                                         first FPGA-based ViT acceleration framework exploring model        operations, and thus suitable for implementation with LUT
+                                         quantization. Compared with state-of-the-art ViT quantization      resource on FPGA. Finally, combining fixed-point and PoT
+                                         work (algorithmic approach only without hardware acceleration),
+                                         our quantization achieves 0.47% to 1.36% higher Top-1 accuracy     has the potential to further improve FPGA resource utilization
+                                         under the same bit-width. Compared with the 32-bit floating-       for inference acceleration while maintaining accuracy.
+                                         point baseline FPGA accelerator, our accelerator achieves around      Based on the above, we develop an FPGA-aware automatic
+                                         5.6× improvement on the frame rate (i.e., 56.8 FPS vs. 10.0 FPS)   ViT acceleration (Auto-ViT-Acc) framework for our mixed-
+                                         with 0.71% accuracy drop on ImageNet dataset for DeiT-base.        scheme ViT quantization algorithm. It contains an “FPGA
+                                                                   I. I NTRODUCTION                         Resource Utilization Modeling” module to give performance
+                                                                                                            analysis and estimate the frame rate (FPS) for the FPGA ViT
+                                            Transformer, an attention-based encoder-decoder architec-
+                                                                                                            accelerator under a certain setting of model bit-widths, which
+                                         ture [1], has revolutionized the field of natural language
+                                                                                                            will be reduced until the target FPS is achieved. In this way,
+                                         processing (NLP) in the past five years. Inspired by NLP suc-
+                                                                                                            the bit-width and the ratio of fixed-point quantized rows over
+                                         cesses, researchers began to adopt transformer-like architecture
+                                                                                                            PoT quantized rows can be optimized and used as inputs to
+                                         to computer vision tasks i.e., vision transformers (ViTs),
+                                                                                                            guide the quantization algorithm. This framework also designs
+                                         achieving better performance compared with state-of-the-art
+                                                                                                            a novel FPGA compute engine for ViT multi-head attention
+                                         convolutional neural networks (CNNs) [2]–[4]. However, the
+                                                                                                            with optimizations for accelerators. We automate the entire
+                                         complex model architecture and enormous computation and
+                                                                                                            workflow based on a target FPS, to obtain a quantized model
+                                         storage of ViT make it a challenging task for their deployment
+                                                                                                            and an FPGA accelerator. The contributions of our work are
+                                         into resource constrained edge devices.
+                                                                                                            summarized as follows:
+                                            Model quantization, as a crucial technique for DNN inter-
+                                                                                                               • An FPGA-aware mixed-scheme ViT quantization al-
+                                         ence acceleration on edge devices, has been broadly explored
+                                         for CNNs [5]–[10] with different bit-widths and also differ-            gorithm that can fully leverage heterogeneous FPGA
+                                         ent quantization schemes, e.g., fixed-point and power-of-two            resources while maximally retaining accuracy.
+                                                                                                               • An automated ViT acceleration framework with
+                                         (PoT). These two types of schemes were mixed in [11] for
+                                         FPGA-based implementations to fully utilize the hardware                FPGA resource utilization modeling to automatically
+                                         computation resources. As for quantization of transformer               find the best combination of quantization bit-widths
+                                         models, few efforts [12] have been devoted to ViTs, while ma-           and the scheme mixing ratio for a target FPS.
+                                                                                                               • A novel FPGA computing engine for ViT multi-head
+                                         jority of work [13]–[15] was still on transformers for NLP with
+                                         purely algorithmic approaches. There are two open problems              attention and related accelerator optimizations.
+                                                                                                               • To the best of our knowledge, Auto-ViT-Acc is the first
+                                         for ViT quantization: 1. Do existing quantization schemes for
+                                         CNNs work well for ViTs? 2. How to systematically determine             for ViT acceleration on FPGAs exploring model quan-
+                                         the bit-width and mixing ratio in mixed-scheme quantization             tization with significant performance improvements.
+                                         for better accuracy and throughput performance for ViTs?                                II. R ELATED W ORK
+                                            In this paper, we first explore the feasibility of the well-    A. Vision Transformer
+                                         studied CNN quantization schemes—including fixed-point,
+                                                                                                              The ViT architecture was first proposed in [2], which adopts
+                                           † These authors contributed equally.                             the self-attention mechanism [1] for image classification tasks.
+Different from CNNs, ViT interprets an image as a sequence           quantization scheme was implemented with different methods
+of patches and then inputs to standard transformer encoders as       and algorithms, such as DoReFa-Net [7] and PACT [8].
+used in NLP. However, it requires pre-training with complex             There are also schemes using non-uniform quantization
+and massive datasets such as ImageNet-21k and JFT-300M.              intervals such as power-of-two (PoT) [9] and additive PoT
+To address this, DeiT [3] and T2T-ViT [4] were proposed to           [10], by which multiplications can be replaced with bit shifting
+reduce dependency on massive pre-training and achieve better         operations. Furthermore, PoT presents higher precision around
+accuracy than ResNets [16] of comparable size on ImageNet.           the mean, and therefore better fits the Gaussian distribution of
+                                                                     DNN weights [18]. But it exhibits rigid resolution issue that
+                                                                     results in moderate accuracy loss, which cannot be mitigated
+               Xl+1                                                  even with higher bit-width. To overcome it, additive PoT was
+                                            Linear
+                                                                     proposed by using a sum of multiple PoT numbers.
+                                            GELU
+             MLP
+                                                                        2) Transformer Quantization: Quantization has also been
+                                           Linear                    applied to transformers, in particular, bidirectional encoder
+              LN                                                     representations from transformers (BERTs) [1]. Specifi-
+                                                                     cally, [13] finetuned BERT through 8-bit quantization-aware
+             X’l
+                                            Linear                   training. The later TernaryBERT [14] proposed to use an
+            MSA
+                                                                     approximation-based and loss-aware ternarization for BERT,
+                                            Concat                   and distillation to further reduce accuracy drop caused by
+                                                                     lower capacity. BinaryBERT [15] suggested that it is difficult
+              LN                       Scaled dot-product            to train a binary BERT directly due to its complex loss
+                                           attention
+                                                                     landscape and proposed a ternary weight splitting strategy to
+                                  Ql        Kl        Vl
+               Xl
+                                                                     derive binary BERT with performance as the ternary one. All
+                                  Linear    Linear    Linear         the aforementioned work targeted BERT in NLP tasks, not
+                                                                     covering ViT in computer vision tasks.
+                                                                        A recent work [12] evaluated the post-training quantization
+             Fig. 1. Transformer encoder block structure.            on ViT and achieved comparable accuracy as the full-precision
+                                                                     version. However, they only used a low quantization rate
+  In ViT, the main model architecture is transformer encoder         i.e., 4×, which is equivalent to 8-bit quantization precision.
+blocks with multi-headed self-attention (MSA) and multi-layer        Further, it is a pure algorithmic method and not suitable for
+perceptron (MLP) blocks as shown in Fig. 1. The layernorm            acceleration on hardware like FPGAs.
+(LN) is applied prior to MSA and MLP. The encoder block
+                                                                     C. Transformer Accelerators on FPGAs
+operations are:
+                                                                        Recently, weight pruning approaches have also been applied
+                    X0 l = MSA(LN(Xl )) + Xl ,                       for transformer acceleration on FPGAs. The study in [19]
+                                                               (1)
+                   Xl+1 = MLP(LN(X0 l )) + X0 l ,                    leveraged block-circulant matrix-based weight representation
+                                                                     and FFT/IFFT-based processing elements for matrix-vector
+where Xl denotes the input sequence of the l-th encoder block.       multiplication for fully-connected (FC) layers. Block-based
+   These modules involve large matrix multiplications incur-         weight pruning was applied in [20] to accelerate transformers
+ring the most computational cost. Therefore, we quantize             on FPGAs. [21] proposed a structural pruning method with
+all linear layers involved in matrix multiplication, but not         memory footprint awareness to compress weights to similar
+layer normalization, due to their low computational cost and         sizes. This method effectively compresses the attention mech-
+potential effects on accuracy.                                       anism and achieves efficient deployment of data buffers and
+                                                                     computing kernels on FPGAs. Differently, our work explores
+B. DNN Model Quantization
+                                                                     model quantization for ViT acceleration on FPGA and is
+   1) Quantization Schemes: Model quantization has been              orthogonal and complementary to pruning-based prior arts.
+intensively explored for deep neural networks (DNNs) such
+as CNNs and recurrent neural networks (RNNs).                                  III. N EW C HALLENGES AND N OVELTY
+   There are schemes using uniform quantization intervals               ViTs leverage the attention mechanism [1] to fulfill various
+including binary [5], [6] ternary [17], and low-bit-width            computer vision tasks. Compared to CNNs that operate on
+fixed-point [7], [8]. Although binary and ternary quantiza-          a fixed-size window with restricted spatial interactions, ViT
+tion significantly reduce operations and simplify hardware           allows data at all the positions in an image to interact through
+implementation, it introduces large accuracy loss. The fixed-        transformer encoder blocks and thus improving accuracy [22].
+point quantization scheme, on the other hand, applies modest         As mentioned in [3], ViTs can perform better than repre-
+and flexible quantization rates to preserve accuracy close to        sentative CNNs like ResNet [16] and ResNeXt [23]. For
+that of 32-bit floating-point models. For instance, 4-bit fixed-     instance, DeiT-small with a comparable number of parameters
+point introduces zero or negligible accuracy loss. Fixed-point       and operations as ResNet-50 achieves higher accuracy than
+ResNeXt-101, whose size is around 4× as that of ResNet-             IV. FPGA-AWARE M IXED -S CHEME V I T Q UANTIZATION
+50. DeiT-base with comparable size as ResNeXt-101 achieves                            A LGORITHM
+much higher accuracy.
+                                                                   A. Quantization Scheme and Precision
+   Although with significant accuracy improvement, there exist        We propose to use a mixture of fixed-point and PoT within
+challenges in hardware acceleration of ViTs, especially on         each layer. Note that we apply quantization only to linear lay-
+resource-limited edge devices. First, even the light-weight        ers of ViT, which involve the most computation-intensive ma-
+DeiT-small model is already a large model for edge de-             trix multiplications. We do not quantize for softmax and layer
+vices. Furthermore, the complexity of multi-head self-attention    normalization, due to their low computational cost. Fixed-
+brings in a new optimization dimension of hardware paral-          point quantization scheme has superior accuracy performance,
+lelism. (Detailed discussions are provided in Sec. V-B.) There-    and its computation can be implemented efficiently with DSP
+fore, model compression techniques including pruning and           resources on FPGA. PoT is a highly efficient quantization
+quantization become essential in ViT hardware acceleration.        scheme with still acceptable accuracy, where multiplications
+Unlike most prior arts mentioned in Sec. II-C, this paper          can be replaced by bit shifting operations, and thus suitable
+focuses on model quantization for ViT hardware acceleration.       for implementation with LUT resource on FPGA. Combining
+                                                                   fixed-point and PoT can increase FPGA resource utilization to
+   Existing work on ViT quantization [12] adopted the fixed-       speed up inference,
+                                                                              QFixed at Q  the same time, retain accuracy.
+                                                                                             PoT
+point quantization scheme with 8-bit precision. In this paper,        We use (b,α) and (b,α) to represent the fixed-point and
+we observe that leveraging PoT quantization, which allows          PoT quantizers, respectively, where b denotes the bit-width and
+multiplications to be replaced by simple shift operations, can     α denotes scaling factor. Detailed quantizer functions can be
+achieve better inference performance on FPGAs with the             found in [11]. In general, a quantizer function maps a floating-
+LUT resources, with negligible accuracy loss. Moroever, when       point value into a fixed-point or PoT quantized value, equal to
+combining the fixed-point quantization that mainly consumes        multiplication of the scaling factor with a quantization level
+the DSP resources on FPGAs, there is more potential to fully       represented by a b-bit number. For both quantization schemes,
+utilize the FPGA resource for even better performance.             b-bit number representation corresponds to 2b − 1 quantization
+                                                                   levels (with 1-bit for sign). As for the selection of precision
+   Besides various quantization schemes, layer-wise multi-         or bit-width, to avoid the large search space of scheme and
+precision quantization has been well investigated in [24]–         precision assignment and to preserve hardware uniformity
+[26] that assign precisions onto weights and activations of        among layers, we specify the precision candidates as: b-bit
+individual layers. However, as pointed out in [11], this type      for fixed-point quantized weights, b0 -bit for PoT quantized
+of quantization is incompatible with layer-by-layer inference      weights, and b-bit for activations.1
+execution on hardware accelerators since it introduces non-
+uniformality among layers. In contrast, this paper adopts the      B. Proposed ViT Quantization Algorithm
+mixed-scheme quantization within each layer, with a mixture           As shown in Algorithm 1, our proposed FPGA-aware
+of fixed-point and PoT schemes. Different from [11] that           mixed-scheme ViT quantization algorithm performs quanti-
+focuses on CNN acceleration, we use PoT in replacement of          zation training with given bit-widths i.e., b and b0 , and the
+their Sum-of-PoT for improved computation efficiency while         ratio of PoT quantized rows i.e., kpot in each layer (the rest
+avoiding compromising accuracy. Unlike [24]–[26] which deal        rows are fixed-point quantized). We use the same ratio kpot
+with a large search space for precision assignment, we propose     among different heads of the MSA module to fully exploit
+a practical mixed-scheme ViT quantization algorithm that           the parallelism of FPGA. b, b0 , and kpot are determined from
+closely coordinates with the FPGA-based accelerator design.        our Auto-ViT-Acc framework. The quantization scheme is
+                                                                   assigned down to the row level of a weight matrix based on the
+   For mixed-scheme quantization, we need the co-design of         weight distribution. In general, if a row has a smaller variance,
+the quantization algorithm and the FPGA accelerator. We            the PoT scheme is assigned; and otherwise, the fixed-point
+propose a set of automated mechanism (Sec. V-A) with FPGA          scheme is assigned.
+resource utilization modeling to automatically find the best
+combination of quantization bit-widths and mixed-scheme                     V. P ROPOSED AUTO -V I T-ACC F RAMEWORK
+ratio for a targeted FPS. Furthermore, from the hardware
+design aspect, we have the following observations: First, to          This section first gives an overview of Auto-ViT-Acc, and
+prevent extra hardware overhead on output shifting among           then discusses the optimization techniques in the ViT compu-
+two schemes i.e., fixed-point and PoT, we propose to align         tation engine (Sec. V-B and V-C), and finally provides FPGA
+the outputs from two quantization schemes by deriving the          resource modeling to determine b, b0 , and kpot for target frame
+relation between their precisions i.e., bit-widths. Explanations   rate (FPS) (Sec. V-D).
+are in Sec. V-A. Second, we propose to use the same ratio of         1 Even for PoT scheme, only weights are PoT quantized and corresponding
+fixed-point to PoT for each head of the MSA module to fully        activations are still fixed-point quantized in order to replace multiplication
+exploit parallelism of FPGA.                                       with bit shifting.
+ Algorithm 1: FPGA-aware mixed-scheme ViT quan-                      multiplication has a bit-width of 2 · b, and the same output bit-
+ tization.                                                           width is required in the PoT W[b0 ]A[b] multiplication realized
+  input : 32-bit floating-point pre-trained ViT model M with         by left shifting the input activation by b0 bits.
+          weights W; bit-width for fixed-point b; bit-width for
+          PoT b0 ; ratio of PoT quantized rows in each layer         B. Compute Engine for Multi-Head Attention
+          kPoT ;
+  output: Quantized model M̂.                                          The notations used in ViT accelerators are listed in Table I.
+1 foreach batch do                                                   The accelerator designs are based on loop tiling shown in
+      // forward propagation                                         Fig. 3, where the input, weight, and output data for each
+2     foreach layer i in M do                                        ViT layer are split into tiles for FPGA resource-saving. With
+          // calculate variance for each row                         pipelining and unrolling of loops, the compute engine can
+3         foreach row Wij in layer i do                                         Fix     PoT
+4             varij ← variance(Wij ) ;                               manage (Tm     + Tm     ) · Ph · Tn multiply-accumulate (MAC)
+                                                                     operations in parallel.
+            // assign weight quantization scheme
+                for rows
+ 5          foreach row Wij in layer i do                                              TABLE I. Notations for ViT Accelerator
+ 6              if varij belongs to the bottom kPoT group then
+                     Ŵij ← PoT                                       Notation         Description
+                             Q
+ 7                             b0 (Wij );
+ 8              else                                                  kPoT           The ratio of PoT quantized rows for weights
+                     Ŵij ← Fixed
+                             Q
+ 9                                  (Wij );                           M (N )         Number of output (input) channels
+                               b
+                                                                      F              Number of token sequences
+10          Ai ← Ŵi · Âi−1 ;                                        Tn             Tiling size for data in input channel dimension in each head
+                                                                      TmFix (T PoT ) Tiling size for Fixed (PoT) data in output channel dimension
+            // quantize activations                                           m
+                                                                      Nh             Total number of heads
+            Âi ← Fixed
+                 Q
+11                 b    (Ai );                                        Ph             Number of heads for computation in parallel
+        // backward propagation                                                      Number of data packed as one for activations and
+                                                                      D (D0 )
+                                                                                     Fixed weights (PoT weights)
+12      foreach layer i (reverse order) do
+            ∂Loss                                                     Ain            Number of AXI ports used for data transfer of input
+13           ∂Wi
+                   ← ∂Loss
+                       Ŵi
+                            ;                                         (Aout , Awgt ) (output, weight) tile
+             ∂Loss      ∂Loss                                         Lin (Lwgt ,
+14          ∂inputi
+                    ←   Â
+                              ;                                                      Number of clock cycles for input transfer (weight transfer,
+                         i−1                                          Lout , Lcmpt ) output transfer, computation) for a group of tiles
+                                                                      Bin
+15   Return M̂ ← M{Ŵ}.                                                              Number of BRAMs used by input (output, weight) tile
+                                                                      (Bout , Bwgt )
+                                                                        Fix
+                                                                      Cdsp           DSP cost for each MAC operation with Fixed weight
+                                                                        Fix (C PoT ) LUT cost for each MAC operation with Fixed (PoT) weight
+                                                                      Clut     lut
+
+A. Overview and Design Space Exploration
+                                                                        ViT computations mainly comprise matrix multiplications
+   Fig. 2 provides the workflow of our Auto-ViT-Acc frame-           in multi-layer perceptron (MLP) modules and multi-head self-
+work for automatic generations of ViT accelerators. We start         attention (MSA) modules. Each MSA can be seen as multiple
+from “FPGA Resource Utilization Modeling” module to give             parallel matrix multiplications, and therefore the accelerator is
+performance analysis and estimate the frame rate (FPS) of            designed to process Ph attention heads in parallel, by splitting
+FPGA ViT accelerator with given bit-widths for the Fixed             the N input channels into Nh groups. This input channel
+and PoT schemes i.e., b and b0 . We reduce the bit-widths until      splitting is also done for fully connected (FC) layers, each
+fulfilling the target FPS. The details of resource modeling and      containing only one matrix multiplication for compatibility,
+performance analysis are discussed in Section V-D, which also        and the results need to be accumulated from all the input
+derive the desired ratio for PoT quantized rows kpot . Then          channels in all the heads.
+our proposed mixed-scheme ViT quantization algorithm uses
+b, b0 , and kpot to derive quantized ViT model, which will be        C. Optimizations in ViT Accelerator
+implemented on FPGA by going through “C++ Description                   1) Processing of Other Computations: In addition to matrix
+for Accelerator”, “Xilinx Vitis High-Level Synthesis (HLS)”,         multiplications, ViTs contain convolution, scaling, softmax,
+and “Accelerator Bitstream”.                                         activation, normalization (LN), and skip-connection addition
+   About bit-widths, for each layer, we quantize some of             operations. The first layer of a ViT is a convolutional layer
+the rows into Fixed with b-bit for weights and b-bit for the         that can be converted to an FC layer because its kernel size
+corresponding activations i.e., Fixed W[b]A[b], and quantize         and stride are the same as the patch size, meaning that the input
+the rest rows into PoT W[b0 ]A[b] i.e., b0 -bit for weights and      data are used only once when a weight kernel slides across the
+b-bit for corresponding activations. To prevent extra hardware       input feature map. The scaling, softmax, and GELU activation
+overhead on output shifting among two schemes, we propose            operations are performed on the host CPU of the FPGA, which
+                                                         0
+to align the outputs from two schemes by setting 2(b −1) ≤ b,        introduces a small latency overhead for embedded FPGAs
+i.e., if b-bit is used for Fixed, then b0 = blog2 bc+1 is used for   compared with matrix multiplications.
+PoT. For example, the 4-bit Fixed scheme matches the 3-bit              As illustrated in Fig. 1, LN is applied at the beginning of
+PoT scheme, and 8-bit Fixed scheme matches the 4-bit PoT             each MSA or MLP module. The LN inputs require to be stored
+scheme. This is because the product of the Fixed W[b]A[b]            for later additions due to the identity skip-connection linking
+                       Target              FPGA Resource
+                        FPS               Utilization Modeling
+                                                                 Decrease bit-width
+                                                                            N
+                Set Bit-width for           Performance            Meet the FPS      Y Get the Scheme         Mixed-Scheme
+                Weight and Actv.              Analysis             Requirement?        Mixed Ratio k PoT       Quantization
+
+
+
+                C++ Description                                     Accelerator                                   FPGA
+                                              Vitis HLS
+                for Accelerator                                      Bitstream                                   Platform
+
+
+                                                     Fig. 2. Overview of Auto-ViT-Acc framework.
+
+
+      Input Sequence      Weight Matrix       Output Sequence               with PoT weights can be replaced by shifting operations that
+                                                                            are computed with LUTs. The DSP and LUT cost requires
+                                                                            to be precisely estimated to find the best ratio between the
+                                                                            numbers of fixed-point and PoT weights and thus maximizing
+                                                                            the throughput on FPGAs.
+                                                        Store                  The parameters to be determined for the accelerator include
+       Load
+                           Load
+                                                Output Tile
+                                                                            TmFix
+                                                                                   (TmPoT
+                                                                                          ), Tn , D (D0 ), and Ph . On a specific FPGA
+         Input Tile        Weight Tile                                      board, the maximum achievable FPS, denoted by FPSmax ,
+                                                                            can be estimated according to our analysis of FPGA resource
+                                                                            utilization and performance. Given the target FPS, denoted by
+                                                                            FPStgt , we first find the precision and scheme combination
+                  Fig. 3. Tiling in ViT computations.
+                                                                            satisfying FPSmax ≥ FPStgt . Under this precision, we fix
+                                                                            Ph , Tn , D (D0 ), and Tm
+                                                                                                    Fix
+                                                                                                        , and adjust Tm PoT
+                                                                                                                            to meet the target
+the input activations of each LN and the output activations of              FPS and obtain the best model accuracy. In detail, Ph is set
+the subsequent module. Considering that keeping LN opera-                   to a value that can divide Nh exactly for full exploitation
+tions unquantized will not incur much computation overhead                  of computation resources, i.e., Ph = 3 for Nh = 6, and
+but help maintain the model accuracy, the LN parameters and                 Ph = 4 for Nh = 8 or Nh = 12. D is decided based on the
+inputs are represented with 16-bit precision on hardware. Two               FPGA AXI port size and the quantization bit-width of Fixed
+data transfer ports are needed respectively for unquantized                 weights, and is the same for activations in both Fixed and PoT
+LN input and quantized LN outputs (which are also inputs                    computations as well as weights in Fixed computations. The
+of the next FC layer) to minimize the input loading time for                bit-width of PoT weights is lower, corresponding to D0 . Tn
+subsequent FC computations.                                                 is set to the same value as D. The computation parallelism
+                                                                            along the output channel dimension is decided by the sum
+   2) DSP Packing: To fully exploit the potential of DSP                      Fix       PoT
+                                                                            Tm     + Tm     , and the model accuracy in quantization is
+resources on FPGAs, we pack multiple low-bit multiplications                                                   T PoT
+within each DSP following [27], [28]. Each DSP (DSP48E2)                    affected by the ratio kPoT = T PoTm+T Fix , i.e., lower kPoT will
+                                                                                                             m       m
+                                                                                                                                        PoT
+on the ZCU102 board could support the computation of                        result in higher model accuracy. We therefore reduce Tm         to
+P = (A + D) × B, where both A and D are 27-bit operands,                    make the actual FPS equal to FPStgt if FPSmax > FPStgt
+B is an 18-bit operand, and P is the 45-bit output. One DSP                 under this precision, and the actual kPoT ratio will guide the
+can accommodate two 8×8-bit multiplications by holding one                  quantization process and the hardware implementations with
+weight in A and two input activation values in B, or four 4×4-              all these parameters.
+bit multiplications by holding one weight in A, another weight                 1) FPGA Resource Utilization Modeling: In contrast to
+in D, and two inputs in B. It is worth noting that the number of            DSP usage, LUT consumption for shifting operations and also
+4×4-bit multiplications handled by each DSP in this design is               for logic is difficult to estimate, and therefore we build a
+higher than that in [11], resulting in higher resource utilization          resource utilization model through several simple experiments
+efficiency and throughput.                                                  to model the LUT cost as a linear function of computation
+                                                                            parallelism (the number of parallel operations in each clock
+D. ViT Accelerator Design with Resource Modeling and Per-                   cycle). For Fixed W[b]A[b] + PoT W[b0 ]A[b] quantization, the
+formance Analysis                                                           LUT cost is analyzed for both W[b]A[b] Fixed multiplications
+  An FPGA board contains primarily two types of com-                        executed on DSPs (denoted by Clut      Fix
+                                                                                                                       ), and W[b0 ]A[b] PoT
+                                                                                                                                    PoT
+putation resources, namely DSPs and LUTs. Multiplications                   multiplications executed on LUTs (denoted by Clut           ). The
+with fixed-point weights are computed with DSPs, and those                  LUT cost can then be obtained from the slopes of the fitted
+lines. It is worth noting that employing DSPs for multiplica-                                             VI. E XPERIMENTS
+tions consumes LUTs as well, resulting from data packing and                        A. Experimental Setups
+accumulation operations, etc.
+                                                                                       Our experiments include model quantization and hardware
+   2) Inference Latency Analysis: The actual FPS is the recip-
+                                                                                    implementations for ViTs of different sizes, namely DeiT-
+rocal of the inference latency, which is analyzed below, with
+                                                                                    small and DeiT-base, without the distillation tokens [3]. Our
+main variables explained in Table I. For one layer i in ViTs, the
+                                                                                    quantization training process takes 100 epochs with a batch
+numbers of clock cycles needed for input tile loading, weight
+                                                                                    size of 512, on top of the pre-training process with 300 epochs.
+tile loading, and output tile storage are calculated as
+                         
+                                                                                 The learning rate is set to 5 × 10−4 initially and decayed
+                   Tn        F                                                      with a cosine annealing schedule. The AdamW [29] optimizer
+       Lin = Ph ·        ·         ,
+                    D        Ain                                                    is used with the weight decay of 0.05. Training tricks to
+                      Fix     PoT  
+                      Tn       Tm           Tn       Tm                             improve the accuracy include warmup training of 3 epochs and
+      Lwgt = Ph ·          ·           +         ·        ,                   (2)
+                       D       Awgt         D0       Awgt                           label smoothing with a factor of 0.1. The quantization adopts
+                        Fix        PoT                                             the same hyper-parameters for all models and is conducted
+                                                 
+                         Tm + Tm               F
+      Lout = (1 + γ) ·                    ·          ,
+                               D              Aout                                  on 4 NVIDIA Ampere A100 GPUs with CUDA 11.0 and
+where γ is Nh − 1 if the current layer is a multi-head                              PyTorch 1.7 frameworks on the Ubuntu operating system. The
+attention layer else 0. Additionally, the clock cycle number                        quantized models are then evaluated on the Xilinx ZCU102
+of computations for one group of tiles is                                           FPGA platform consisting of 2520 DSPs and 274.1k LUTs. To
+                                                                                maximize the computation efficiency without timing violation,
+                                           F       Nh                               the working frequency is set to 150 MHz for all the designs
+                             Lcmpt =            ·       ,                     (3)
+                                           2       Ph                               implemented through Xilinx Vitis and Vitis HLS 2020.2. We
+as two input values are fetched in each clock cycle for DSP                         use the official DeiT model (W32A32) as our baseline. And the
+packing. The data loading and computation for the tiles are                         W32A32 data in baseline unquantized models are represented
+conducted simultaneously with the double buffering technique                        in 16-bit format when implemented on FPGA. This conversion
+to overlap the data transfer with computations. The clock                           incurs negligible accuracy degradation, which is common for
+cycle number of this process is L1 = max{Lin , Lwgt , Lcmpt }.                      FPGA implementations.
+And to obtain the accumulation of output results, this process                      B. Experimental Results
+is performed multiple times. The clock cycle number        mfor
+                                                  l
+                                                       N                            Comparison of Different Quantization Schemes. The com-
+calculating the whole output tile is L2 = max L1 · Ph ·Tn +                         parison results of different quantization schemes in terms of
+Lcmpt , Lout . The total number of clock cycles for a ViT layer                     accuracy after quantization and performance with resource
+i is therefore described by                                                         utilization are listed in Table II. All the activation are quantized
+                             
+                                      M
+                                                 
+                                                                                    with Fixed schemes, and the weights are quantized with the
+                 Litot =          Fix + T PoT
+                                                     · L2 + Lout .            (4)   schemes as shown in the first column. It can be seen that the
+                                 Tm      m
+
+                                                         f
+                                                                                    PoT quantization on ViTs obtains noticeable throughput im-
+Under a working frequency f , the FPS is calculated as P L i .                      provement compared with the Fixed-point quantization at the
+                                                                              tot
+                                                                         i
+  With double buffering, the 18k-bit BRAM usage of the                              same bit-width level with manageable accuracy loss, and our
+input, weight, and output tiles are given by                                        mixed-scheme quantization further achieves higher throughput
+                                                                                and better model accuracy than the PoT quantization. With
+                    Tn        b·F ·D
+    Bin = 2 · Ph ·       ·                 ,                                        various FPS targets, we investigate the effectiveness of our
+                    D           18k
+                     
+                      Tn              Fix
+                                b · Tm · D
+                                                  0
+                                                  Tn          PoT
+                                                         b · Tm   · D0
+                                                                       
+                                                                                    mixed-scheme quantization by adjusting the bit-widths and
+   Bwgt = 2 · Ph ·          ·                  +     0
+                                                       ·                  ,   (5)
+                      D
+                    Fix
+                                     18k          D           18k                   scheme mixing ratio for different models. Specifically, we set
+                               PoT
+                                                
+                    Tm + Tm                b·F ·D                                   the target FPS as 150 and 100 for DeiT-small, and 50 and 30
+   Bout = 2 · Nh ·                     ·            .
+                           D                 18k
+                                                                                    for DeiT-base.
+The DSP and LUT consumption is proportional to the total                               For DeiT-small, it can be seen that a target FPS of 150
+                                              Fix
+MAC computation parallelism. Specifically, Cdsp    = 0.25                           can be met using W4A4+W3A4 quantization precision with
+for each multiplication with W4A4 or smaller precision, and                         PoT ratio kPoT = 43% and the Top-1 accuracy reaches
+  Fix
+Cdsp   = 0.5 for each multiplication with W5A5 to W8A8                              77.94%, outperforming the W8A8 model of PTQ [12] by
+precision. In summary, the FPS and kPoT for the ViT are                             0.47% even with a lower bit-width. For the desired FPS of 100,
+decided satisfying                                                                  the implementation using W8A8+W4A8 precision with PoT
+                                  Bin + Bwgt + Bout ≤ Sbram ,                       ratio of kPoT = 43% can fulfill the requirement with 78.74%
+                         Fix
+                       Cdsp  · TmFix
+                                     · Ph · Tn ≤ Sdsp · rdsp ,
+                                                                                    accuracy, which is 1.27% higher than that of PTQ. As for
+                                                                              (6)
+          Fix    Fix  PoT      PoT 
+                                                                                    DeiT-base, the accuracy loss incurred by quantization is less
+         Clut · Tm + Clut · Tm       · Ph · Tn ≤ Slut · rlut ,
+                                                                                    than 1%, while 55 FPS with 81.14% accuracy can be achieved
+where Sbram , Sdsp , Slut are the available number of BRAMs,                        using W4A4+W3A4 precision with kPoT = 40%, and 33 FPS
+DSPs, and LUTs on FPGA, and rdsp and rlut are the maximum                           with 81.84% accuracy can be reached using W8A8+W4A8
+ratio of DSPs and LUTs to be utilized for MAC operations.                           precision with kPoT = 45%.
+         TABLE II. Accuracy and Hardware Results under Different Quantization Schemes for DeiT-small and DeiT-base on ImageNet Dataset
+
+      Quantization               Bit-Width                Model Accuracy (%)         Resource Utilization   Power Thrpt. Frame Rate Energy Eff.
+     Weight Scheme             (Weight/Actv.)             Top-1         Top-5         DSP         kLUT       (W) (GOPS)     (FPS)    (FPS/W)
+                                                                    DeiT-small
+        Baseline            W32A32                        79.85          94.97      1745 (69%)   130 (47%) 8.38      354.5       38.9         4.64
+   PTQ [12] (Fixed)          W8A8                     77.47 (−2.38)        -             -           -       -         -          -             -
+         Fixed               W4A4                     78.50 (−1.35) 94.41 (−0.56)   1933 (77%)   137 (50%) 10.44    1186.6      130.3        12.48
+         PoT                 W3A4                     77.24 (−2.61) 93.89 (−1.08)     13 (1%)    176 (64%) 6.55     1374.1      150.9        23.04
+ Mixed (FPStgt = 150) W4A4+W3A4 (kPoT = 43%)          77.94 (−1.91) 94.07 (−0.90)   1549 (61%)   193 (70%) 10.34    1418.4      155.8        15.06
+         Fixed               W8A8                     79.69 (−0.16) 94.89 (−0.08)   1936 (77%)   122 (44%) 8.46      711.2       78.1         9.23
+         PoT                 W4A8                     77.97 (−1.88) 94.06 (−0.91)     16 (1%)    175 (64%) 8.58      837.0       91.9        10.71
+ Mixed (FPStgt = 100) W8A8+W4A8 (kPoT = 43%)          78.74 (−1.11) 94.50 (−0.47)   1552 (62%)   185 (67%) 9.63      907.8       99.7        10.35
+                                                                    DeiT-base
+        Baseline              W32A32                      81.85          95.59      1564 (62%)   120 (44%) 9.91      345.8       10.0         1.01
+    PTQ [12] (Fixed)           W8A8                   80.48 (−1.37)        -             -           -       -         -          -             -
+         Fixed                 W4A4                   81.33 (−0.52) 95.63 (+0.06)   2064 (82%)   139 (51%) 11.27    1648.1       47.5         4.21
+          PoT                  W3A4                   80.87 (−0.98) 95.57 (−0.02)     19 (1%)    191 (70%) 8.11     1958.4       56.4         6.95
+  Mixed (FPStgt = 50)   W4A4+W3A4 (kPoT = 40%)        81.14 (−0.71) 95.60 (+0.01)   1555 (62%)   179 (65%) 11.03    1970.3       56.8         5.15
+         Fixed                 W8A8                   81.93 (+0.08) 95.90 (+0.31)   2066 (82%)   128 (47%) 9.40      899.6       25.9         2.76
+          PoT                  W4A8                   81.51 (−0.34) 95.73 (+0.14)     20 (1%)    192 (70%) 7.24     1080.5       31.1         4.30
+  Mixed (FPStgt = 30)   W8A8+W4A8 (kPoT = 45%)        81.84 (−0.01) 95.85 (+0.26)   1556 (62%)   186 (68%) 9.31     1181.5       34.0         3.66
+
+
+Comparison with Baseline and Other Framework. Under                       a target FPS, to obtain a quantized model and an FPGA
+the similar quantization bit-width, the Top-1 accuracy of our             accelerator. Compared with the 32-bit floating-point baseline
+Fixed W8A8 + PoT W4A8 model is 1.36% higher than that in                  FPGA accelerator, our accelerator achieves around 5.6× im-
+PTQ. Under a lower bit-width, our Fixed W4A4 + PoT W3A4                   provement on the frame rate with 0.71% accuracy drop on
+model still outperforms the W8A8 model of PTQ by 0.66%.                   ImageNet dataset for DeiT-base. To the best of our knowledge,
+Compared with the 32-bit baseline model, our quantized model              this is the first work for quantization-based ViT acceleration
+achieves around 5.6× improvement on frame rate (i.e., 56.8                on FPGAs.
+FPS vs. 10.0 FPS) with only 0.71% Top-1 accuracy drop.                                      ACKNOWLEDGMENT
+TABLE III.    Performance comparison between TX2 and ZCU102 (FPGA)
+                                                                            This work is partly supported by NSF CCF-1901378;
+                       on full-precision models.                          NSERC Discovery Grant RGPIN-2019-04613, DGECR-2019-
+                                                                          00120, Alliance Grant ALLRP-552042-2020; CFI John R.
+      Model       Hardware   Power (W)      Latency (ms)    FPS           Evans Leaders Fund.
+                    TX2         11.87           54         18.52                                        R EFERENCES
+    DeiT-small
+                   ZCU102       8.38            26         38.90
+                                                                           [1] A. Vaswani, N. Shazeer, N. Parmar, J. Uszkoreit, L. Jones, A. N. Gomez,
+                    TX2         12.28           127        7.87                Ł. Kaiser, and I. Polosukhin, “Attention is all you need,” in Advances
+     DeiT-base
+                   ZCU102       9.91            100        10.00               in Neural Information Processing Systems, 2017, pp. 5998–6008.
+                                                                           [2] A. Dosovitskiy, L. Beyer, A. Kolesnikov, D. Weissenborn, X. Zhai,
+                                                                               T. Unterthiner, M. Dehghani, M. Minderer, G. Heigold, S. Gelly,
+Comparison with Embeded CPU/GPU. We also test DeiT-                            J. Uszkoreit, and N. Houlsby, “An image is worth 16x16 words: Trans-
+base and DeiT-small on Jetson TX2 with 4-core ARM CPU                          formers for image recognition at scale,” in International Conference on
+and NVIDIA Pascal GPU, and compared them with our FPGA                         Learning Representations, 2021.
+                                                                           [3] H. Touvron, M. Cord, M. Douze, F. Massa, A. Sablayrolles, and
+(ZCU102) implementation. Since TX2 GPU does not support                        H. Jégou, “Training data-efficient image transformers & distillation
+low-bit computation, we only present the performance of the                    through attention,” in International Conference on Machine Learning,
+full precision model as shown in Table III. Overall, compared                  2021, pp. 10 347–10 357.
+                                                                           [4] L. Yuan, Y. Chen, T. Wang, W. Yu, Y. Shi, Z.-H. Jiang, F. E. Tay, J. Feng,
+to TX2 GPU, our FPGA implementation achieves about 2x                          and S. Yan, “Tokens-to-token vit: Training vision transformers from
+and 1.3x speedup on DeiT-small and DeiT-base, respectively,                    scratch on imagenet,” in Proceedings of the IEEE/CVF International
+with 2.37 W 3.49 W lower power consumption. Even without                       Conference on Computer Vision, 2021, pp. 558–567.
+                                                                           [5] M. Courbariaux, Y. Bengio, and J.-P. David, “Binaryconnect: Training
+quantization, our FPGA implementation is still more efficient                  deep neural networks with binary weights during propagations,” in
+compared with TX2 with the similar compute capability level.                   Advances in Neural Information Processing Systems, 2015, pp. 3123–
+                                                                               3131.
+                        VII. C ONCLUSION                                   [6] M. Rastegari, V. Ordonez, J. Redmon, and A. Farhadi, “Xnor-net:
+                                                                               Imagenet classification using binary convolutional neural networks,” in
+   In this paper, we propose an FPGA-aware automatic ViT                       European Conference on Computer Vision, 2016, pp. 525–542.
+acceleration (Auto-ViT-Acc) framework for our mixed-scheme                 [7] S. Zhou, Y. Wu, Z. Ni, X. Zhou, H. Wen, and Y. Zou, “Dorefa-net:
+ViT quantization algorithm. The bit-width and the ratio of                     Training low bitwidth convolutional neural networks with low bitwidth
+                                                                               gradients,” arXiv:1606.06160, 2016.
+fixed-point quantized rows over PoT quantized rows can                     [8] J. Choi, Z. Wang, S. Venkataramani, P. I.-J. Chuang, V. Srinivasan,
+be optimized and used as inputs to guide the quantization                      and K. Gopalakrishnan, “Pact: Parameterized clipping activation for
+algorithm. This framework also designs a novel FPGA com-                       quantized neural networks,” arXiv:1805.06085, 2018.
+                                                                           [9] C. Leng, Z. Dou, H. Li, S. Zhu, and R. Jin, “Extremely low bit neural
+pute engine for ViT multi-head attention with optimizations                    network: Squeeze the last bit out with admm,” in Thirty-Second AAAI
+for accelerators. We automate the entire workflow based on                     Conference on Artificial Intelligence, 2018.
+[10] Y. Li, X. Dong, and W. Wang, “Additive powers-of-two quantization:
+     An efficient non-uniform discretization for neural networks,” in Inter-
+     national Conference on Learning Representations, 2020.
+[11] S.-E. Chang, Y. Li, M. Sun, R. Shi, H. K.-H. So, X. Qian, Y. Wang, and
+     X. Lin, “Mix and match: A novel fpga-centric deep neural network
+     quantization framework,” in 2021 IEEE International Symposium on
+     High-Performance Computer Architecture (HPCA), 2021, pp. 208–220.
+[12] Z. Liu, Y. Wang, K. Han, W. Zhang, S. Ma, and W. Gao, “Post-training
+     quantization for vision transformer,” in Advances in Neural Information
+     Processing Systems, 2021.
+[13] O. Zafrir, G. Boudoukh, P. Izsak, and M. Wasserblat, “Q8bert: Quantized
+     8bit bert,” in 2019 Fifth Workshop on Energy Efficient Machine Learning
+     and Cognitive Computing-NeurIPS Edition (EMC2-NIPS), 2019, pp. 36–
+     39.
+[14] W. Zhang, L. Hou, Y. Yin, L. Shang, X. Chen, X. Jiang, and Q. Liu,
+     “Ternarybert: Distillation-aware ultra-low bit bert,” in Proceedings of the
+     2020 Conference on Empirical Methods in Natural Language Processing
+     (EMNLP), 2020.
+[15] H. Bai, W. Zhang, L. Hou, L. Shang, J. Jin, X. Jiang, Q. Liu, M. Lyu,
+     and I. King, “Binarybert: Pushing the limit of bert quantization,” in
+     ACL/IJCNLP (1), 2021.
+[16] K. He, X. Zhang, S. Ren, and J. Sun, “Deep residual learning for image
+     recognition,” in Proceedings of the IEEE Conference on Computer Vision
+     and Pattern Recognition, 2016, pp. 770–778.
+[17] Z. He and D. Fan, “Simultaneously optimizing weight and quantizer
+     of ternary neural network using truncated gaussian approximation,” in
+     Proceedings of the IEEE/CVF Conference on Computer Vision and
+     Pattern Recognition, 2019, pp. 11 438–11 446.
+[18] C. Blundell, J. Cornebise, K. Kavukcuoglu, and D. Wierstra, “Weight
+     uncertainty in neural network,” in International Conference on Machine
+     Learning, 2015, pp. 1613–1622.
+[19] B. Li, S. Pandey, H. Fang, Y. Lyv, J. Li, J. Chen, M. Xie, L. Wan, H. Liu,
+     and C. Ding, “Ftrans: energy-efficient acceleration of transformers using
+     fpga,” in Proceedings of the ACM/IEEE International Symposium on
+     Low Power Electronics and Design (ISLPED), 2020, pp. 175–180.
+[20] P. Qi, Y. Song, H. Peng, S. Huang, Q. Zhuge, and E. H.-M. Sha,
+     “Accommodating transformer onto fpga: Coupling the balanced model
+     compression and fpga-implementation optimization,” in Proceedings of
+     the 2021 on Great Lakes Symposium on VLSI, 2021, pp. 163–168.
+[21] X. Zhang, Y. Wu, P. Zhou, X. Tang, and J. Hu, “Algorithm-hardware
+     co-design of attention mechanism on fpga devices,” ACM Transactions
+     on Embedded Computing Systems (TECS), vol. 20, no. 5s, pp. 1–24,
+     2021.
+[22] M. Raghu, T. Unterthiner, S. Kornblith, C. Zhang, and A. Dosovitskiy,
+     “Do vision transformers see like convolutional neural networks?” in
+     Advances in Neural Information Processing Systems, 2021.
+[23] S. Xie, R. Girshick, P. Dollár, Z. Tu, and K. He, “Aggregated residual
+     transformations for deep neural networks,” in Proceedings of the IEEE
+     Conference on Computer Vision and Pattern Recognition, 2017, pp.
+     1492–1500.
+[24] K. Wang, Z. Liu, Y. Lin, J. Lin, and S. Han, “Haq: Hardware-aware
+     automated quantization with mixed precision,” in Proceedings of the
+     IEEE/CVF Conference on Computer Vision and Pattern Recognition,
+     2019, pp. 8612–8620.
+[25] S. Uhlich, L. Mauch, F. Cardinaux, K. Yoshiyama, J. A. Garcia,
+     S. Tiedemann, T. Kemp, and A. Nakamura, “Mixed precision dnns: All
+     you need is a good parametrization,” in International Conference on
+     Learning Representations, 2020.
+[26] Z. Dong, Z. Yao, A. Gholami, M. W. Mahoney, and K. Keutzer, “Hawq:
+     Hessian aware quantization of neural networks with mixed-precision,”
+     in Proceedings of the IEEE/CVF International Conference on Computer
+     Vision, 2019.
+[27] Xilinx, “Deep learning with int8 optimization on xilinx devices,”
+     2017, last accessed Mar. 28, 2022. [Online]. Available: https:
+     //docs.xilinx.com/v/u/en-US/wp486-deep-learning-int8
+[28] ——, “Convolutional neural network with int4 optimization on xilinx
+     devices,” 2020, last accessed Mar. 28, 2022. [Online]. Available:
+     https://docs.xilinx.com/v/u/en-US/wp521-4bit-optimization
+[29] I. Loshchilov and F. Hutter, “Decoupled weight decay regularization,”
+     in International Conference on Learning Representations, 2019.
+

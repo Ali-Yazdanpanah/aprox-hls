@@ -40,7 +40,7 @@ table realization becomes the smaller one at every shape we measure, because
 streaming costs the arithmetic datapath its constant folding entirely while it
 costs a table only the difference between a wire and a multiplexer. We refer to
 this reversal as \emph{residency inversion}, and quantify it in
-Section~\ref{sec:motivation}. Its significance is that nothing about the
+Section~\ref{sec:background-motivation}. Its significance is that nothing about the
 operator changed: a property of the surrounding system, namely whether the layer
 fits in logic, determined which realization was correct, and a fixed
 architecture must commit to one side of that property before it is known.
@@ -55,7 +55,7 @@ area at all. We therefore treat exhaustive bit-exact equivalence against a
 software golden model as a precondition for reporting any hardware number rather
 than as a check performed afterwards.
 
-We present \textsc{Proteus}, a compiler that lowers low-bit transformer blocks to
+We present \projectname, a compiler that lowers low-bit transformer blocks to
 synthesizable RTL through one intermediate representation shared by every
 candidate, so that structurally unrelated realizations remain answerable to a
 single verification. Our contributions are:
@@ -81,14 +81,13 @@ single verification. Our contributions are:
     favours sharing by $1.50\times$. Parallelism here is bought at a poor
     exchange rate, and a compiler holding an area or latency budget can choose
     its point on that curve rather than defaulting to one end of it.
-  \item \textbf{A verified selection path.} \textsc{Proteus} enumerates legal
+  \item \textbf{A verified selection path.} \projectname enumerates legal
     candidates, costs them against recorded measurements rather than an
     interpolating model, and reports candidates it cannot cost instead of
     assigning them optimistic defaults.
 \end{itemize}
 
-Section~\ref{sec:background} covers the target operators and the fabric they
-compete for; Section~\ref{sec:motivation} develops the instability above;
-Section~\ref{sec:methodology} describes \textsc{Proteus};
+Section~\ref{sec:background-motivation} establishes the background and
+motivation; Section~\ref{sec:methodology} describes \projectname;
 Section~\ref{sec:evaluation} reports measurements; and
 Section~\ref{sec:conclusion} concludes.

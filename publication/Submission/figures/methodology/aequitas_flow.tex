@@ -1,0 +1,98 @@
+\newcommand{\aequitasflowScale}{0.74}
+
+\begin{tikzpicture}[
+  scale=\aequitasflowScale,
+  transform shape,
+  font=\footnotesize,
+  >={Stealth[length=6pt]},
+  every node/.style={align=center},
+  ir/.style={
+    rectangle, rounded corners=2pt, draw=black, line width=0.5pt,
+    fill=blue!10, minimum height=0.7cm, minimum width=2.2cm,
+    inner sep=4pt,
+  },
+  pass/.style={
+    rectangle, rounded corners=2pt, draw=black, line width=0.5pt,
+    fill=orange!16, minimum height=0.7cm, minimum width=2.2cm,
+    inner sep=4pt,
+  },
+  flowstage/.style={minimum width=2.55cm},
+  inputbox/.style={
+    rectangle, rounded corners=6pt, draw=black, line width=0.55pt,
+    fill=white, minimum height=1.35cm, minimum width=2.8cm,
+    inner xsep=5pt, inner ysep=5pt,
+  },
+  specbox/.style={
+    rectangle, draw=black, line width=0.55pt,
+    fill=gray!12, minimum height=1.15cm, minimum width=3.8cm,
+    inner xsep=5pt, inner ysep=4pt, align=left,
+  },
+  resultbox/.style={
+    rectangle, rounded corners=2pt, draw=black, line width=0.5pt,
+    fill=green!13, minimum height=0.88cm, minimum width=2.1cm,
+    inner sep=4pt,
+  },
+  compilerbox/.style={
+    rectangle, rounded corners=4pt, draw=black, line width=0.7pt,
+    fill=gray!8, inner xsep=10pt, inner ysep=9pt,
+  },
+  arr/.style={->, line width=0.65pt},
+]
+
+% Inputs.
+\node[specbox] (spec) at (1.9,-0.1) {%
+  \begin{tabular}{@{}l@{\hspace{0.24cm}}l@{}}
+    \textbf{Target specification} & \textbf{Available implementations} \\
+    \tiny LUT, DSP, BRAM budget & \tiny MatMul: arithmetic / LUT \\
+    \tiny clock and latency target & \tiny Softmax and nonlinear functions \\
+    \tiny task-level quality bound & \tiny table / approximation / arithmetic
+  \end{tabular}};
+\node[inputbox] (model) at (6.7,0.3) {%
+  \textbf{PyTorch}\\[-1pt]\textbf{Transformer Model}};
+
+\node[pass] (frontend) at (5.5,-1.0) {\textbf{frontend}};
+\node[pass] (analyzer) at (7.9,-1.0) {\textbf{model analyzer}};
+
+% Aequitas compiler.
+\begin{scope}[xshift=0.35cm]
+  \node[ir, flowstage] (transformerir) at (0.95,-2.7) {\textbf{Transformer IR}};
+  \node[ir, flowstage] (candidateir) at (3.95,-2.7) {\textbf{Candidate IR}};
+  \node[ir, flowstage] (mappingir) at (6.95,-2.7) {\textbf{Mapping IR}};
+
+  \node[pass, flowstage] (generator) at (0.95,-4.0) {\textbf{candidate generator}};
+  \node[pass, flowstage] (estimator) at (3.95,-4.0) {\textbf{target estimator}};
+  \node[pass, flowstage] (selector) at (6.95,-4.0) {\textbf{global selector}};
+
+  \begin{scope}[on background layer]
+    \node[compilerbox, fit=(transformerir)(candidateir)(mappingir)(generator)(estimator)(selector)] (compiler) {};
+  \end{scope}
+  \node[font=\bfseries, anchor=south west] at ($(compiler.south west)+(4pt,3pt)$)
+    {\projectname};
+\end{scope}
+
+% Outputs.
+\coordinate (outputrow) at (0,-5.7);
+\node[pass, flowstage, anchor=west] (emitter) at (estimator.west |- outputrow)
+  {\textbf{HLS emitter}};
+\node[resultbox, anchor=west] (fpga) at (mappingir.west |- outputrow)
+  {\textbf{FPGA implementation}};
+
+% Flow edges.
+\draw[arr] ($(model.south)+(-0.35,0)$) -- (frontend.north);
+\draw[arr] ($(model.south)+(0.35,0)$) -- (analyzer.north);
+
+\coordinate (specin) at (spec.south |- compiler.north);
+\coordinate (frontin) at (frontend.south |- compiler.north);
+\coordinate (analyin) at (analyzer.south |- compiler.north);
+\draw[arr] (spec.south) -- (specin);
+\draw[arr] (frontend.south) -- (frontin);
+\draw[arr] (analyzer.south) -- (analyin);
+
+\draw[arr] (transformerir) -- (candidateir);
+\draw[arr] (candidateir) -- (mappingir);
+\draw[arr] (compiler.south) -- (emitter.north);
+\draw[arr] (emitter) -- (fpga);
+\draw[<->, line width=0.65pt] (candidateir.south) -- (estimator.north);
+\draw[line width=0.65pt] (generator.east) -- (estimator.west);
+\draw[line width=0.65pt] (estimator.east) -- (selector.west);
+\end{tikzpicture}%

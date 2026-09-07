@@ -1,0 +1,183 @@
+                                                   NullaNet Tiny: Ultra-low-latency DNN Inference Through
+                                                             Fixed-function Combinational Logic
+                                                                                                   Mahdi Nazemi*, Arash Fayyazi*, Amirhossein Esmaili,
+                                                                                               Atharva Khare, Soheil Nazar Shahsavani, and Massoud Pedram
+                                                                                                           School of Electrical and Computer Engineering
+                                                                                               University of Southern California, Los Angeles, California 90089-0001
+                                                                                              Email: {mnazemi, fayyazi, esmailid, aakhare, nazarsha, pedram}@usc.edu
+
+
+
+                                                                                              Start                                                                                      TABLE I
+                                                                                                                                                             C OMPARISON OF ACCURACY & HARDWARE REALIZATION METRICS OF
+                                                                                                                                                                 N ULLA N ET T INY AND L OGIC N ETS [34] ON THE JSC TASK .
+arXiv:2104.05421v1 [cs.LG] 7 Apr 2021
+
+
+
+
+                                                       Model                    Training               Target                  Pre-trained
+                                                     Architecture                 Data                Accuracy                  Weights
+                                                                                                                                                                          Accuracy        LUTs          FFs            fmax
+                                                           1. Training                                                                                        Arch.
+                                                                                                                                                                          (% Inc.)        (Dec.)       (Dec.)          (Inc.)
+                                                                   Quantization-aware
+                                                                                                                                                                           69.65%            39          75         2,079 MHz
+
+
+                                                                                                                                        Multi-level Logic
+                                                                       Training                              Granularity                                      JSC-S
+
+                                                                                                                                         Minimization
+                                                                                                                                                                           (+1.85)       (5.50×)      (3.30×)         (1.30×)
+                                                                                                                                            Config.
+                                                                Fanin-constrained Pruning
+                                                No Reduce                                                                                                                  72.22%          1,553        151          841 MHz
+                                                                                                         Filter Optimization                                  JSC-M
+                                               Pruning Rate            Met Target
+                                                                                        Yes
+                                                                                                                                                                           (+1.73)       (9.30×)      (2.90×)         (1.40×)
+                                                                       Accuracy?                         Layer Optimization
+                                                                                                                                                                           73.35%         11,752        565          436 MHz
+                                                                                                      Network Optimization                                    JSC-L
+                                                                                                                                                                           (+1.55)       (3.20×)      (1.40×)         (1.02×)
+                                        Two-level Logic
+                                         Minimization
+
+
+
+
+                                                          2. Logic Minimization
+                                                                                                           LUT-mapping
+                                           Config.
+
+
+
+
+                                                                  Completely specified
+                                                              Boolean function Generation
+
+                                                                   Two-level logic
+                                                                                                                                                            optimized LUT-based implementation by enumerating all its possible
+                                                                                                                 End
+                                                                    minimization                                                                            input combinations, recording encountered output values, and opti-
+                                                                                                                                                            mizing truth tables reflecting those input-output combinations.
+                                                                                                                                                               QAT refers to the quantization of activations to binary, bipolar, or
+                                        Fig. 1. A high-level overview of NullaNet Tiny’s design and optimization                                            multi-bit values during neural network training. One of the critical
+                                        flow.                                                                                                               differences between NullaNet Tiny and prior work is that it employs
+                                                                                                                                                            different activation functions for different layers to yield higher
+                                                                                                                                                            accuracy. For example, if the inputs to a DNN assume both negative
+                                                                              E XTENDED A BSTRACT                                                           and positive values, it uses an activation function such as the sign
+                                           While there is a large body of research on efficient processing of                                               function to capture the range of inputs better. On the other hand, if
+                                        deep neural networks (DNNs) [1]–[31], ultra-low-latency realization                                                 a set of values can only assume non-negative numbers, it relies on
+                                        of these models for applications with stringent, sub-microsecond                                                    the parameterized clipping activation (PACT) [9] function to quantize
+                                        latency requirements continues to be an unresolved, challenging                                                     activations.
+                                        problem. Field-programmable gate array (FPGA)-based DNN accel-                                                         FCP applies fanin constraints to individual filters/neurons such that
+                                        erators are gaining traction as a serious contender to replace graphics                                             the number of inputs to each filter/neuron is small enough to make
+                                        processing unit/central processing unit-based platforms considering                                                 a realization based on input enumeration (as described in NullaNet
+                                        their performance, flexibility, and energy efficiency. NullaNet (2018)                                              [32]) feasible. In this work, FCP is either based on the alternating
+                                        [32], LUTNet (2019) [33], and LogicNets (2020) [34] are among ac-                                                   direction method of multipliers [35] or gradual pruning [11].
+                                        celerators specifically designed to benefit from FPGAs’ capabilities.                                                  Finally, functions of different filters/neurons are represented using
+                                           This paper presents NullaNet Tiny, an across-the-stack design                                                    truth tables which are then fed to the logic minimization module.
+                                        and optimization framework for constructing resource and energy-                                                    This paper employs the ESPRESSO-II logic minimizer [36] for two-
+                                        efficient, ultra-low-latency FPGA-based neural network accelerators.                                                level logic minimization and Xilinx Vivado for multi-level logic
+                                        The key idea is to replace expensive operations required to com-                                                    minimization and retiming.
+                                        pute various filter/neuron functions in a DNN with Boolean logic                                                       Our experimental evaluations summarized in Table I demonstrate
+                                        expressions that are mapped to the native look-up tables (LUTs) of                                                  the superior performance of NullaNet Tiny in terms of accuracy,
+                                        the FPGA device (examples of such operations are multiply-and-                                                      inference latency, and resource utilization compared to prior art
+                                        accumulate and batch normalization).                                                                                FPGA-based DNN accelerators on the jet substructure classification
+                                           Fig. 1 depicts different steps of NullaNet Tiny’s design and                                                     (JSC) [37] task (the three architectures are based on those described
+                                        optimization flow. The training module is responsible for both                                                      in LogicNets [34]). At about the same level of classification accuracy,
+                                        quantization-aware training (QAT) and fanin-constrained pruning                                                     compared to Xilinx’s LogicNets [34], our design achieves 2.36×
+                                        (FCP) while the logic minimization module performs two-level                                                        lower latency and 24.42× lower LUT utilization (please note that
+                                        and multi-level logic minimization in addition to retiming. These                                                   not all reported clock frequencies are realizable on the target Xilinx
+                                        modules’ ultimate goal is to convert each filter/neuron into a highly                                               VU9P FPGA). Similarly, compared to Google’s optimized design
+                                                                                                                                                            [38], our design has a 9.25× lower latency.
+                                            *M. Nazemi and A. Fayyazi contributed equally to this work.
+                              R EFERENCES                                            Computer Society, 2016, pp. 17:1–17:12. [Online]. Available: https:
+                                                                                     //doi.org/10.1109/MICRO.2016.7783720
+ [1] V. Sze et al., “Efficient processing of deep neural networks: A tutorial   [22] S. I. Venieris and C. Bouganis, “fpgaConvNet: Mapping regular
+     and survey,” Proceedings of the IEEE, vol. 105, no. 12, pp. 2295–2329,          and irregular convolutional neural networks on FPGAs,” IEEE
+     2017. [Online]. Available: https://doi.org/10.1109/JPROC.2017.2761740           Transaction on Neural Networks and Learning Systems, vol. 30,
+ [2] M. Rastegari et al., “XNOR-Net: ImageNet classification using                   no. 2, pp. 326–342, 2019. [Online]. Available: https://doi.org/10.1109/
+     binary convolutional neural networks,” in European Conference                   TNNLS.2018.2844093
+     on Computer Vision, ser. Lecture Notes in Computer Science,                [23] V. Gokhale et al., “A 240 G-ops/s mobile coprocessor for deep neural
+     vol. 9908. Springer, 2016, pp. 525–542. [Online]. Available:                    networks,” in Conference on Computer Vision and Pattern Recognition.
+     https://doi.org/10.1007/978-3-319-46493-0 32                                    IEEE Computer Society, 2014, pp. 696–701. [Online]. Available:
+ [3] I. Hubara et al., “Binarized neural networks,” in Advances in Neural            https://doi.org/10.1109/CVPRW.2014.106
+     Information Processing Systems, 2016, pp. 4107–4115. [Online].             [24] Z. Du et al., “ShiDianNao: shifting vision processing closer to
+     Available: https://papers.nips.cc/paper/6573-binarized-neural-networks          the sensor,” in International Symposium on Computer Architecture.
+ [4] S. Zhou et al., “DoReFa-Net: Training low bitwidth convolutional neural         ACM, 2015, pp. 92–104. [Online]. Available: https://doi.org/10.1145/
+     networks with low bitwidth gradients,” CoRR, vol. abs/1606.06160,               2749469.2750389
+     2016. [Online]. Available: https://arxiv.org/abs/1606.06160                [25] C. Zhang et al., “Optimizing FPGA-based accelerator design for
+ [5] F. Li and B. Liu, “Ternary weight networks,” CoRR, vol. abs/1605.04711,         deep convolutional neural networks,” in International Symposium on
+     2016. [Online]. Available: https://arxiv.org/abs/1605.04711                     Field-Programmable Gate Arrays. ACM, 2015, pp. 161–170. [Online].
+ [6] A. Zhou et al., “Incremental network quantization: Towards lossless             Available: https://doi.org/10.1145/2684746.2689060
+     CNNs with low-precision weights,” in International Conference on           [26] Y. Chen et al., “Eyeriss: A spatial architecture for energy-efficient
+     Learning Representations. OpenReview.net, 2017. [Online]. Available:            dataflow for convolutional neural networks,” in International Symposium
+     https://openreview.net/forum?id=HyQJ-mclg                                       on Computer Architecture. IEEE Computer Society, 2016, pp. 367–379.
+ [7] C. Zhu et al., “Trained ternary quantization,” in International                 [Online]. Available: https://doi.org/10.1109/ISCA.2016.40
+     Conference on Learning Representations. OpenReview.net, 2017.              [27] X. Yang et al., “DNN dataflow choice is overrated,” CoRR,
+     [Online]. Available: https://openreview.net/forum?id=S1 pAu9xl                  vol. abs/1809.04070, 2018. [Online]. Available: https://arxiv.org/abs/
+ [8] A. K. Mishra et al., “WRPN: wide reduced-precision networks,” in In-            1809.04070
+     ternational Conference on Learning Representations. OpenReview.net,        [28] D. Kim et al., “Neurocube: A programmable digital neuromorphic
+     2018. [Online]. Available: https://openreview.net/forum?id=B1ZvaaeAZ            architecture with high-density 3D memory,” in International Symposium
+ [9] J. Choi et al., “PACT: parameterized clipping activation for quantized          on Computer Architecture. IEEE Computer Society, 2016, pp. 380–392.
+     neural networks,” CoRR, vol. abs/1805.06085, 2018. [Online]. Available:         [Online]. Available: https://doi.org/10.1109/ISCA.2016.41
+     https://arxiv.org/abs/1805.06085                                           [29] M. Gao et al., “TETRIS: scalable and efficient neural network
+[10] S. Han et al., “Learning both weights and connections for efficient             acceleration with 3D memory,” in International Conference on
+     neural networks,” CoRR, vol. abs/1506.02626, 2015. [Online]. Available:         Architectural Support for Programming Languages and Operating
+     https://arxiv.org/abs/1506.02626                                                Systems, Y. Chen et al., Eds. ACM, 2017, pp. 751–764. [Online].
+[11] M. Zhu and S. Gupta, “To prune, or not to prune: Exploring the efficacy         Available: https://doi.org/10.1145/3037697.3037702
+     of pruning for model compression,” in International Conference on          [30] A. Shafiee et al., “ISAAC: A convolutional neural network accelerator
+     Learning Representations. OpenReview.net, 2018. [Online]. Available:            with in-situ analog arithmetic in crossbars,” in International Symposium
+     https://openreview.net/forum?id=Sy1iIDkPM                                       on Computer Architecture. IEEE Computer Society, 2016, pp. 14–26.
+[12] T. Zhang et al., “A systematic DNN weight pruning framework                     [Online]. Available: https://doi.org/10.1109/ISCA.2016.12
+     using alternating direction method of multipliers,” in European            [31] P. Chi et al., “PRIME: A novel processing-in-memory architecture
+     Conference on Computer Vision, ser. Lecture Notes in Computer                   for neural network computation in ReRAM-based main memory,” in
+     Science, vol. 11212. Springer, 2018, pp. 191–207. [Online]. Available:          International Symposium on Computer Architecture. IEEE Computer
+     https://doi.org/10.1007/978-3-030-01237-3 12                                    Society, 2016, pp. 27–39. [Online]. Available: https://doi.org/10.1109/
+[13] T. Dettmers and L. Zettlemoyer, “Sparse networks from scratch: Faster           ISCA.2016.13
+     training without losing performance,” CoRR, vol. abs/1907.04840, 2019.     [32] M. Nazemi et al., “Energy-efficient, low-latency realization of neural
+     [Online]. Available: https://arxiv.org/abs/1907.04840                           networks through Boolean logic minimization,” in Asia and South Pacific
+[14] X. Ding et al., “Global sparse momentum SGD for                                 Design Automation Conference. ACM, 2019, pp. 274–279.
+     pruning very deep neural networks,” in Advances in Neural                  [33] E. Wang et al., “LUTNet: Rethinking inference in FPGA soft
+     Information Processing Systems, 2019, pp. 6379–6391. [Online].                  logic,” in International Symposium on Field-Programmable Custom
+     Available: https://papers.nips.cc/paper/8867-global-sparse-momentum-            Computing Machines. IEEE, 2019, pp. 26–34. [Online]. Available:
+     sgd-for-pruning-very-deep-neural-networks                                       https://doi.org/10.1109/FCCM.2019.00014
+[15] G. E. Hinton et al., “Distilling the knowledge in a neural                 [34] Y. Umuroglu et al., “LogicNets: co-designed neural networks and cir-
+     network,” CoRR, vol. abs/1503.02531, 2015. [Online]. Available:                 cuits for extreme-throughput applications,” in International Conference
+     https://arxiv.org/abs/1503.02531                                                on Field-Programmable Logic and Applications. IEEE, 2020, pp. 291–
+                                                                                     297.
+[16] A. K. Mishra and D. Marr, “Apprentice: Using knowledge distillation
+                                                                                [35] S. P. Boyd et al., “Distributed optimization and statistical learning
+     techniques to improve low-precision network accuracy,” in International
+                                                                                     via the alternating direction method of multipliers,” Foundations and
+     Conference on Learning Representations. OpenReview.net, 2018.
+                                                                                     Trends in Machine Learning, vol. 3, no. 1, pp. 1–122, 2011. [Online].
+     [Online]. Available: https://openreview.net/forum?id=B1ae1lZRb
+                                                                                     Available: https://doi.org/10.1561/2200000016
+[17] A. Polino et al., “Model compression via distillation
+                                                                                [36] R. K. Brayton et al., Logic Minimization Algorithms for VLSI
+     and quantization,” in International Conference on Learning
+                                                                                     Synthesis, ser. The Kluwer International Series in Engineering and
+     Representations.      OpenReview.net, 2018. [Online]. Available:
+                                                                                     Computer Science. Springer, 1984, vol. 2. [Online]. Available:
+     https://openreview.net/forum?id=S1XolQbRW
+                                                                                     https://doi.org/10.1007/978-1-4613-2821-6
+[18] L. Theis et al., “Faster gaze prediction with dense networks and
+                                                                                [37] J. M. Duarte et al., “Fast inference of deep neural networks in FPGAs
+     fisher pruning,” CoRR, vol. abs/1801.05787, 2018. [Online]. Available:
+                                                                                     for particle physics,” CoRR, vol. abs/1804.06913, 2018. [Online].
+     https://arxiv.org/abs/1801.05787
+                                                                                     Available: https://arxiv.org/abs/1804.06913
+[19] N. Rotem et al., “Glow: Graph lowering compiler techniques for neural      [38] C. Coelho et al., “Automatic deep heterogeneous quantization of
+     networks,” CoRR, vol. abs/1805.00907, 2018. [Online]. Available:                deep neural networks for ultra low-area, low-latency inference on the
+     https://arxiv.org/abs/1805.00907                                                edge at particle colliders,” CoRR, vol. abs/2006.10159, 2020. [Online].
+[20] T. Chen et al., “TVM: an automated end-to-end optimizing compiler for           Available: https://arxiv.org/abs/2006.10159
+     deep learning,” in USENIX Symposium on Operating Systems Design and
+     Implementation. USENIX Association, 2018, pp. 578–594. [Online].
+     Available: https://www.usenix.org/conference/osdi18/presentation/chen
+[21] H. Sharma et al., “From high-level deep neural models to
+     fpgas,” in International Symposium on Microarchitecture. IEEE
+
