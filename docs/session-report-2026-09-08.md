@@ -94,7 +94,7 @@ Real accuracy at W2/A8 on the actual checkpoint: 68.58% (598/872), vs 88.76%
 FP32 — catastrophic, whole-model (all 26 real Linear modules quantized;
 LayerNorm/Softmax/GELU stay FP32 in this test methodology).
 
-**W4/A8** (in progress as of this report — 4/7 done):
+**W4/A8** (complete, 7/7):
 
 | Method | LUT | FF | DSP | F_max (MHz) | period (ns) |
 |---|---:|---:|---:|---:|---:|
@@ -102,19 +102,30 @@ LayerNorm/Softmax/GELU stay FP32 in this test methodology).
 | Arithmetic, no DSP | 9,248 | 2,360 | 0 | 56.18 | 17.80 |
 | Cone lookup table | 5,898 | 2,360 | 0 | 65.30 | 15.31 |
 | LUTNN centroid, P=10 | 77,397 | 2,848 | 0 | 40.62 | 24.62 |
-| LUTNN centroid, P=5 | *pending* | | | | |
-| LUTNN centroid, P=2 | *pending* | | | | |
-| LUTNN centroid, P=1 | *pending* | | | | |
+| LUTNN centroid, P=5 | 62,221 | 2,765 | 0 | 36.92 | 54.16 |
+| LUTNN centroid, P=2 | 28,224 | 2,764 | 0 | 32.94 | 151.80 |
+| LUTNN centroid, P=1 | 14,737 | 2,689 | 0 | 33.95 | 294.51 |
 
 Real accuracy at this precision (from `docs/comparable-results.md`, same
 checkpoint): W4A8 = 86.01% (750/872), retaining 96.9% of FP32 accuracy — the
 actually-viable low-bit operating point, unlike W2. Scripts:
 `/tmp/.../scratchpad/{build,gen,measure}_w4a8.py` (adapted directly from the
-W2/A8 scripts, only `weight_bits` changed). Prediction made before this batch
-completed (documented so it can be checked): LUTNN loses on every column again,
-similar magnitude to W2/A8, because its dominant cost (centroid-search
-encoder) is activation-bit-driven, not weight-bit-driven — centroid_p10's
-77,397 vs W2/A8's 77,356 already confirms this almost exactly.
+W2/A8 scripts, only `weight_bits` changed).
+
+**Prediction made before this batch completed, checked against the real
+result**: LUTNN would lose on every column again, similar magnitude to
+W2/A8, because its dominant cost (centroid-search encoder) is
+activation-bit-driven, not weight-bit-driven. Confirmed almost exactly: every
+LUTNN variant moved **under 1%** from its W2/A8 number (P=1: 14,730→14,737;
+P=5: 61,881→62,221; P=10: 77,356→77,397) despite weight_bits doubling.
+LUTNN's best configuration (P=1) is still 4.1x more LUT than arithmetic+DSP
+and 2.5x more than the cone table; its fastest configuration (P=10) is still
+slower on both F_max and latency than either non-approximate method. **LUTNN
+loses on every column at both precisions tested, by essentially the same
+margin -- the weight-bit reduction from W2 to W4 did not help it at all**,
+consistent with the structural read of its own generator code (below): its
+cost is set by K=16 centroids, group width, and time-multiplexing factor,
+none of which depend on weight bits.
 
 ## Structural checks (no synthesis, pure data analysis)
 
@@ -206,9 +217,11 @@ wouldn't close a 4–30× gap).
 
 ## What's still genuinely open (not manufactured)
 
-- **W4/A8 batch**: 4/7 done as of this report (arith_dsp, arith_nodsp, cone,
-  centroid_p10). centroid_p5/p2/p1 pending — check
-  `/tmp/claude-100020/-net-media-scratch-hamid-ali/d59a63b6-d615-4007-9274-d65fcc9dd928/scratchpad/w4a8.log`.
+- **W4/A8 batch**: complete (see table above) — LUTNN loses on every column,
+  essentially unchanged from W2/A8, confirming the prediction that its cost is
+  activation-bit-driven, not weight-bit-driven. This closes out the
+  explicitly-requested-but-never-run W4/A8 sweep from earlier in the prior
+  session.
 - **Hessian-based LUTNN optimization**: the user raised this directly this
   session ("we wanted to use Hessian matrices and optimize LUTNN's method").
   A text-only repo search found zero mentions in code/docs/paper — **but this
