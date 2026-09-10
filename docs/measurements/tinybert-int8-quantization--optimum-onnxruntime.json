@@ -1,0 +1,25 @@
+{
+  "model_id": "Vishnou/TinyBERT_SST2",
+  "revision": "5aa94d561e626f70a4380e2a51c786e64f3acad7",
+  "dataset": "glue/sst2 validation",
+  "positive_labels": 444,
+  "total_examples": 872,
+  "fp32_onnx": {
+    "correct": 774,
+    "total": 872,
+    "accuracy": 0.8876146788990825,
+    "positive_predictions": 468
+  },
+  "int8_onnx_dynamic": {
+    "correct": 772,
+    "total": 872,
+    "accuracy": 0.8853211009174312,
+    "positive_predictions": 474
+  },
+  "int8_onnx_static_failure": {
+    "note": "ONNX Runtime static PTQ (avx512_vnni, both per_channel=True and per_channel=False, 200-example minmax calibration from glue/sst2 train) collapsed this model to a constant classifier: every one of 872 validation examples predicted positive, exactly matching the dataset's 444 positive labels by coincidence of always predicting one class.",
+    "correct": 444,
+    "total": 872,
+    "accuracy": 0.5091743119266054
+  }
+}

@@ -32,3 +32,9 @@ publication/Submission/main.out
 publication/Submission/main.synctex.gz
 publication/Submission/main.toc
 publication/Submission/main.pdf
+
+# ScaleHLS DSE byproducts and stray ONNX exports dumped at the repo root
+/*_space.csv
+/*_loop_*_space.csv
+/*_pareto_*.mlir
+/augmented_model.onnx

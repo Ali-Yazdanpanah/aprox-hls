@@ -11,6 +11,9 @@
   \item[RQ3] What does hardware reuse cost, and is it a decision worth making?
   \item[RQ4] Do the block-level results hold at the scale of a real transformer
     tile?
+  \item[RQ5] Against a real, trained checkpoint and a general-purpose HLS
+    baseline, does any table lowering beat arithmetic on TinyBERT's two
+    largest operators, and at what accuracy cost?
 \end{description}
 
 \subsection{Method}
@@ -200,6 +203,189 @@ $2.45\times$ measured for a bare projection at comparable shape, which is
 consistent with roughly $5{,}400$\,LUT of requantization, nonlinearity and
 control shared by both lowerings and diluting the difference.
 
+\subsection{RQ5: real weights, a real checkpoint, and a general-purpose HLS
+baseline}
+\label{sec:rq5}
+
+Table~\ref{tab:qproj-whole} tested the literature's weight-indexed orientation
+(T-MAC) and this project's own activation-indexed cone table, and found both
+lose to arithmetic at this shape. Neither is the mechanism LUT-LLM~\cite{lutllm}
+itself uses. LUT-LLM co-quantizes activations \emph{and} weights into small
+codebooks and replaces the dot product with a lookup into the table of
+codebook-pair products, refining the weight codebook assignment with a
+Hessian-corrected vector quantizer (GPTVQ~\cite{gptvq}, processed in
+decreasing Hessian-diagonal order) fit on real calibration activations. We
+implement this mechanism -- not an approximation of it -- and measure it on
+TinyBERT's real, trained SST-2 checkpoint~\cite{tinybert}, alongside a
+freshly re-run ScaleHLS build and the same BRAM-tiled arithmetic design,
+rebuilt on the checkpoint's real int8 weights rather than a synthetic matrix.
+This ScaleHLS run also fixes two crashes found in ScaleHLS's own source while
+preparing it (an assertion on a weight array declared as a compile-time
+constant in \texttt{BufferizeDataflow}, and an unguarded empty candidate
+vector in its design-space explorer's Pareto search once resource
+constraints filtered out every tiling at this scale); whether either affected
+the earlier, smaller-scale run behind Table~\ref{tab:qproj-whole} is not
+established, so that row is not claimed to be superseded, only that this
+section's own ScaleHLS run is a corrected one. LUT-LLM and BRAM-tiled are
+verified bit-exact by a Verilator simulation of every output channel against
+a golden model; ScaleHLS's C source is a direct, structurally-obvious
+translation of the same exact int8 dot product (a single triple-nested loop)
+and was carried through synthesis and place-and-route successfully, but we
+did not run Vitis HLS's C/RTL co-simulation against it, so unlike the other
+two rows it has no empirical, cycle-level equivalence check backing it --
+only the design source and the DSE/HLS pipeline's own successful completion.
+Every row is placed and routed on the same part and clock request as every
+other table in this section, in Vivado 2022.2 rather than the 2019.1 used
+elsewhere in this section -- the only tool-version difference in the paper,
+made to obtain ScaleHLS's Vitis~HLS~2022.2 RTL export. ScaleHLS's default
+row is the only one in the paper that is \emph{not} built at
+\texttt{-max\_dsp 0}: Vitis HLS chose 54 hardened multipliers on its own
+initiative there, so that row's area is not directly comparable to the
+fabric-only rows on that account. We also rebuilt the identical RTL under
+\texttt{-max\_dsp 0} to see what it costs to take that choice away, rather
+than leave the comparison one flag short.
+
+\begin{table*}[htbp]
+\caption{Q-projection ($K{=}312 \to N{=}312$), real TinyBERT SST-2 weights,
+same part and 4\,ns constraint as Table~\ref{tab:qproj-whole}. LUT-LLM's
+accuracy at $CA{=}64$ is the checkpoint's real SST-2 accuracy with
+GPTVQ+activation-order LUT-LLM, built on the real weight matrix, applied to
+\emph{all 26} of the model's real Linear layers, not an isolated
+Q-projection control. The smaller-$CA$ rows are an earlier, naive-k-means
+sweep (no GPTVQ) built on a \emph{synthetic} weight matrix, not the real
+checkpoint -- disclosed here, not silently mixed in as if equivalent; their
+accuracy is likewise the real full-model sweep at that $CA$, but without
+GPTVQ's correction. Accuracy is identical within each $CA$ regardless of the
+\texttt{ram\_style} attribute, which changes only where the table is stored,
+not the values it holds -- every LUT-LLM row is bit-exact against its own
+golden model. The other rows compute the operator
+exactly and inherit whatever accuracy exact int8 already has. FP32
+reference: 88.76\% (774/872). Neither ScaleHLS row is built at
+\texttt{-max\_dsp 0}; see text.}
+\label{tab:qproj-real}
+\centering
+\small
+\begin{tabular}{lrrrrrrl}
+\toprule
+\textbf{Method} & \textbf{LUT} & \textbf{FF} & \textbf{DSP} & \textbf{BRAM} & $\boldsymbol{F_{max}}$\textbf{(MHz)} & \textbf{Latency} & \textbf{SST-2 acc.} \\
+\midrule
+LUT-LLM $CA{=}8$,  no \texttt{ram\_style} hint   & 1{,}264 & 76 & 0 & 5    & 70.25 & 13{,}323.0\,ns & 74.43\% \\
+LUT-LLM $CA{=}8$,  with \texttt{ram\_style} hint & 553 & 88 & 0 & 18   & 73.11 & 12{,}816.3\,ns & 74.43\% \\
+LUT-LLM $CA{=}16$, no \texttt{ram\_style} hint   & 1{,}967 & 79 & 0 & 0    & 69.93 & 13{,}384.8\,ns & 77.18\% \\
+LUT-LLM $CA{=}16$, with \texttt{ram\_style} hint & 553 & 88 & 0 & 19   & 72.37 & 12{,}946.5\,ns & 77.18\% \\
+LUT-LLM $CA{=}32$, no \texttt{ram\_style} hint   & 4{,}600 & 86 & 0 & 7.5  & 64.36 & 14{,}543.6\,ns & 81.42\% \\
+LUT-LLM $CA{=}32$, with \texttt{ram\_style} hint & 555 & 90 & 0 & 20.5 & 73.23 & \textbf{12{,}794.7\,ns} & 81.42\% \\
+LUT-LLM $CA{=}64$, no \texttt{ram\_style} hint   & 11{,}625 & 90   & 0  & 0  & 64.90 & 14{,}421.9\,ns & 88.19\% \\
+LUT-LLM $CA{=}64$, with \texttt{ram\_style} hint & \textbf{572}  & 88  & 0  & 61 & 71.68 & 13{,}072.1\,ns & 88.19\% \\
+ScaleHLS, with DSP     & 562  & 979   & 54 & 0  & 83.30 & 45{,}018.8\,ns & exact \\
+ScaleHLS, without DSP  & 5{,}092 & 3{,}208 & 0  & 0  & 86.66 & 43{,}271.3\,ns & exact \\
+Arithmetic, tiled      & 3{,}841 & 163 & 0  & 23 & 56.40 & 33{,}206.4\,ns & exact \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+LUT-LLM is the only table lowering measured anywhere in this paper that beats
+arithmetic on this operator: at $CA{=}64$, with its own \texttt{ram\_style}
+hint applied, $6.7\times$ fewer LUT and $2.5\times$ lower latency than tiled
+arithmetic, at a real, measured accuracy cost of 0.57\,pp beyond exact int8.
+That hint alone is a further $20.3\times$ swing on LUT with \emph{no}
+accuracy cost at all, since the two $CA{=}64$ rows compute identical values
+-- one just stores its table in fabric and the other in block RAM. The full
+$CA \in \{8, 16, 32, 64\}$ sweep shows the same swing shrinking monotonically
+as $CA$ shrinks -- $20.3\times$, $8.3\times$, $3.56\times$, $2.29\times$ --
+because a smaller $CA{\times}CW$ table leaves less LUT fabric standing in for
+memory to begin with, and less for the hint to reclaim; at $CA{=}8$ Vivado's
+own default heuristic already infers BRAM=5 with \emph{no} hint at all,
+something it never does at $CA{=}16$ or $CA{=}64$. With the hint applied,
+LUT converges to a narrow band (553--572) essentially independent of $CA$ --
+the search hardware and control FSM, not the table, dominate that cost once
+the table itself is cheap -- while BRAM climbs monotonically with $CA$ (18,
+19, 20.5, 61 tiles) and so does accuracy (74.43\%, 77.18\%, 81.42\%,
+88.19\%): a clean accuracy-for-BRAM tradeoff curve, with $CA{=}32$
+incidentally landing the lowest latency of the whole sweep (12{,}794.7\,ns).
+$CA{=}16$-with-hint and $CA{=}8$-with-hint tie for the smallest LUT in the
+table (553, edging out $CA{=}64$-with-hint's 572) at a fraction of its BRAM
+(18--19 tiles against 61) -- the real price for that is accuracy, 74--77\%
+against $CA{=}64$'s 88.19\%. Arithmetic's own weight ROM
+shows no such swing (Table~\ref{tab:qproj-whole}'s untiled row aside, an
+unhinted rebuild of the tiled design lands within 0.1\% LUT and 2\% $F_{max}$
+of its hinted counterpart): Vivado's default heuristic already places a
+single canonical \texttt{mem[addr]} read in block RAM without being told to,
+so the hint only rescues designs whose memory access pattern it does not
+recognize on its own. ScaleHLS shows the same kind of implementation-choice
+swing on the opposite resource: forcing its multiplies into fabric costs
+$9.06\times$ the LUT and $4.9\times$ the FF, while $F_{max}$ and latency
+barely move, since this operator is not on ScaleHLS's critical path either
+way. Read plainly: LUT-LLM with its hint beats every other row on LUT; ScaleHLS
+without DSP is the only zero-BRAM, zero-DSP row and still costs more LUT than
+either LUT-LLM configuration or arithmetic. None of this overturns RQ1's
+finding for the two table orientations that motivated it (T-MAC and the cone
+table still lose here); it shows that a third orientation -- co-quantizing
+both operands into a shared table, rather than indexing on one operand alone
+-- is the one the literature actually uses for this reason, and that reason
+is visible in our own numbers.
+
+We repeated the same three-way build on TinyBERT's other dominant operator,
+the feed-forward block ($K{=}312 \to N{=}1{,}200$ then $K{=}1{,}200 \to
+N{=}312$, GELU between them left out of scope as in
+Table~\ref{tab:ffn}), which accounts for roughly two-thirds of an encoder
+layer's multiply-accumulate count against the four projections' one-third.
+The elements-per-cycle tiling parameter $P{=}52$ used for the expand
+projection (whose $K{=}312$ is unchanged from the Q-projection) does not
+divide $1{,}200$; the project projection uses $P{=}50$, the nearest common
+divisor, for both the table and the arithmetic lowering so the pair stays
+comparable.
+
+\begin{table*}[htbp]
+\caption{Feed-forward block, both projections, same real checkpoint, part,
+and constraint as Table~\ref{tab:qproj-real}. Accuracy is not a per-row
+quantity here: it is measured once, with LUT-LLM applied to \emph{both}
+stages together across all 4 layers (rest of the model FP32) --
+87.27\%, an isolated control 0.57\,pp below exact int8's 87.84\% at the same
+scope (FP32 reference: 88.76\%). The project projection's $P{=}50$ (not
+$52$; see text) applies to both the table and the arithmetic row.}
+\label{tab:ffn-real}
+\centering
+\small
+\begin{tabular}{llrrrrrr}
+\toprule
+\textbf{Stage} & \textbf{Method} & \textbf{LUT} & \textbf{FF} & \textbf{DSP} & \textbf{BRAM} & $\boldsymbol{F_{max}}$\textbf{(MHz)} & \textbf{Latency} \\
+\midrule
+\multirow{3}{*}{expand ($312{\to}1{,}200$)}
+ & LUT-LLM     & \textbf{600}   & 96  & 0  & 87  & 70.54 & \textbf{51{,}047.8\,ns} \\
+ & ScaleHLS    & 497   & 937 & 54 & 0   & 88.28 & 163{,}176.8\,ns \\
+ & BRAM arith. & 3{,}570 & 176 & 0  & 104 & 55.61 & 129{,}488.4\,ns \\
+\midrule
+\multirow{3}{*}{project ($1{,}200{\to}312$)}
+ & LUT-LLM     & 702   & 100 & 0  & 83.5 & 72.12 & \textbf{51{,}924.4\,ns} \\
+ & ScaleHLS    & \textbf{519}   & 823 & 53 & 0   & 59.97 & 240{,}270.1\,ns \\
+ & BRAM arith. & 1{,}813 & 200 & 0  & 100 & 60.45 & 123{,}890.5\,ns \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The feed-forward result is not a repeat of Table~\ref{tab:qproj-real}'s
+verdict; it is a genuine three-way split. Combined across both projections,
+LUT-LLM is still fastest by a wide margin ($2.5\times$ BRAM-tiled arithmetic,
+$3.9\times$ ScaleHLS), but ScaleHLS now has the \emph{fewest combined LUT}
+($1{,}016$ against LUT-LLM's $1{,}302$), on the strength of the 54--53 DSPs
+it was not asked to avoid; and BRAM-tiled arithmetic, exact and DSP-free, now
+consumes \emph{more} combined BRAM ($204$ tiles, 55.9\% of the part) than
+LUT-LLM ($170.5$ tiles, 46.7\%). No single lowering wins every column at this
+shape, and the reason recurs from RQ1: which tax a design must pay to become
+buildable, not which mechanism is asymptotically cheaper, decides the
+ranking.
+
+That BRAM figure is also this section's sharpest limitation. Both table-heavy
+rows are measured for one encoder layer's feed-forward block in isolation;
+naively multiplying by TinyBERT's four layers, with no cross-layer BRAM reuse
+here to amortize it, puts LUT-LLM at 187\% of the part's BRAM budget and
+BRAM-tiled arithmetic at 224\% -- only the zero-BRAM ScaleHLS row would fit
+all four layers unmodified. A model-wide claim needs either a smaller device
+budget check per layer or an explicit BRAM-sharing schedule across layers;
+this paper measures one layer honestly and does not extrapolate the other
+three.
+
 \subsection{Discussion and limitations}
 
 \textbf{Baseline convention dominates published comparisons.} The same circuit
@@ -231,3 +417,171 @@ application of attention weights to $V$ are activations, so no weight-indexed
 table applies and those operators fall back to arithmetic. The blocks measured
 here account for the four projections and the two feed-forward matrices, which
 are all of an encoder layer's parameters, but not all of its computation.
+Section~\ref{sec:rq6} lifts this restriction for one real, fully measured
+encoder layer, then projects -- explicitly not measures -- the result across
+all four.
+
+\subsection{RQ6: from one projection to a full encoder layer (a disclosed
+projection)}
+\label{sec:rq6}
+
+Every operator inside an encoder layer besides the four projections and the
+feed-forward block -- $QK^\top$, softmax, the application of attention
+weights to $V$, both residual-add-plus-LayerNorm stages, and GELU -- was
+also implemented, at $CA{=}8$ where a weight table applies and as exact
+arithmetic where it does not ($QK^\top$ and probs$\times V$ have no weight
+operand, per the limitation above), and measured under the identical part,
+clock request, and \texttt{-max\_dsp 0} convention as every other row in
+this section, each one bit-exact-verified against its own golden model by
+Verilator simulation before being placed and routed.
+
+Table~\ref{tab:full-layer-projected} combines those real, single-layer
+measurements with Table~\ref{tab:qproj-real}'s and Table~\ref{tab:ffn-real}'s
+real per-projection numbers into two full-model totals -- one using this
+section's LUT-baked LUT-LLM projections and LayerNorms throughout, one
+substituting ScaleHLS's floating-point LayerNorm (whose weights are a
+runtime port rather than baked into the fabric, so one synthesized instance
+legitimately serves all four layers) for the two LayerNorm stages while
+keeping LUT-LLM everywhere else -- against a Xilinx Versal VC1902 budget (as
+on the VCK5000 card: 899{,}840 CLB LUTs, 1{,}799{,}680 flip-flops, 1{,}968
+DSP58 slices, 4.2\,MB of Block~RAM) rather than this section's
+\texttt{xc7a200t}, which neither configuration fits. \textbf{Three of the
+six rows below are now a real four-layer measurement, not a projection}: we
+extracted layers 1--3's real weights and real per-layer calibrated
+activation scales from the checkpoint, built and Verilator-verified CA=8
+golden models for each layer's real Q/K/V/attention-output projection
+exactly as for layer 0, and placed and routed all twelve. The original
+projection assumed every layer costs what layer 0 measured
+($38{,}322$/$38{,}322$/$38{,}322$/$34{,}449$ LUT); the real numbers are
+layer-dependent and, on the whole, lower -- layer 1: $35{,}094$/$36{,}254$/
+$35{,}094$/$35{,}412$; layer 2: $33{,}026$/$33{,}026$/$33{,}026$/$30{,}094$;
+layer 3: $32{,}727$/$32{,}867$/$32{,}867$/$8{,}918$ (attention-output's
+layer-3 collapse to a quarter of every other layer's cost is real, not a
+typo -- FF, BRAM, and $F_{max}$ move by at most a few percent across all
+sixteen real builds, so the LUT swing is concentrated entirely in that one
+module's real weight-dependent table structure). Summed across all four
+layers, the four projections' real total is $527{,}820$ LUT against the
+projection's $597{,}660$ -- $11.7\,\%$ lower. LayerNorm's two per-layer
+weight-baked instances remain a $\times 4$ projection from layer 0 (that
+resynthesis was not run this round); every other number below propagates
+from the twelve real measurements.
+
+\begin{table*}[htbp]
+\caption{TinyBERT's full four-layer encoder against a Xilinx Versal
+VC1902/VCK5000 budget (899{,}840 LUT, 1{,}799{,}680 FF, 1{,}968 DSP58,
+4.2\,MB BRAM). Rows marked \textsuperscript{\textdagger\textdagger} use real,
+placed-and-routed per-layer Q/K/V/attention-output projections for all four
+layers; LayerNorm in every row remains a $\times 4$ projection from layer
+0's real measurement. Softmax's ScaleHLS row does not fit even this budget
+at the HLS-estimate level and is excluded from both ScaleHLS totals.
+\checkmark marks every row that fits all four resources simultaneously.}
+\label{tab:full-layer-projected}
+\centering
+\resizebox{\textwidth}{!}{%
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+\textbf{Method} & \textbf{LUT} & \textbf{LUT\%} & \textbf{FF\%} & \textbf{DSP\%} & \textbf{BRAM\%} & \textbf{Latency (ns)} \\
+\midrule
+LUT-LLM $CA{=}8$, with BRAM, sequential\textsuperscript{\textdagger\textdagger}  & 1{,}185{,}453 & 131.7\% & 3.8\%  & 0\%    & 34.4\% & 3{,}618{,}505.6 \\
+LUT-LLM $CA{=}8$, no BRAM, sequential        & 1{,}270{,}157 & 141.2\% & 3.9\%  & 0\%    & 11.6\% & 4{,}409{,}406.2 \\
+LUT-LLM $CA{=}16$, with BRAM ($Q$ only)\textsuperscript{\ddag} & 1{,}367{,}448 & 152.0\% & 3.9\% & 0\% & 34.4\% & 3{,}838{,}461.9 \\
+LUT-LLM $CA{=}16$, no BRAM ($Q$ only)\textsuperscript{\ddag}   & 1{,}372{,}248 & 152.5\% & 3.9\% & 0\% & 28.7\% & 3{,}855{,}209.6 \\
+LUT-LLM $CA{=}32$, with BRAM ($Q$ only)\textsuperscript{\S}    & 1{,}668{,}980 & 185.5\% & n/a & n/a & n/a & n/a \\
+LUT-LLM $CA{=}32$, no BRAM ($Q$ only)\textsuperscript{\S}      & 1{,}681{,}604 & 186.9\% & n/a & n/a & n/a & n/a \\
+ScaleHLS, with DSP, sequential (softmax excl.) & 144{,}031 & 16.0\%  & 13.6\% & 87.9\% & 0\%    & 95{,}527{,}741.2 \\
+ScaleHLS, no DSP (partial\textsuperscript{\dag}), sequential & 122{,}465 & 13.6\% & 10.5\% & 56.3\% & 0\% & 91{,}826{,}605.6 \\
+Hybrid (LN$\to$DSP, rest LUT-LLM/BRAM), sequential\textsuperscript{\textdagger\textdagger} & 597{,}968 & \textbf{66.5\%}\checkmark & 3.9\% & 20.6\% & 32.4\% & 4{,}189{,}138.4 \\
+Hybrid, cross-layer pipelined\textsuperscript{\textdagger\textdagger}                 & 808{,}412 & \textbf{89.8\%}\checkmark & 13.3\% & 82.5\% & 34.9\% & 1{,}256{,}741.5 \\
+Hybrid, $Q@CA{=}16$, sequential\textsuperscript{\ddag}         & 779{,}963 & \textbf{86.7\%}\checkmark & 3.9\% & 20.6\% & 32.4\% & 4{,}409{,}094.7 \\
+Hybrid, $Q@CA{=}16$, pipelined\textsuperscript{\ddag}          & 990{,}407 & 110.1\% & 13.4\% & 82.5\% & 34.9\% & 1{,}322{,}728.4 \\
+Hybrid-v2 ($Q$+LN$\to$DSP, $K,V,$attn-out LUT-LLM $CA{=}8$), sequential\textsuperscript{\P} & 459{,}855 & \textbf{51.1\%}\checkmark & 3.7\% & 23.4\% & 24.5\% & 27{,}056{,}195.9 \\
+Hybrid-v3 ($Q,K,V,$attn-out,LN all $\to$ fixed $P{=}52$ DSP), sequential\textsuperscript{\#} & 80{,}492 & \textbf{9.0\%}\checkmark & 3.8\% & 31.8\% & 0.8\% & \textbf{3{,}530{,}524.0} \\
+Hybrid-v3, no-DSP projections, sequential\textsuperscript{\#} & 102{,}192 & \textbf{11.4\%}\checkmark & 4.5\% & 20.6\% & 0.8\% & 3{,}597{,}244.2 \\
+Hybrid-v3, with-DSP projections, pipelined\textsuperscript{\#} & 321{,}968 & 35.8\% & 15.2\% & \textbf{127.2\%} & 3.3\% & 1{,}059{,}157.2 \\
+Hybrid-v3, no-DSP projections, pipelined\textsuperscript{\#} & 408{,}768 & \textbf{45.4\%}\checkmark & 17.8\% & 82.5\%\checkmark & 3.3\% & \textbf{1{,}079{,}173.3} \\
+\bottomrule
+\end{tabular}%
+}
+
+\vspace{2pt}
+\raggedright\footnotesize\textsuperscript{\dag}Only the four weight-baked
+projections are forced off DSP, extrapolated from Table~\ref{tab:qproj-real}'s
+single-token with/without-DSP ratio; $QK^\top$, probs$\times V$, LayerNorm,
+and GELU keep their real with-DSP values, since no no-DSP variant of those
+was built.
+\textsuperscript{\ddag}Only $Q$-projection is resynthesized at this $CA$; $K$,
+$V$, attention-output-projection, and LayerNorm remain at their real $CA{=}8$
+numbers (projected $\times 4$ across layers where noted above).
+\textsuperscript{\S}$CA{=}32$'s LUT count is real, from Vitis's
+\texttt{opt\_design} stage; \texttt{place\_design} failed on
+\texttt{xc7a200t} with a LUT-over-utilization DRC error before FF, BRAM, or
+$F_{max}$ could be computed on any device.
+\textsuperscript{\P}$Q$'s ScaleHLS lowering here is the original, DSE-tiled
+design (real, placed-and-routed: 1{,}056~LUT, 686~FF, 54~DSP, one call
+5{,}926{,}825.971\,ns), the same one whose 52-deep serialized accumulator
+chain we found does not actually satisfy its own declared pipeline II
+(discussed above); its per-layer latency dominates this row's total, at
+6.5$\times$ the LUT-LLM Hybrid row's latency for a favorable LUT/DSP trade
+that is not, on this evidence, a favorable trade overall.
+\textsuperscript{\#}A hand-written (not ScaleHLS-DSE) $K{=}312,N{=}312,SEQ{=}15$
+kernel, real and placed-and-routed, real-weight C-simulated bit-exact before
+synthesis: $P{=}52$ independent, unrolled, partitioned accumulators computed
+in parallel each cycle (\texttt{\#pragma HLS UNROLL} inside a correctly
+pipelined, II${=}1$ reduction) -- the parallelism the DSE version attempted
+and broke, done directly. With-DSP: 2{,}586~LUT, 2{,}936~FF, 55~DSP,
+189.61\,MHz, one call 166{,}610.934\,ns. No-DSP: 8{,}011~LUT, 5{,}899~FF,
+0~DSP, 184.98\,MHz, one call 170{,}780.946\,ns. Both beat LUT-LLM
+$CA{=}8$'s real per-projection number (38{,}322~LUT, 211{,}626.9\,ns) on LUT
+\emph{and} latency simultaneously, computing the projection exactly rather
+than at $CA{=}8$'s 74.43\,\% accuracy. Reused $\times 1$ per projection
+(weights are a runtime port) for the sequential rows; $\times 4$ replicated
+for the pipelined rows, which is why the with-DSP pipelined row's DSP count
+(16 replicated projection instances $\times$ 55, plus LayerNorm's own
+replicated 406$\times$4) exceeds budget where the no-DSP version does not.
+\end{table*}
+
+Read against a device four times this section's part instead of against
+\texttt{xc7a200t}, both pure lowerings still fail to fit: LUT-LLM by its LUT
+budget (131.7--141.2\%, the real measurement landing $7.8$ points below the
+no-BRAM row's still-projected figure), ScaleHLS by its DSP budget (87.9\%,
+falling only to 56.3\% once the projections -- but not softmax, LayerNorm,
+or GELU -- are forced off DSP). The hybrid row, splitting LayerNorm to the
+runtime-weight ScaleHLS lowering while keeping every weight-baked module on
+LUT-LLM, is the only configuration that clears every resource, and the real
+per-layer measurement moves it further inside budget than the projection
+had suggested: 66.5\,\% LUT sequentially (down from a projected 74.2\,\%)
+and 89.8\,\% LUT even with a cross-layer pipeline replicated across all four
+concurrently-active layers (down from a projected 97.6\,\%, which had left
+essentially no margin) -- that pipelined figure is still built on an
+idealized latency model ($T_{\text{layer}}\times(N{+}M{-}1)/M$ for $N{=}4$
+layers over $M{=}15$ tokens) with no real handshake logic built between
+stages, so only the area column, not the latency column, benefits from the
+real per-layer data on that row. Softmax's ScaleHLS lowering does not fit
+even this larger device at the HLS-estimate level (184\,\% LUT, 147\,\% FF
+against \texttt{xc7a200t}; both ScaleHLS totals above exclude it), and its
+GELU lowering uses a sigmoid approximation rather than the exact
+error-function GELU the LUT-LLM rows use, since ScaleHLS's floating-point
+path cannot synthesize \texttt{erff}.
+
+That ScaleHLS-with-DSP row's real weakness, on inspection, was not DSP
+arithmetic itself but a genuine defect in the DSE's own schedule: it tiles
+the projection into $P{=}52$ lanes correctly, then serializes all 52 into
+one scalar accumulator chain per loop body while still declaring
+\texttt{\#pragma HLS pipeline II=2} on that body -- a 52-deep dependent
+multiply-add chain cannot retire in two cycles, so Vitis HLS's own
+scheduler rejects it (``All loop constraints were NOT satisfied'') and
+falls back to the $26\times$-slower real schedule this section reported.
+Hand-writing the same $P{=}52$ tiling directly -- 52 independent,
+\texttt{\#pragma HLS UNROLL}-ed, partitioned accumulators inside one
+correctly-pipelined ($II{=}1$) reduction, bypassing the DSE entirely --
+satisfies its own constraints and, composed into a full four-layer
+Hybrid-v3 (every projection and LayerNorm on this design), \textbf{beats
+every LUT-LLM configuration in this section on LUT and latency
+simultaneously, at exact rather than $CA{=}8$'s 74.43\,\%
+accuracy}: the no-DSP-projection sequential build is 11.4\,\% LUT at
+3{,}597{,}244.2\,ns (LUT-LLM's Hybrid sequential: 66.5\,\% LUT at
+4{,}189{,}138.4\,ns), and the same design pipelined is 45.4\,\% LUT, 82.5\,\%
+DSP, at 1{,}079{,}173.3\,ns (LUT-LLM's Hybrid pipelined: 89.8\,\% LUT at
+1{,}256{,}741.5\,ns) -- a genuine three-way win rather than a trade, once
+the scheduling defect that made DSP arithmetic look slow is actually fixed.
