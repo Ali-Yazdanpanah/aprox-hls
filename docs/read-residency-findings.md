@@ -287,10 +287,39 @@ A clean minimum at g=5, 1.10x better than g=6. Below g=5 the table term falls
 but the operand count and therefore the tree rises faster; above it the LUT6
 runs out of address pins.
 
-Note this optimum applies to **baked** tables only. Loaded tables cannot use it:
-`RAM32X1S` occupies a whole LUT6 for 32x1, wasting half the configuration
-memory, so the loaded optimum stays at g=6 with `RAM64X1S`. Mutability therefore
-costs 40% on the table term *and* forfeits the g=5 packing.
+### Correction: loaded tables get the g=5 packing too
+
+An earlier version of this section claimed the g=5 optimum applies to baked
+tables only, reasoning that `RAM32X1S` occupies a whole LUT6 for 32x1 and so
+wastes half the configuration memory, leaving the loaded optimum at g=6. **That
+was wrong.** Measured at the real 11-bit entry width, 8 tables per design, all
+at 489.7 MHz:
+
+| style | depth | LUT/table | LUT/bit | vs baked |
+|---|---:|---:|---:|---:|
+| baked | 32 | 5.5 | 0.500 | -- |
+| baked | 64 | 11.0 | 1.000 | -- |
+| loaded | 32 | **8.0** | 0.727 | 1.45x |
+| loaded | 64 | 16.0 | 1.455 | 1.45x |
+
+Loaded at depth 32 is **exactly half** loaded at depth 64, so Vivado is using the
+LUT6's dual-output mode for distributed RAM as well (`RAM32M` / `RAM32X2S` put
+two 32x1 memories in one LUT6). Mutability costs a consistent 1.45x at both
+depths and does **not** forfeit the packing.
+
+Recomputing the per-channel optimum at K=312 with these measured per-bit costs:
+
+| | g=5 | g=6 |
+|---|---:|---:|
+| baked | **1,068** | 1,180 |
+| loaded | **1,223** | 1,440 |
+
+**g=5 is the optimum for both residencies**, worth 1.10x baked and 1.18x loaded.
+
+This also confirms the width scaling that the DA projections rest on. Baked is
+*exactly* linear in entry width: 20 LUT at 20 bits becomes 11.0 at 11 bits, and
+10 becomes 5.5. Loaded is linear to within 4% (28 at 20 bits predicted 15.4 at
+11 bits, measured 16.0).
 
 **Conclusion: no large structural area win is available.** The floor for an
 exact LUT-based W8A8 matmul on 6-LUT fabric is about 1,070-1,200 LUT per output
