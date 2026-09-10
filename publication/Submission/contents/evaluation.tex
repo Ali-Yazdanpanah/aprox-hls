@@ -333,7 +333,9 @@ stays inside one LUT6 for any $g \le 6$, so its area optimum should move
 \emph{up} in $g$ rather than collapsing to $g = 1$. We implemented it
 (\texttt{lutc/da.py}, verified bit-exact against the arithmetic control over the
 full input space) and placed and routed it on the real Q-projection weights at
-the same shape, part and constraint as the rest of this section.
+the same shape, part and constraint as the rest of this section, in the
+\emph{baked} regime: table entries compiled in as constants, against arithmetic
+whose constant weights the synthesizer strength-reduces.
 Table~\ref{tab:da-group} is the group sweep, per output channel.
 
 \begin{table}[htbp]
@@ -358,23 +360,31 @@ $g$ & LUT/ch & CARRY & MUXF & $F_{max}$ \\
 \end{tabular}
 \end{table}
 
-The qualitative prediction holds: area falls monotonically from $g{=}2$ to
+The $g$-optimum inversion holds: area falls monotonically from $g{=}2$ to
 $g{=}6$ ($-15.8\%$), CARRY falls with it, and $g{=}7$ jumps back up with a
 MUXF7 cascade as the read outgrows a single LUT6 -- the opposite of T-MAC's
-$g \to 1$. The quantitative case does not. Every group size costs more LUT per
-channel than the arithmetic control (best: $g{=}6$ at 4{,}815, $6.3\%$ above
-arithmetic's 4{,}529), because the lowering unrolls all eight activation
-bit-planes spatially and so replicates the reduction network eight times; a
-plane-serial variant would recover the area but at eight cycles per token, a
-$2.1$--$2.6\times$ loss on area-delay. Per-channel LUT falls only $\sim$10\%
-from $C{=}1$ to $C{=}32$ output channels -- DA's tables are
-per-(channel,\,group), so nothing is shared across channels -- and the $g{=}5$
-design already over-utilizes the device at $C{=}32$, one-tenth of the
-projection. DA therefore yields no competitive row for
-Table~\ref{tab:qproj-real}, whose entries are all full $N{=}312$ projections
-placed and routed as such, and none is added. This is the same W8 boundary RQ1
-found: an exact table lowering whose cost scales with activation bit-width is
-behind arithmetic at $A8$, and DA is one more instance of it.
+$g \to 1$, and consistent with the group analysis of RQ2
+carried to a second shape and a real weight matrix. The area
+\emph{magnitude} is another matter. Every group size costs more LUT per channel
+than the baked arithmetic control (best: $g{=}6$ at 4{,}815, $6.3\%$ above
+arithmetic's 4{,}529), for two reasons that also revise the group analysis'
+own projection. First, the lowering unrolls all eight activation bit-planes
+spatially and so replicates the reduction network eight times; a plane-serial
+variant (one tree, eight cycles per token) is needed to reach the
+$\sim$1{,}200\,LUT/channel that analysis predicted. Second, that analysis
+compared against a hypothetical parallel constant-weight arithmetic at
+$\sim$13{,}700\,LUT/channel, whereas the real placed design is
+4{,}529 -- so in the baked regime DA has no area headroom over arithmetic to
+begin with. Per-channel LUT falls only $\sim$10\% from $C{=}1$ to $C{=}32$
+output channels (DA's tables are per-(channel,\,group), nothing shared across
+channels), and $g{=}5$ over-utilizes the device at $C{=}32$, one-tenth of the
+projection, so a baked DA cannot tile a full layer at all. No row is added to
+Table~\ref{tab:qproj-real}: its entries are full $N{=}312$ projections placed
+and routed as such, and the DA measurement is per-channel. The regime where DA
+is designed to compete -- tables reloaded per tile, against arithmetic with
+streamed rather than compiled-in weights -- is not this one, and at $K{=}312$
+it awaits a loaded-table build whose per-tile construction cost
+(its per-entry $2^{g}/g$ weight-volume factor) is the open question.
 
 We repeated the same three-way build on TinyBERT's other dominant operator,
 the feed-forward block ($K{=}312 \to N{=}1{,}200$ then $K{=}1{,}200 \to
