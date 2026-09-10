@@ -1,0 +1,109 @@
+{
+  "part": "xc7a200tfbg676-2",
+  "rows": [
+    {
+      "style": "mux_ports",
+      "depth": 256,
+      "width": 20,
+      "readers": 1,
+      "luts": 1360,
+      "carry": 0,
+      "muxf": 1020,
+      "bram": 0,
+      "fmax_mhz": 489.7159647404506,
+      "lut_per_reader": 1360.0,
+      "lut_per_entry": 5.312
+    },
+    {
+      "style": "mux_regs",
+      "depth": 256,
+      "width": 20,
+      "readers": 1,
+      "luts": 1624,
+      "carry": 0,
+      "muxf": 1020,
+      "bram": 0,
+      "fmax_mhz": 259.7402597402597,
+      "lut_per_reader": 1624.0,
+      "lut_per_entry": 6.344
+    },
+    {
+      "style": "lutram",
+      "depth": 256,
+      "width": 20,
+      "readers": 1,
+      "luts": 136,
+      "carry": 0,
+      "muxf": 0,
+      "bram": 0,
+      "fmax_mhz": 480.5382027871216,
+      "lut_per_reader": 136.0,
+      "lut_per_entry": 0.531
+    },
+    {
+      "style": "bram",
+      "depth": 256,
+      "width": 20,
+      "readers": 1,
+      "luts": 0,
+      "carry": 0,
+      "muxf": 0,
+      "bram": 0.5,
+      "fmax_mhz": 267.8093197643278,
+      "lut_per_reader": 0.0,
+      "lut_per_entry": 0.0
+    },
+    {
+      "style": "mux_ports",
+      "depth": 256,
+      "width": 20,
+      "readers": 8,
+      "luts": 10880,
+      "carry": 0,
+      "muxf": 8160,
+      "bram": 0,
+      "fmax_mhz": 489.7159647404506,
+      "lut_per_reader": 1360.0,
+      "lut_per_entry": 5.312
+    },
+    {
+      "style": "mux_regs",
+      "depth": 256,
+      "width": 20,
+      "readers": 8,
+      "luts": 11151,
+      "carry": 0,
+      "muxf": 8160,
+      "bram": 0,
+      "fmax_mhz": 254.64731347084287,
+      "lut_per_reader": 1393.88,
+      "lut_per_entry": 5.445
+    },
+    {
+      "style": "lutram",
+      "depth": 256,
+      "width": 20,
+      "readers": 8,
+      "luts": 1060,
+      "carry": 0,
+      "muxf": 0,
+      "bram": 0,
+      "fmax_mhz": 393.5458480913027,
+      "lut_per_reader": 132.5,
+      "lut_per_entry": 0.518
+    },
+    {
+      "style": "bram",
+      "depth": 256,
+      "width": 20,
+      "readers": 8,
+      "luts": 0,
+      "carry": 0,
+      "muxf": 0,
+      "bram": 4,
+      "fmax_mhz": 267.8093197643278,
+      "lut_per_reader": 0.0,
+      "lut_per_entry": 0.0
+    }
+  ]
+}
