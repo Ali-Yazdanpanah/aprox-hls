@@ -1,20 +1,31 @@
 # Session report, 2026-09-11: Distributed Arithmetic, implemented and measured
 
-**Bottom line, first: Distributed Arithmetic loses to tiled arithmetic at the
-real Q-projection shape.** As built (`lutc/da.py`, combinational, baked table) it
-is **4,815 LUT per output channel** at its g=6 area optimum, **6.3% above** the
-exact-width arithmetic control (4,529), at comparable F_max and identical
-one-cycle latency. It gets essentially no cross-channel sharing and it overflows
-`xc7a200t` at 10% of the projection. The 1,068 LUT/channel that
-`docs/read-residency-findings.md` predicted assumed a plane-serial datapath the
-lowering does not implement; that datapath would reach the predicted area but at
-8x the latency, losing on area-delay by 2.1-2.6x. The qualitative claim from the
-findings doc -- the g-optimum inverts relative to T-MAC, area falling with g up to
-the LUT6 boundary -- **is confirmed**. The magnitude claim is not.
+**Bottom line, first: in the baked-weight regime at the Q-projection shape
+(K=312), Distributed Arithmetic does not beat constant-weight arithmetic.** As
+built (`lutc/da.py`, `residency="baked"`, all 8 activation planes unrolled) it is
+**4,815 LUT per output channel** at its g=6 area optimum, **6.3% above** the
+exact-width constant-weight arithmetic control (4,529), at comparable F_max and
+identical one-cycle latency. No cross-channel sharing; overflows `xc7a200t` at
+10% of the projection.
 
-This is consistent with the project's standing W8 result (table lowerings win at
-W4, are behind at W8): DA's cost scales directly with activation bit-width, and
-A=8 is the tax the area saving cannot repay.
+Two things must be said alongside that:
+
+1. **This is not DA's regime.** DA is for *streamed* weights (tables reloaded per
+   tile), against arithmetic that pays for general multipliers. A parallel
+   session measured that regime at the attention shape (K=26) and DA **wins**
+   3.4x on LUT/F_max vs streamed arithmetic (`docs/read-residency-findings.md`,
+   "DA built and measured at the attention-scores shape"). The streamed K=312
+   number needs `residency="loaded"` + plane-serial accumulation, not yet built.
+
+2. **The earlier prediction was wrong in two directions.** It claimed baked DA
+   g=5 = 1,068 LUT/ch against "parallel arithmetic const W = 13,705". Measured:
+   DA = 4,815 (the lowering replicates the reduction 8x across planes; the
+   prediction costed one plane and charged 8x to cycles), and the real
+   constant-weight arithmetic control is 4,529, not 13,705. The floor argument's
+   3x-pessimistic arithmetic baseline is the more consequential error.
+
+The g-optimum inversion (area falls with g to the LUT6 boundary, jumps at g=7)
+**is confirmed**, now at two shapes.
 
 ## What was added
 
@@ -120,71 +131,78 @@ projection. Full projection extrapolates to ~1.44M LUT, 10.7x the device.
 
 ## Plane-serial DA (Step 3/4): projected, not built
 
+The combinational lowering replicates the reduction 8x across activation planes.
 A time-multiplexed DA -- one reduction tree, one shift-accumulator, A=8 cycles
-per token -- is the only variant that could reach the predicted area, because it
-does not replicate the reduction 8x. Projecting from the combinational
-measurement (reduction and reads / 8, plus a ~40 LUT 20-bit accumulator):
+per token -- would reach the earlier prediction's area (~1,180-1,450 LUT/ch at
+g=6), projecting from the measured combinational design (reduction and reads / 8,
+plus a ~40 LUT accumulator). Two comparisons, and they point opposite ways:
 
-| | LUT/channel | cycles/token | LUT x cycles | vs arith |
-|---|--:|--:|--:|--:|
-| tiled arithmetic (measured) | 4,529 | 1 | 4,529 | 1.00x |
-| DA g=6 combinational (measured) | 4,815 | 1 | 4,815 | 1.06x |
-| DA g=6 plane-serial (**projected**) | ~1,180-1,450 | 8 | ~9,440-11,600 | **2.1-2.6x** |
-| DA g=5 plane-serial (**projected**) | ~1,070-1,300 | 8 | ~8,560-10,400 | 1.9-2.3x |
+| baseline | LUT/ch | cyc | LUT x cyc | plane-serial DA g=6 (~1,300, 8 cyc, ~10,400) |
+|---|--:|--:|--:|---|
+| constant-weight arithmetic (measured, baked) | 4,529 | 1 | 4,529 | **DA loses 2.3x** |
+| streamed arithmetic (K=312, general mult., **not measured**) | large | 1 | -- | open -- DA likely wins on LUT |
 
-**DA loses on area-delay in every form.** The plane-serial numbers are an
-explicitly-labeled projection from the combinational measurement, not a
-place-and-route result. It was not built: constructing a second lowering,
-proving it exact against the golden, and routing it would take hours for a design
-the area-delay arithmetic already shows loses regardless.
+Against **baked** arithmetic, DA loses on area-delay -- but baked arithmetic is
+not a design that exists in a real accelerator (it needs re-synthesis per weight
+set). Against **streamed** arithmetic at K=312, the comparison is the one that
+matters and it is unmeasured. The attention-shape result (K=26, streamed) has DA
+at 3.4x fewer LUT; whether that survives to K=312, where the 8x plane replication
+dominates, is exactly what a plane-serial loaded build would answer. Not built:
+it is a second lowering needing its own exactness gate, and the K=312 streamed
+question was not the brief's priority once the baked measurement and the
+attention result were both in.
 
 ## Table build cost and loaded residency (Step 4)
 
 `residency="loaded"` (LUTRAM tables, rewritable per tile) is required for any
 weight-stationary tiling, since baked ROM cannot be reloaded and baked DA
-overflows the device at C=32. It is not emitted. Predicted +40% LUT for the
-write-address path (the findings doc's measured 28 vs 20 at depth 64), so a
-measured-basis ~6,400-6,700 LUT/channel -- worse still.
+overflows the device at C=32. It is not emitted. Predicted +45% LUT for the
+write path (findings doc's measured 16.0 vs 11.0 at depth 64, 11-bit), so
+~1,800-2,100 LUT/channel for a plane-serial loaded design.
 
-And the reload is dominated by **table construction**, not the read. DA table
-volume is `2^g / g` x the weight volume it encodes: 10.7x at g=6. Building one
-N/C=52-channel tile is 52 groups x 52 channels x (2^6 - 6 - 1 = 57) adds
-~= 154K adds; a 52-wide build engine is ~3,328 cycles per tile. Break-even
-against A=8 cycles/token needs **T ~= 416 tokens resident per tile**, across
-N/C=6 tiles. SST-2 sequences are <= 64 tokens: ~7 sequences in flight per
-reload, 6 reloads per projection. Off-chip table delivery instead inflates the
-weight bandwidth **14.6x** (312 x 52 x 64 x 11 = 11.4 Mbit of table vs
-312 x 312 x 8 = 778 Kbit of raw W8). Either way the build cost is the binding
-constraint at every on-chip-feasible T -- as the findings doc itself noted, but
-its read-side area prediction assumed it away.
+The reload is dominated by **table construction**. DA table volume is
+`2^g / g` x the weight volume it encodes: 10.7x at g=6. Building one
+N/C=52-channel tile is ~52 x 52 x (2^6 - 6 - 1 = 57) ~= 154K adds; a 52-wide
+build engine is ~3,328 cycles per tile, break-even against A=8 cycles/token at
+**T ~= 416 tokens per tile**, across N/C=6 tiles. Off-chip table delivery instead
+inflates weight bandwidth **14.6x** (11.4 Mbit of table vs 778 Kbit of raw W8).
+The attention section's note 1 makes the same point at K=26 (2,080 build cycles
+against 128 compute); K=312 is 12x worse per tile because the weight volume is
+larger. This is the real open cost of streamed DA and it is the same conclusion
+the findings doc reached from the other direction.
 
-## Full TinyBERT (Step 5): DA does not change the encoder picture
+## Full TinyBERT (Step 5): not projected
 
 DA lowers the six weight-constant matmuls (Q/K/V/O projections, both FFN
-stages); it cannot touch QK^T or scores*V, which have activations on both sides
-and no constant operand to bake (6.6% of MACs at seq 128, 21.9% at seq 512).
-
-At the measured combinational per-channel floor (~4,700 LUT/ch), the six matmuls'
-3,384 output channels are ~15.9M LUT, 118x the device. Plane-serial-loaded at a
-projected ~1,300 LUT/ch is ~4.4M LUT, 33x the device, at 8 cycles/token. Against
-tiled arithmetic's measured full-layer reuse design (8,011 LUT / 170,780.9 ns,
-`docs/session-report-2026-09-10.md`), DA is a larger-area, equal-or-worse-latency
-lowering of exactly the operators arithmetic already handles. Accuracy is
-identical -- both are exact int8 (87.84% SST-2). There is no encoder-level row
-worth adding to `tab:full-layer-projected`.
+stages); it cannot touch QK^T or scores*V (activations both sides, no constant
+operand -- 6.6% of MACs at seq 128, 21.9% at 512). A credible encoder-level
+projection needs the streamed K=312 per-channel number, which is unmeasured, and
+the table-build schedule, which is T- and engine-width-dependent. The baked
+number (~4,700 LUT/ch, 15.9M LUT for the six matmuls, 118x the device) only says
+baked DA cannot lower a full layer -- which the C=32 overflow already said.
+Accuracy is not in question: DA is exact int8 (87.84% SST-2), same as arithmetic.
 
 ## Paper
 
-`publication/Submission/contents/evaluation.tex`: added Table `tab:da-group`
-(the g sweep, real measured) and a paragraph under RQ2 recording the confirmed
-g-inversion and the refuted magnitude, plus one line in the RQ5 discussion noting
-DA was measured and does not produce a competitive `tab:qproj-real` row. No
-projected row was injected into `tab:qproj-real` -- every row there is
-place-and-routed and the DA full-projection number is an extrapolation.
+`publication/Submission/contents/evaluation.tex`, RQ5: added Table `tab:da-group`
+(the measured baked g sweep) and a paragraph -- the g-inversion is confirmed at a
+second shape, baked DA at K=312 does not beat constant-weight arithmetic, and no
+row is added to `tab:qproj-real` because its entries are all routed full-N=312
+projections. Cites `da4ml` (arXiv 2507.04535). Builds clean, 13 pages.
 
-## Commits
+## Relationship to the parallel DA-attention work
+
+A concurrent session (commits `bf28be8`, `e9c4155`, `d05c310` on this branch)
+measured DA at the attention shape (K=26) via its own `scripts/da_attention.py`
+and a loaded-table emitter, against streamed references, and found DA winning
+3.4x. This session's `lutc/da.py` is the reusable lowering (baked, in-tree,
+bit-exact-gated); the two measurements are complementary -- different shapes,
+different weight regimes, same confirmed g-inversion. The findings doc now holds
+both sections.
+
+## Commits (this session, rebased onto the DA-attention work)
 
 - `sim: fold Verilator 5.x flags back to 4.x forms on old binaries`
 - `da: Distributed Arithmetic lowering, the activation-bit-indexed table`
-- `da: measure at the Q-projection shape -- loses to tiled arithmetic`
+- `da: measure at the Q-projection shape -- baked DA vs constant-weight arithmetic`
 - `docs: DA measured-vs-predicted, and the paper's g-sweep table`
