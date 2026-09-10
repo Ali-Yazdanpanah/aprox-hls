@@ -191,21 +191,77 @@ part. The table above is the re-run with `rom_style = "distributed"`.
 
 ## The fair comparison, each orientation at its own optimum
 
-Per output channel, K=312, both at 20-bit, all costs measured (20-bit adder = 20
-LUT at 1.00 LUT/bit), build amortized over T=128 tokens per weight tile:
+Per output channel, K=312, at each orientation's own optimum, with **exact entry
+widths** (ours tabulates 2 A8 activations, so 9-bit entries; DA tabulates 6 W8
+weights, so 11-bit) and an adder tree whose operand width grows one bit per
+level. Adder cost 1.00 LUT/bit, table cost measured:
 
-| | groups | table/read | adds | build | total | ratio |
+| | groups | tables | adder tree | accum | total | ratio |
 |---|---:|---:|---:|---:|---:|---:|
-| ours, g=2 | 156 | 3,120 | 3,100 | 10 | 6,230 | -- |
-| DA, g=6 | 52 | 1,456 | 1,020 | 463 | **2,939** | **2.12x** |
+| ours, g=2 | 156 | 1,404 | 1,545 | 40 | 2,989 | -- |
+| DA, g=6 loaded | 52 | 801 | 608 | 40 | **1,449** | **2.06x** |
 
-Equal latency (8 bit-planes each) and equal F_max (489.7 MHz both), so 2.12x on
-area is 2.12x on area-delay. Bit-exact.
+Equal latency (8 bit-planes each) and equal F_max (489.7 MHz both), so 2.06x on
+area is 2.06x on area-delay. Bit-exact.
 
-**The build cost is what caps this.** DA's table is `2**g / g` times the volume
-of the weights it encodes: 10.7x at g=6, 4x at g=4, 2.67x at g=3. So either
-off-chip bandwidth or on-chip build time pays for it, and the g sweep is a trade
-between a flat table cost and a growing build cost. Including build, g=6 still
-wins (g=5 gives 1.93x), but the margin is sensitive to T: fewer tokens per tile
-load amortizes the build worse. At T=128, 2.12x; the read-and-add terms alone
-would be 2.51x.
+**Correction.** An earlier version of this table read 6,230 / 2,939 for a 2.12x
+ratio. Two errors, which largely cancelled: the adder tree was priced at a flat
+20-bit width for both orientations rather than at the real entry widths with
+per-level growth, and the table build was charged as *area* here while the
+latency model already charges it as *cycles*. Build belongs in the latency term
+(64 cycles per tile load), not in area, because the tables are written either
+from off-chip or by a small shared engine.
+
+**What caps this is still the build volume.** DA's table is `2**g / g` times the
+volume of the weights it encodes: 10.7x at g=6, 4x at g=4, 2.67x at g=3. Either
+off-chip bandwidth or on-chip build time pays for it.
+
+## Is a better LUT method available? An area floor argument
+
+Once the table is cheap the **reduction dominates**, and the reduction has a
+floor. At g=6 the split is tables 801, tree 608. Summing 52 independent 11-bit
+values moves 572 operand-bits through the fabric, and a LUT6 + CARRY4 bit-slice
+retires about one operand-bit, measured at 1.00 LUT/bit. Three different
+structures were checked and all land in the same band: a balanced binary tree
+(608), 3:2 compressor rows using LUT6 dual-output (~650), and a weighted-popcount
+formulation that avoids tables entirely (~1,248 + 72 to combine, against DA's
+1,409 total). Two independent formulations landing within a few percent is
+evidence of a real floor rather than an artifact of one construction.
+
+Operand count is floored too. Fewer operands needs larger `g`, but `g > 6`
+exceeds the LUT6 address pins and costs 2x per output bit in MUXF cascades; at
+g=7 the per-channel total *rises* to about 1,541.
+
+Every exact method on one basis, per output channel, K=312, W8A8:
+
+| method | LUT | cycles | LUT x cyc | vs best |
+|---|---:|---:|---:|---:|
+| **DA g=5 baked, LUT6_2 packing** | **1,068** | 8 | **8,544** | 1.00x |
+| DA g=6 baked | 1,180 | 8 | 9,440 | 1.10x |
+| DA g=6 loaded (LUTRAM) | 1,409 | 8 | 11,270 | 1.32x |
+| parallel arithmetic, const W | 13,705 | 1 | 13,705 | 1.60x |
+| T-MAC / ours, g=2 | 2,949 | 8 | 23,592 | 2.76x |
+| cone / `lutdot`, A8 | 25,249 | 1 | 25,249 | 2.96x |
+| bit-serial arithmetic, const W | 3,726 | 8 | 29,808 | 3.49x |
+
+Three structural escapes were considered and all fail on measurements this
+project already owns:
+
+- **Share tables across output channels.** If `W = U V` then
+  `sum_{k in S} W[n,k] = sum_r U[n,r] * (sum_{k in S} V[r,k])` and the inner
+  subset sum is channel-independent, cutting table count from `N*(K/g)` to
+  `R*(K/g)`. It reintroduces `R` multiplies per group per channel and needs
+  low-rank structure that trained TinyBERT weights do not have: our Monarch
+  measurement put post-hoc projection at 49.54%, which is chance.
+- **Radix-4 (two activation bits per plane).** g=3 activations x 2 bits is 64
+  entries, 12-bit contents, `K/3 = 104` tables: area x time 1,248 x 4 = 4,992
+  against radix-2 g=6's 572 x 8 = 4,576. Slightly worse.
+- **Compress table contents.** ReducedLUT/CompressedLUT territory, and we
+  already measured symmetry reduction as 5.5-10.7% *worse* on this fabric and
+  sparse table build as a no-op that Yosys performs anyway.
+
+**Conclusion: no large structural area win is available.** The floor for an
+exact LUT-based W8A8 matmul on 6-LUT fabric is about 1,070-1,200 LUT per output
+channel at K=312, and DA reaches it. The one refinement worth taking is LUT6_2
+dual-output packing at g=5, and it is worth 1.10x, not the 1.67x the table term
+alone suggests, because the adder tree does not benefit.
