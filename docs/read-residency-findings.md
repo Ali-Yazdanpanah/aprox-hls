@@ -260,8 +260,41 @@ project already owns:
   already measured symmetry reduction as 5.5-10.7% *worse* on this fabric and
   sparse table build as a no-op that Yosys performs anyway.
 
+### LUT6_2 packing, measured
+
+A LUT6 holds 64 configuration bits but drives only 2 outputs, so the group size
+that saturates both should be the optimum. Baked tables, 20-bit words, 8 tables
+per design, all at 489.7 MHz and 0 BRAM:
+
+| depth | g | LUT/table | LUT6 per output bit | MUXF | what saturates |
+|---:|---:|---:|---:|---:|---|
+| 16 | 4 | 10.0 | 0.5 | 0 | outputs only; 32 of 64 config bits used |
+| **32** | **5** | **10.0** | **0.5** | 0 | **both: 32 entries x 2 bits = 64 bits** |
+| 64 | 6 | 20.0 | 1.0 | 0 | config only; one output wasted |
+| 128 | 7 | 40.0 | 2.0 | 160 | neither; MUXF7 cascade |
+
+Every value matches the prediction from the primitive exactly. Sweeping the
+group size with these measured per-bit costs, entry width `8 + ceil(log2 g)`,
+and the adder tree at 1.00 LUT/bit:
+
+| g | 2 | 3 | 4 | **5** | 6 | 7 |
+|---|---:|---:|---:|---:|---:|---:|
+| tables | 702 | 520 | 390 | **341** | 572 | 968 |
+| tree | 1,545 | 1,128 | 843 | **727** | 608 | 512 |
+| total | 2,247 | 1,648 | 1,233 | **1,068** | 1,180 | 1,480 |
+
+A clean minimum at g=5, 1.10x better than g=6. Below g=5 the table term falls
+but the operand count and therefore the tree rises faster; above it the LUT6
+runs out of address pins.
+
+Note this optimum applies to **baked** tables only. Loaded tables cannot use it:
+`RAM32X1S` occupies a whole LUT6 for 32x1, wasting half the configuration
+memory, so the loaded optimum stays at g=6 with `RAM64X1S`. Mutability therefore
+costs 40% on the table term *and* forfeits the g=5 packing.
+
 **Conclusion: no large structural area win is available.** The floor for an
 exact LUT-based W8A8 matmul on 6-LUT fabric is about 1,070-1,200 LUT per output
 channel at K=312, and DA reaches it. The one refinement worth taking is LUT6_2
-dual-output packing at g=5, and it is worth 1.10x, not the 1.67x the table term
-alone suggests, because the adder tree does not benefit.
+dual-output packing at g=5, measured and confirmed, and it is worth 1.10x rather
+than the 1.67x the table term alone suggests, because the adder tree does not
+benefit.

@@ -1,0 +1,57 @@
+{
+  "part": "xc7a200tfbg676-2",
+  "rows": [
+    {
+      "style": "rom",
+      "depth": 16,
+      "width": 20,
+      "readers": 8,
+      "luts": 80,
+      "carry": 0,
+      "muxf": 0,
+      "bram": 0,
+      "fmax_mhz": 489.7159647404506,
+      "lut_per_reader": 10.0,
+      "lut_per_entry": 0.625
+    },
+    {
+      "style": "rom",
+      "depth": 32,
+      "width": 20,
+      "readers": 8,
+      "luts": 80,
+      "carry": 0,
+      "muxf": 0,
+      "bram": 0,
+      "fmax_mhz": 489.7159647404506,
+      "lut_per_reader": 10.0,
+      "lut_per_entry": 0.312
+    },
+    {
+      "style": "rom",
+      "depth": 64,
+      "width": 20,
+      "readers": 8,
+      "luts": 160,
+      "carry": 0,
+      "muxf": 0,
+      "bram": 0,
+      "fmax_mhz": 489.7159647404506,
+      "lut_per_reader": 20.0,
+      "lut_per_entry": 0.312
+    },
+    {
+      "style": "rom",
+      "depth": 128,
+      "width": 20,
+      "readers": 8,
+      "luts": 320,
+      "carry": 0,
+      "muxf": 160,
+      "bram": 0,
+      "fmax_mhz": 489.7159647404506,
+      "lut_per_reader": 40.0,
+      "lut_per_entry": 0.312
+    }
+  ]
+}
