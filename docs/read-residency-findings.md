@@ -385,3 +385,102 @@ within 8%.
    so a 4.11x win here is worth about 5% of the model at short context. The
    result needs the long-context framing that LUT Tensor Core uses when it leaves
    attention to future work.
+## DA built and measured at the Q-projection shape, 2026-09-11
+
+`lutc/da.py` lowered, proven bit-exact (`tests/test_da.py`, exhaustive RTL
+equivalence against the arithmetic control over every flag path), placed and
+routed by `scripts/da_ablation.py`. Real trained int8 Q-projection weights,
+K=312, W8/A8, `xc7a200tfbg676-2`, OOC, 4 ns, `-max_dsp 0`, ports constrained,
+registered I/O. Raw data: `docs/measurements/da-ablation--qproj-k312.json`.
+
+**This is the baked regime.** `da_matvec_mlir(residency="baked")` bakes the
+subset sums as `hw.constant` (a mux tree Vivado maps to LUT6 ROM), and the
+arithmetic control (`tmac.arith_matvec_mlir`) multiplies by `hw.constant`
+weights the synthesizer strength-reduces. Both operands compile-time constant.
+RQ1 already showed the DA-adjacent orientations do not win baked; this measures
+where the DA orientation lands, and it corrects the prediction's baseline.
+The **streamed** regime -- tables in distributed RAM, reloaded per tile, against
+arithmetic with weights on ports -- is the one that matters for a real
+accelerator and is measured for the attention shape in the previous section
+(DA wins there); the streamed K=312 number needs `residency="loaded"`, not yet
+emitted.
+
+### Group sweep, per output channel (C=4, exact-width, tree reduction)
+
+| g | LUT/ch measured | LUT/ch predicted | CARRY | MUXF | F_max |
+|--:|--:|--:|--:|--:|--:|
+| 2 | 5,716 | 2,247 | 4,092 | 0 | 58.7 |
+| 3 | 5,346 | 1,648 | 4,021 | 0 | 61.5 |
+| 4 | 5,355 | 1,233 | 3,671 | 0 | 62.1 |
+| 5 | 5,014 | 1,068 | 3,573 | 0 | 62.3 |
+| 6 | **4,815** | 1,180 | 3,110 | 0 | 64.2 |
+| 7 | 5,738 | 1,480 | 2,710 | **570** | 61.5 |
+
+Arithmetic control, same shape, constant weights: **4,529 LUT/ch** exact-width
+(59.6 MHz), 6,789 uniform-width (57.2 MHz).
+
+**What held.** Area falls monotonically g=2 -> g=6 (-15.8%), CARRY falls
+monotonically, g=7 jumps with a MUXF7 cascade -- the g-inversion, measured a
+second time at a second shape.
+
+**What the prediction got wrong.** Two things, and they matter for the floor
+argument above, not just for DA:
+
+1. **The lowering unrolls all 8 activation planes spatially**, so the reduction
+   network is replicated 8x. The prediction costed one plane's tree (608 LUT at
+   g=6) and charged the 8x to *cycles* only. 608 x 8 = 4,864 ~= the measured
+   4,815. A plane-serial DA (one tree, 8 cycles/token) is needed to hit the
+   predicted ~1,180-1,450 LUT/ch, and it trades the area back 1:1 for latency:
+   LUT x cycles ~= 9,440-11,600 against the constant-weight control's 4,529 x 1.
+
+2. **The floor table's arithmetic baseline was 3x too pessimistic.** It compared
+   predicted DA against a hypothetical "parallel arithmetic, const W = 13,705
+   LUT/ch". The real placed-and-routed constant-weight arithmetic matvec at this
+   shape is **4,529 LUT/ch**. So in the baked regime DA does not have the 2x
+   headroom the prediction implied -- best DA (g=6) is 6.3% *above* the control.
+
+### Channel sweep (g=5, exact-width, baked)
+
+| C | LUT/ch | F_max | note |
+|--:|--:|--:|---|
+| 1  | 5,102 | 67.7 | routed |
+| 4  | 5,014 | 62.3 | routed |
+| 16 | 4,649 | 54.1 | routed |
+| 32 | 4,595 | -- | synth only, DRC UTLZ-1: 147,024 > 134,600 LUT, placer not run |
+
+Per-channel LUT falls ~10% over C=1..32 -- Vivado CSE on similar subset sums plus
+amortized bit-extract/shift, **not table reuse**. DA tables are per-(channel,
+group); nothing is shared across output channels. Baked DA g=5 **overflows the
+device at C=32**, one-tenth of the N=312 projection, so baked cannot tile a full
+layer (~1.44M LUT extrapolated) and `residency="loaded"` is mandatory at this
+scale.
+
+### The build cost, at K=312
+
+For loaded DA the reload is dominated by table *construction*: `2^g/g` = 10.7x
+the weight volume at g=6, ~154K adds per N/C=52-channel tile. A 52-wide build
+engine is ~3,328 cycles/tile; break-even against A=8 cycles/token needs
+T ~= 416 tokens resident per tile, across N/C=6 tiles. Off-chip table delivery
+instead inflates weight bandwidth 14.6x (11.4 Mbit of table vs 778 Kbit of raw
+W8). The attention section's note 1 makes the same point at K=26 (2,080 build
+cycles against 128 compute); at K=312 the ratio is worse because the weight
+volume per tile is 12x larger.
+
+### Where this leaves DA
+
+- **Baked, K=312:** loses to constant-weight arithmetic by 6%, no cross-channel
+  sharing, overflows the device at 10% of the projection. Not a usable full-layer
+  lowering.
+- **Streamed, K=26 attention:** wins 3.4x on LUT/F_max against streamed
+  arithmetic (previous section) -- but the table-load phase is not yet in that
+  number.
+- **Streamed, K=312 projection:** unmeasured. The baked measurement says the
+  8x plane unroll is the dominant cost at this K, so a plane-serial loaded design
+  is the only configuration that could win, and its build cost (above) is the
+  open question. `residency="loaded"` + plane-serial accumulation is the next
+  build if this direction is pursued.
+
+The g-inversion is confirmed at two shapes. The area *magnitude* the earlier
+prediction rested on was optimistic by 4x at K=312, and the prediction's
+arithmetic baseline was pessimistic by 3x; the two errors do not cancel, and the
+baked regime shows no DA advantage at projection scale.

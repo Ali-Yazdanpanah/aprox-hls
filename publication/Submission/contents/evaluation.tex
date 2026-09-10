@@ -325,6 +325,57 @@ both operands into a shared table, rather than indexing on one operand alone
 -- is the one the literature actually uses for this reason, and that reason
 is visible in our own numbers.
 
+A fourth orientation completes the set: classical Distributed
+Arithmetic~\cite{da4ml}, which indexes a persistent table by $g$ activation
+\emph{bits} and tabulates weight subset sums, is bit-exact (a reassociation of
+the dot product, not a quantization) and, unlike T-MAC, has a table read that
+stays inside one LUT6 for any $g \le 6$, so its area optimum should move
+\emph{up} in $g$ rather than collapsing to $g = 1$. We implemented it
+(\texttt{lutc/da.py}, verified bit-exact against the arithmetic control over the
+full input space) and placed and routed it on the real Q-projection weights at
+the same shape, part and constraint as the rest of this section.
+Table~\ref{tab:da-group} is the group sweep, per output channel.
+
+\begin{table}[htbp]
+\caption{Distributed Arithmetic, per output channel, real Q-projection weights,
+$K{=}312$, $W8/A8$, same part and 4\,ns OOC constraint as
+Table~\ref{tab:qproj-real}, registered I/O. Arithmetic control at this shape:
+4{,}529 LUT/channel (exact width), 59.6\,MHz.}
+\label{tab:da-group}
+\centering
+\small
+\begin{tabular}{crrrc}
+\toprule
+$g$ & LUT/ch & CARRY & MUXF & $F_{max}$ \\
+\midrule
+2 & 5{,}716 & 4{,}092 & 0   & 58.7 \\
+3 & 5{,}346 & 4{,}021 & 0   & 61.5 \\
+4 & 5{,}355 & 3{,}671 & 0   & 62.1 \\
+5 & 5{,}014 & 3{,}573 & 0   & 62.3 \\
+6 & \textbf{4{,}815} & 3{,}110 & 0 & \textbf{64.2} \\
+7 & 5{,}738 & 2{,}710 & 570 & 61.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The qualitative prediction holds: area falls monotonically from $g{=}2$ to
+$g{=}6$ ($-15.8\%$), CARRY falls with it, and $g{=}7$ jumps back up with a
+MUXF7 cascade as the read outgrows a single LUT6 -- the opposite of T-MAC's
+$g \to 1$. The quantitative case does not. Every group size costs more LUT per
+channel than the arithmetic control (best: $g{=}6$ at 4{,}815, $6.3\%$ above
+arithmetic's 4{,}529), because the lowering unrolls all eight activation
+bit-planes spatially and so replicates the reduction network eight times; a
+plane-serial variant would recover the area but at eight cycles per token, a
+$2.1$--$2.6\times$ loss on area-delay. Per-channel LUT falls only $\sim$10\%
+from $C{=}1$ to $C{=}32$ output channels -- DA's tables are
+per-(channel,\,group), so nothing is shared across channels -- and the $g{=}5$
+design already over-utilizes the device at $C{=}32$, one-tenth of the
+projection. DA therefore yields no competitive row for
+Table~\ref{tab:qproj-real}, whose entries are all full $N{=}312$ projections
+placed and routed as such, and none is added. This is the same W8 boundary RQ1
+found: an exact table lowering whose cost scales with activation bit-width is
+behind arithmetic at $A8$, and DA is one more instance of it.
+
 We repeated the same three-way build on TinyBERT's other dominant operator,
 the feed-forward block ($K{=}312 \to N{=}1{,}200$ then $K{=}1{,}200 \to
 N{=}312$, GELU between them left out of scope as in
