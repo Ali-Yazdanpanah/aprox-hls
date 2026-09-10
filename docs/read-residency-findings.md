@@ -327,3 +327,61 @@ channel at K=312, and DA reaches it. The one refinement worth taking is LUT6_2
 dual-output packing at g=5, measured and confirmed, and it is worth 1.10x rather
 than the 1.67x the table term alone suggests, because the adder tree does not
 benefit.
+
+## DA built and measured at the attention-scores shape
+
+`scripts/da_attention.py`, K=26 (TinyBERT head_dim), N=8 key positions, A8, tables
+in distributed RAM holding subset sums of the key row, addressed by bits of Q,
+all 8 activation planes unrolled. Every configuration proven bit-exact before
+its area was read: 800 outputs per config over 100 random (Q, K) trials, 3,200
+checks total, zero mismatches, against a reference dot product computed
+independently in the testbench.
+
+| g | groups | tables | LUT | CARRY | MUXF | BRAM | F_max |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 13 | 104 | 11,988 | 1,400 | 0 | 0 | 69.5 |
+| 4 | 7 | 56 | 6,865 | 760 | 0 | 0 | 81.8 |
+| **5** | **6** | **48** | **6,825** | 632 | 0 | 0 | 81.9 |
+| 6 | 5 | 40 | 7,044 | 632 | 0 | 0 | 84.4 |
+
+Against the measured references at the identical shape
+(`docs/measurements/weight-residency--k26-w8.json`, weights streamed):
+
+| design | LUT | F_max | LUT / F_max | vs DA g=5 |
+|---|---:|---:|---:|---:|
+| arithmetic | 23,339 | 68.1 | 342.7 | 4.11x |
+| T-MAC g=2 | 12,134 | 65.9 | 184.1 | 2.21x |
+| T-MAC g=1 | 14,904 | 68.7 | 216.9 | 2.60x |
+| **DA g=5** | **6,825** | **81.9** | **83.3** | -- |
+
+1.78x fewer LUT than the T-MAC orientation and 1.24x faster; 3.42x fewer than
+arithmetic and 1.20x faster. Bit-exact, so unlike LUT-NN and LUT-LLM there is no
+accuracy cost to trade against.
+
+Four predictions confirmed in a placed design rather than a unit-cost model:
+
+* **g=5 is the optimum**, as the corrected dual-output-packing analysis said.
+* **Cost is flat in g for g >= 4** (6,825 to 7,044, within 3%), where the T-MAC
+  orientation's grows as `2**g`.
+* **Zero MUXF at every g**, against T-MAC g=5's 6,360 at a comparable shape.
+* **The optimum moved from g=2 to g=5 when the orientation flipped.** This is
+  the g -> 1 versus g -> 6 inversion, measured.
+
+F_max also *rises* with g (69.5 to 84.4) because deeper grouping means fewer
+adder-tree levels. The projection this replaces was ~6,300 LUT; measured 6,825,
+within 8%.
+
+### What this number does not yet include
+
+1. **The table-load phase.** The measured design has one shared write port, so
+   loading a key tile is `sum_j sum_m 2**gs` = 2,080 cycles against 128 cycles of
+   compute for SEQ=128 query rows. Writing all tables in parallel cuts that to 64
+   cycles (50% overhead) and 8 entries per cycle to 8 (6%), but both cost area.
+   No area-time claim is complete without this, and the reference designs pay no
+   equivalent because in their orientation the key matrix *is* the index and
+   arrives on ports every cycle.
+2. **One shape only.** N=32 and other head counts are unmeasured.
+3. **Amdahl.** Attention is 6.6% of MACs at sequence length 128 and 21.9% at 512,
+   so a 4.11x win here is worth about 5% of the model at short context. The
+   result needs the long-context framing that LUT Tensor Core uses when it leaves
+   attention to future work.
