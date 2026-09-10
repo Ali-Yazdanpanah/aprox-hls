@@ -1,0 +1,213 @@
+{
+  "model": "Vishnou/TinyBERT_SST2",
+  "revision": "5aa94d561e626f70a4380e2a51c786e64f3acad7",
+  "dataset": "glue/sst2:validation",
+  "examples": 872,
+  "block": 13,
+  "scope": "square 312x312 projections only (query/key/value/attention-output/pooler); feed-forward 1200x312 matrices left dense; no retraining, exact SVD projection",
+  "dense_params_factorized": 1654848,
+  "monarch_params_factorized": 196248,
+  "layers": [
+    {
+      "name": "bert.encoder.layer.0.attention.self.query",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.6072
+    },
+    {
+      "name": "bert.encoder.layer.0.attention.self.key",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.6096
+    },
+    {
+      "name": "bert.encoder.layer.0.attention.self.value",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.7976
+    },
+    {
+      "name": "bert.encoder.layer.0.attention.output.dense",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8497
+    },
+    {
+      "name": "bert.encoder.layer.1.attention.self.query",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8754
+    },
+    {
+      "name": "bert.encoder.layer.1.attention.self.key",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8679
+    },
+    {
+      "name": "bert.encoder.layer.1.attention.self.value",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8671
+    },
+    {
+      "name": "bert.encoder.layer.1.attention.output.dense",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8598
+    },
+    {
+      "name": "bert.encoder.layer.2.attention.self.query",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8785
+    },
+    {
+      "name": "bert.encoder.layer.2.attention.self.key",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8627
+    },
+    {
+      "name": "bert.encoder.layer.2.attention.self.value",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8819
+    },
+    {
+      "name": "bert.encoder.layer.2.attention.output.dense",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8699
+    },
+    {
+      "name": "bert.encoder.layer.3.attention.self.query",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8794
+    },
+    {
+      "name": "bert.encoder.layer.3.attention.self.key",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.883
+    },
+    {
+      "name": "bert.encoder.layer.3.attention.self.value",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8808
+    },
+    {
+      "name": "bert.encoder.layer.3.attention.output.dense",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.8268
+    },
+    {
+      "name": "bert.pooler.dense",
+      "shape": [
+        312,
+        312
+      ],
+      "block": 13,
+      "dense_params": 97344,
+      "monarch_params": 11544,
+      "relative_error": 0.6332
+    }
+  ],
+  "results": [
+    {
+      "label": "FP32 baseline",
+      "correct": 774,
+      "total": 872,
+      "accuracy": 0.8876146788990825
+    },
+    {
+      "label": "Monarch b=13",
+      "correct": 432,
+      "total": 872,
+      "accuracy": 0.4954128440366973
+    }
+  ]
+}
