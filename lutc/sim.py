@@ -24,7 +24,10 @@ writing width-generic C++.
 
 from __future__ import annotations
 
+import functools
+import re
 import shutil
+import subprocess
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -48,6 +51,26 @@ __all__ = [
 _PREFIX = "Vdut"
 
 
+@functools.lru_cache(maxsize=4)
+def _verilator_major(verilator: str) -> int:
+    """First integer of ``verilator --version`` output, or 5 if it can't be read.
+
+    Verilator 4.x and 5.x disagree on flags this module uses: 4.x rejects
+    ``-j 0`` (wants a positive count) and only knows the coarse ``UNUSED`` /
+    ``WIDTH`` warnings, which 5.x split into ``UNUSEDSIGNAL``/``UNUSEDPARAM`` and
+    ``WIDTHEXPAND``/``WIDTHTRUNC``. The 5.x invocation is unchanged; 4.x gets
+    ``-j 1`` and the warning names folded back to their coarse form.
+    """
+    try:
+        out = subprocess.run(
+            [verilator, "--version"], capture_output=True, text=True, timeout=30
+        ).stdout
+        match = re.search(r"(\d+)\.\d+", out)
+        return int(match.group(1)) if match else 5
+    except (OSError, subprocess.SubprocessError):
+        return 5
+
+
 def _verilate(tools: Toolchain, build_dir: Path, top: str, *, waive: tuple[str, ...] = ()) -> Path:
     """Compile ``design.sv`` + ``tb.cpp`` in ``build_dir``; return the binary.
 
@@ -59,13 +82,23 @@ def _verilate(tools: Toolchain, build_dir: Path, top: str, *, waive: tuple[str, 
     Relative filenames plus ``cwd=build_dir``: WSL maps the Windows working
     directory itself, so no path translation is needed for these.
     """
+    old = _verilator_major(str(tools.verilator)) < 5
+    jobs = "1" if old else "0"
+    if old:
+        coarse = {
+            "UNUSEDSIGNAL": "UNUSED",
+            "UNUSEDPARAM": "UNUSED",
+            "WIDTHEXPAND": "WIDTH",
+            "WIDTHTRUNC": "WIDTH",
+        }
+        waive = tuple(dict.fromkeys(coarse.get(w, w) for w in waive))
     tools.run(
         tools.verilator,
         "--cc",
         "--exe",
         "--build",
         "-j",
-        "0",
+        jobs,
         "-Wall",
         "-Wno-DECLFILENAME",
         *(f"-Wno-{w}" for w in waive),
