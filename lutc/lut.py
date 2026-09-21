@@ -9,8 +9,8 @@ maps to correct hardware. That is all this module does -- one table in, one
 
 The table is realized as a balanced tree of ``comb.mux`` selected by the address
 bits (LSB first), with the entries as ``hw.constant`` leaves. Every op used here
-(``hw.constant``, ``comb.extract``, ``comb.mux``, ``hw.output``) round-trips
-xDSL->CIRCT; see ``docs/roundtrip-matrix.md``. Whether synthesis
+(``hw.constant``, ``comb.extract``, ``comb.mux``, ``hw.output``) parses in CIRCT
+and exports to SystemVerilog; see ``docs/roundtrip-matrix.md``. Whether synthesis
 maps this to distributed LUTs or a block RAM is a downstream mapping decision --
 the representation is the same either way.
 

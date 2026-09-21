@@ -12,15 +12,11 @@ above produces it, everything below consumes it and does not change.
     vivado    post-place-and-route utilization, F_max, latency
     sim       Verilator harnesses: exhaustive combinational, and pipelined
 
-**Front end.** The network as MLIR, lowered into ops the back end already emits.
+**Front end.** A network as plain data, and the hardware primitives it is built from.
 
-    dialect   the lutnn.lut op (IRDL) and its verifier
-    network   build and verify a network as xDSL IR
+    network   a network as data: neurons (truth tables) wired by reference, plus its software golden
     lut       one table as a mux tree -- the hardware primitive
-    lower     walk a verified network -> hw/comb/seq text, plus the software golden
     neuron    weights -> truth table
-    linalg    static linalg.quantized_matmul -> hw/comb/seq text
-    attention Q/K/V projections and QK^T, as Linalg and as hardware
     lutdot    one dot product two ways -- constant-weight arithmetic, or LUT cones
     tmac      the weight-indexed orientation: subset-sum tables shared across N
     arith     the low-bit arithmetic mat-vec both orientations are measured against
@@ -45,12 +41,6 @@ are written up under ``docs/``. Each was measured, each is documented, and each 
 stopped being on the path forward. Git history has the code.
 """
 
-from lutc.attention import (
-    AttentionSpec,
-    generate_attention_mlir,
-    lower_attention_to_hw,
-    parse_attention_mlir,
-)
 from lutc.checkpoint import (
     BoundaryMismatch,
     CheckpointRun,
@@ -90,7 +80,6 @@ from lutc.fixedpoint import (
     residual_layer_norm,
 )
 from lutc.global_search import GlobalSchedule, OperationCandidates, search_global_schedule
-from lutc.linalg import generate_linalg_matmul_mlir, lower_linalg_to_hw
 from lutc.lowbit import classifier_agreement_study, mixed_w2_w4, symmetric_w4, ternary_weights
 from lutc.lutdot import LutDotSpec, arith_dot_mlir, evaluate_dot, lut_dot_mlir
 from lutc.memory import SyncRomSpec, chunked_weight_words, render_sync_rom, weight_rom
@@ -179,7 +168,6 @@ __all__ = [
     "SelectionResult",
     "ZCU102_TARGET_DESCRIPTION",
     "FLOWS",
-    "AttentionSpec",
     "BramBackedFfn",
     "FfnSpec",
     "SequentialSpec",
@@ -217,18 +205,13 @@ __all__ = [
     "execute_encoder_layer",
     "fixed_softmax",
     "streaming_ffn_mlir",
-    "generate_attention_mlir",
     "generate_projection_candidates",
-    "generate_linalg_matmul_mlir",
     "generate_tile_mlir",
-    "lower_linalg_to_hw",
     "fused_qkv_mlir",
     "load_model_npz",
     "load_boundary_archive",
-    "lower_attention_to_hw",
     "lut_dot_mlir",
     "mixed_w2_w4",
-    "parse_attention_mlir",
     "probabilities_times_v",
     "qk_transpose",
     "render_sync_rom",

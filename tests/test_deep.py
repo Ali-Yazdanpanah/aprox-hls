@@ -11,8 +11,6 @@ import numpy as np
 import pytest
 
 from lutc.deep import monomials, predict_tables, quantize_activation, tabulate, train_deep
-from lutc.lower import lower
-from lutc.verilog import circt_parse_check
 
 
 def _toy(n: int = 1500, features: int = 8, classes: int = 3, seed: int = 0):
@@ -125,14 +123,13 @@ def test_normalization_statistics_are_per_neuron() -> None:
     assert all(np.all(s > 0) for s in net.norm_std)
 
 
-def test_deep_network_lowers_to_hardware() -> None:
+def test_tabulated_network_has_one_neuron_per_unit() -> None:
     x, y = _toy()
     net = train_deep(
         x, y, classes=3, in_bits=2, layers=(8, 8), fan_in=3, out_fan_in=3, epochs=5, seed=0
     )
     tables = tabulate(net)
     assert len(tables.neurons) == 8 + 8 + 3
-    circt_parse_check(lower(tables.module()).text)
 
 
 def test_fan_in_cannot_exceed_the_layer_below() -> None:

@@ -1,6 +1,6 @@
 """Synthesizable synchronous ROMs for resident, streamed model weights.
 
-The verified xDSL-to-CIRCT seam cannot currently lower ``seq.firmem``.  Memory
+The verified CIRCT seam cannot currently lower ``seq.firmem``.  Memory
 therefore lives at a deliberate backend-library boundary: LUTC still emits the
 compute datapath through ``hw``/``comb``/``seq``, and this module emits a small
 SystemVerilog ROM that is instantiated beside it.  This is preferable to

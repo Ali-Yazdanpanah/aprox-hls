@@ -1,6 +1,6 @@
 // High-level source for the Linalg -> FPGA path.
-// Lower with lutc.linalg.lower_linalg_to_hw(), then pass the result to
-// lutc.verilog.emit_verilog().
+// The lutc.linalg lowering that consumed this file has since been removed; git
+// history has it.
 builtin.module {
   func.func @matmul_2x2x2(
       %a: tensor<2x2xi8>, %b: tensor<2x2xi8>) -> tensor<2x2xi32> {

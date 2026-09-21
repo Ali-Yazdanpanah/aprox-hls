@@ -1,6 +1,7 @@
 """Post-place-and-route area and F_max for the attention dot products.
 
-The Yosys sweep in :mod:`scripts.attention_lutnn_study` ranks configurations
+The Yosys sweep in ``scripts/attention_lutnn_study.py`` (since removed; git history
+has it) ranked configurations
 cheaply, but Yosys cell counts and topological depth are not what the field
 reports. This script takes the sweep's winner for each activation width and
 implements it on a real part, so the comparison rests on routed LUTs and a

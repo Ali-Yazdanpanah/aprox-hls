@@ -5,9 +5,9 @@ topological depth proxy. Both are honest but neither is what this field reports:
 published numbers are **post-place-and-route** on a named part, with F_max from static
 timing analysis. This module closes that gap by driving Vivado in batch mode.
 
-**This does not reopen the HLS question.** The project deliberately rejected xDSL's
-``hls`` dialect because it lowers to ``llvm.fpga.*`` intrinsics for ``v++`` instead of to
-RTL. Vivado is used here purely as a *measurement* instrument on SystemVerilog the
+**This does not reopen the HLS question.** The project deliberately rejected the
+HLS-dialect route because it lowers to ``llvm.fpga.*`` intrinsics for ``v++`` instead of
+to RTL. Vivado is used here purely as a *measurement* instrument on SystemVerilog the
 compiler already emits -- nothing is compiled through it, and the seam is untouched.
 
 **How F_max is obtained.** Static timing analysis reports slack against a constraint,

@@ -1,7 +1,7 @@
 [project]
 name = "lutc"
 version = "0.1.0"
-description = "LUT-based NN hardware compiler: xDSL front end, CIRCT/Verilog back end"
+description = "LUT-based NN hardware compiler: MLIR front end, CIRCT/Verilog back end"
 readme = "README.md"
 requires-python = "==3.12.*"
 
@@ -10,7 +10,6 @@ requires-python = "==3.12.*"
 # unpinned upgrade of pycde can silently break parsing. Transitive pins live in
 # uv.lock.
 dependencies = [
-    "xdsl==0.69.0",
     "pycde==0.11.0",
     "numpy==2.3.4",
 ]

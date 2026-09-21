@@ -14,13 +14,9 @@ from __future__ import annotations
 import io
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from pycde import circt
 from pycde.circt import ir, passmanager
-
-if TYPE_CHECKING:
-    from xdsl.dialects.builtin import ModuleOp
 
 __all__ = [
     "LOWER_TO_SV_PIPELINE",
@@ -28,19 +24,16 @@ __all__ = [
     "CirctError",
     "circt_parse_check",
     "emit_verilog",
-    "to_verilog",
-    "xdsl_to_text",
 ]
 
 #: The ops this back end has evidence for: each was written as a standalone module,
-#: printed by xDSL, re-parsed by CIRCT, and exported to SystemVerilog byte-identical
-#: to the same module compiled without the xDSL detour. Per-op results are recorded
-#: in ``docs/roundtrip-matrix.md``.
+#: parsed by CIRCT, and exported to SystemVerilog. Per-op results are recorded in
+#: ``docs/roundtrip-matrix.md`` (archived evidence).
 #:
 #: Generators are expected to stay inside this set, and the tests assert it. That is
 #: the whole basis for trusting emitted RTL without re-verifying every design:
-#: ``seq.firreg`` is deliberately absent (xDSL 0.69.0 has no definition for it), so
-#: an emitter reaching for it would be flagged rather than silently failing later.
+#: ``seq.firreg`` is deliberately absent (it has no such evidence), so an emitter
+#: reaching for it would be flagged rather than silently failing later.
 VERIFIED_OPS = frozenset(
     {
         "hw.module",
@@ -155,28 +148,3 @@ def emit_verilog(module_text: str, *, split: bool = False, location_comments: bo
                     continue
                 parts.append(f"// ----- {path.name}\n{path.read_text()}")
             return "\n".join(parts)
-
-
-def xdsl_to_text(xdsl_module: ModuleOp) -> str:
-    """Print an xDSL ``ModuleOp`` to MLIR text.
-
-    Kept separate from :func:`to_verilog` so the round-trip probe can inspect the
-    exact text xDSL produces without also compiling it.
-    """
-    from xdsl.printer import Printer
-
-    buf = io.StringIO()
-    Printer(stream=buf).print_op(xdsl_module)
-    return buf.getvalue()
-
-
-def to_verilog(
-    xdsl_module: ModuleOp, *, split: bool = False, location_comments: bool = False
-) -> str:
-    """Compile an xDSL ``ModuleOp`` to SystemVerilog by printing it and handing
-    the text to CIRCT.
-
-    This is the xDSL-facing entry point. It exists to make the hand-off explicit:
-    the only thing that crosses from xDSL to CIRCT is MLIR text.
-    """
-    return emit_verilog(xdsl_to_text(xdsl_module), split=split, location_comments=location_comments)
