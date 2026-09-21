@@ -1199,6 +1199,12 @@ Before considering a transformation complete:
 -   [ ] High-level semantics are preserved as long as needed
 -   [ ] Lower-level details are introduced deliberately
 -   [ ] Pass responsibilities are clear
+-   [ ] The pass file is orchestration only; patterns live in pattern files
+-   [ ] The number of registered passes is intentional, and no file name
+        implies a pass that does not exist
+-   [ ] Each composite operation has its own pattern
+-   [ ] Pattern sets that must run in order are phases of one pass, with a test
+        that fails when the order is wrong
 
 ------------------------------------------------------------------------
 
@@ -1502,6 +1508,9 @@ Pass
 ```
 
 while each pattern handles one transformation.
+
+Where the orchestration and the patterns live, and how a pass applies several
+pattern sets, is section 58.
 
 ---
 
@@ -1990,6 +1999,9 @@ MyHardwareLoweringPass
 
 Then construct pipelines from them.
 
+Composable means separate responsibilities. Several pattern sets that serve one
+contract are not several passes; see section 58.
+
 ---
 
 # 54. When Direct IR Manipulation Is Appropriate
@@ -2047,6 +2059,12 @@ ANALYSIS REQUIRED:
 
 TRANSFORMATIONS:
     ...
+
+PATTERN SETS AND PHASES:
+    which sets, in which order, and why the order is needed
+
+FILES:
+    which file is the pass, which files are patterns
 
 LEGALITY:
     ...
@@ -2148,3 +2166,198 @@ A pass is not just responsible for producing valid IR.
 It should produce **the right IR for the next stage of compilation**.
 
 That is the essence of good MLIR pipeline design.
+
+---
+
+# 58. Organizing a Pass: Files, Pattern Sets and Phases
+
+Sections 40 and 41 say a pass orchestrates and patterns transform. This section
+says where each lives, and what to do when one pass needs more than one set of
+patterns.
+
+## 58.1 One pass may apply several pattern sets
+
+Group patterns by the kind of transformation they perform, not by the pass they
+end up in. In a Linalg to FPGA conversion there are two kinds:
+
+```text
+composite patterns   N-to-1   a CHAIN of generics  ->  one operation
+                              (softmax, layernorm, mask)
+lowering patterns    1-to-1   one operation        ->  one operation
+                              (matmul, transpose, gelu, elementwise, ...)
+```
+
+Each kind is a pattern set of its own: its own file, its own `populate...`
+function and its own conversion target. The pass combines them.
+
+## 58.2 File layout
+
+```text
+lib/Conversion/LinalgToFPGA/
+├── LinalgToFPGA.cpp        the pass, orchestration, pipeline registration
+├── CompositePatterns.cpp   composite-operation patterns  (+ their target)
+├── LoweringPatterns.cpp    1-to-1 patterns               (+ their target)
+├── Matchers.h              matching helpers shared by both pattern files
+└── CMakeLists.txt
+```
+
+with these responsibilities:
+
+```text
+                 LinalgToFPGA pass
+                        │
+            ┌───────────┴───────────┐
+            ▼                       ▼
+    composite patterns      lowering patterns
+            │                       │
+            └───────────┬───────────┘
+                        ▼
+                  target dialect
+```
+
+The pass file:
+
+- defines and registers the pass and the pipeline
+- creates the `RewritePatternSet` and the `ConversionTarget` of each phase
+- decides the order of the phases and says why
+
+A pattern file:
+
+- contains the predicates, the patterns and the target for its set
+- exports `populate<Set>Patterns(RewritePatternSet &)` and
+  `configure<Set>Target(ConversionTarget &)`
+- defines no pass and has no `runOnOperation()`
+
+Keep a set's target in the file of its patterns. The patterns' preconditions and
+the target's legality must come from the same predicates, so that "legal to keep"
+means exactly "the pattern would reject it". Putting both in one file keeps them
+from drifting apart.
+
+## 58.3 Make the number of passes explicit
+
+Do not let a file name or a directory suggest a pass that does not exist.
+
+```text
+LinalgCompositesToFPGA.cpp + LinalgToFPGA.cpp      reads as two passes
+CompositePatterns.cpp      + LinalgToFPGA.cpp      reads as one pass
+```
+
+The test is mechanical:
+
+```cpp
+// LinalgCompositesToFPGA.cpp
+struct LinalgCompositesToFPGAPass ... { void runOnOperation() override; };
+// LinalgToFPGA.cpp
+struct LinalgToFPGAPass           ... { void runOnOperation() override; };
+```
+
+Two files that each define a `runOnOperation()` are two passes, whatever they
+are called. This is fine when two passes are intended, and a mistake when they
+are not. This is fine:
+
+```cpp
+// CompositePatterns.cpp
+struct ConvertSoftmax : OpConversionPattern<linalg::GenericOp> { ... };
+
+// LinalgToFPGA.cpp
+struct ConvertLinalgToFPGA : ... {
+  void runOnOperation() override { /* apply both sets */ }
+};
+```
+
+Check it: `Passes.td` has exactly the `def`s you intend, and the tool's `--help`
+lists exactly those passes.
+
+## 58.4 One pass or two?
+
+Section 53 asks for composable passes. What makes passes composable is separate
+responsibilities, not separate files. Use ONE pass when the pattern sets serve
+one contract:
+
+- the same source and target level
+- the same failure condition
+- nobody would run one set without the other
+
+Use SEPARATE passes when one of them makes sense on its own in a pipeline: a
+different scope or options, a different position, or a use in another pipeline.
+
+If the only reason for a second pass is that its patterns must run first, it is
+a phase of the first pass (58.5), not a pass.
+
+## 58.5 When the order of pattern sets matters, use phases
+
+A pattern set that recognizes a chain must see the chain before another set
+consumes its links. In one conversion it cannot be guaranteed: the framework
+legalizes an operation's producers before the operation, so the patterns that
+convert the LINKS fire before the pattern anchored on the LAST link is reached,
+and the chain is gone.
+
+Run the sets as separate phases, each with its own target, in the order the
+information flows, and say why in the pass file:
+
+```cpp
+void runOnOperation() override {
+  // Phase 1: chain recognizers, while the links are still generics.
+  {
+    ConversionTarget target(getContext());
+    configureCompositeTarget(target);
+    RewritePatternSet patterns(&getContext());
+    populateCompositePatterns(patterns);
+    if (failed(applyPartialConversion(getOperation(), target, std::move(patterns))))
+      return signalPassFailure();
+  }
+  // Phase 2: the 1-to-1 conversions.
+  {
+    ConversionTarget target(getContext());
+    configureLoweringTarget(target);
+    RewritePatternSet patterns(&getContext());
+    populateLoweringPatterns(patterns);
+    if (failed(applyPartialConversion(getOperation(), target, std::move(patterns))))
+      return signalPassFailure();
+  }
+}
+```
+
+This is section 45 (order by information dependency) applied inside one pass.
+The same rule holds for greedy application: a greedy driver may interleave
+patterns in an order you do not control.
+
+Three consequences:
+
+1. **Test the order, and prove the test bites.** Write an input whose result
+   differs when the order is wrong (a softmax comes out as one `softmax`, not as
+   a `sub` and a `div`), and check it with the whole pass. Then break the code
+   on purpose in both ways, phases swapped and both sets in one conversion, and
+   confirm the test fails each time. A test that passes on the broken code
+   proves nothing.
+2. **Every phase visits every operation.** A conversion tries to fold each op it
+   visits, including ops inside the bodies of ops it leaves alone, so an early
+   phase can normalize IR that a later phase then matches (a compare gets its
+   constant moved to the right-hand side, and the 1-to-1 pattern then accepts
+   it). That is legitimate, but tests for the later set should say so, not
+   assume the IR arrives untouched.
+3. **A near-miss now meets the other phase.** An input that is not a composite
+   is still handed to the 1-to-1 patterns. A lone division is not a softmax, and
+   it becomes a division. Assert both facts.
+
+## 58.6 One pattern per composite operation
+
+A composite recognizer is anchored on the last operation of its chain and checks
+the chain backwards. Give each composite operation its own pattern class and its
+own `whyNot...` predicate: softmax, layernorm and mask are three patterns, not
+one pattern with three branches. Each is then tested, mutation-tested and
+extended on its own, and the target's legality asks each predicate in turn.
+
+## 58.7 Restructuring is a pure move: prove it
+
+Splitting a pass into files, or merging two passes into one, must not change what
+the code does. Check it, do not assert it:
+
+- the build and the whole test suite pass
+- the output on a real, large input is byte-identical before and after
+- the code lines of the old files (comments and blank lines removed) equal the
+  code lines of the new files, apart from includes and namespace boilerplate
+
+Commit the behavior change (merging passes) and the move (splitting files) as
+separate commits, and build and test each one, so that every commit is a working
+state and a reviewer can read the move as a move.
