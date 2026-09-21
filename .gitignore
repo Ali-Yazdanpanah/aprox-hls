@@ -19,6 +19,9 @@ obj_dir/
 # downloaded benchmark data (not committed)
 data/
 
+# downloaded model checkpoints (not committed)
+models/
+
 # LaTeX build products for the DATE manuscript. Keep the source, bibliography,
 # class file, and figures under version control; ignore only generated metadata
 # and the reproducible final PDF.
