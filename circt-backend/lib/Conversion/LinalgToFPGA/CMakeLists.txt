@@ -1,6 +1,7 @@
 add_mlir_library(MLIRLinalgToFPGA
   LinalgToFPGA.cpp
-  LinalgCompositesToFPGA.cpp
+  CompositePatterns.cpp
+  LoweringPatterns.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${PROJECT_SOURCE_DIR}/include/Conversion

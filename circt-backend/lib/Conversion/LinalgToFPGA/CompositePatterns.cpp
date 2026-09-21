@@ -1,4 +1,4 @@
-//===- LinalgCompositesToFPGA.cpp - the chain patterns of convert-linalg-to-fpga ===//
+//===- CompositePatterns.cpp - the chain patterns of convert-linalg-to-fpga ===//
 //
 // TRANSFORMATION CONTRACT
 //

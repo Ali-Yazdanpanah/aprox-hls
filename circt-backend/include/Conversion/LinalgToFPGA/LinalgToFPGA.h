@@ -3,6 +3,7 @@
 // The Linalg -> fpga conversion is split the way the pass infrastructure
 // expects: the PATTERNS say how to convert an operation, the TARGET says which
 // operations may remain, and the pass (in LinalgToFPGA.cpp) only orchestrates.
+// The patterns and targets are in LoweringPatterns.cpp and CompositePatterns.cpp.
 // There are two pattern sets, each with its own target: the 1-to-1 conversions
 // and the chain recognizers (softmax, mask, layernorm). The pass applies the
 // recognizers first, then the 1-to-1 conversions.
@@ -36,7 +37,7 @@ void populateLinalgToFPGAConversionPatterns(RewritePatternSet &patterns);
 void configureLinalgToFPGAConversionTarget(ConversionTarget &target);
 
 /// The chain recognizers, one pattern per composite operation (see
-/// LinalgCompositesToFPGA.cpp): the softmax chain -> fpga.softmax; the
+/// CompositePatterns.cpp): the softmax chain -> fpga.softmax; the
 /// attention-mask chain -> fpga.mask; the layer-normalization chain ->
 /// fpga.layernorm.
 void populateLinalgCompositesToFPGAConversionPatterns(RewritePatternSet &patterns);
