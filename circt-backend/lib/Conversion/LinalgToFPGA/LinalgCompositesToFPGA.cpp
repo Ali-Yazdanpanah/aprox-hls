@@ -1,4 +1,4 @@
-//===- LinalgCompositesToFPGA.cpp - convert-linalg-composites-to-fpga -----===//
+//===- LinalgCompositesToFPGA.cpp - the chain patterns of convert-linalg-to-fpga ===//
 //
 // TRANSFORMATION CONTRACT
 //
@@ -9,12 +9,13 @@
 //   LEVEL       Tensor level on both sides. This is an N-to-1 conversion: many
 //               generics become one operation whose semantics is explicit (the
 //               chain is exactly the decomposition of that operation), which is
-//               what the hardware decisions that come later need. It is a
-//               dialect conversion, and it is a separate pass from the 1-to-1
-//               conversions because the links of a chain are themselves
-//               element-wise generics: convert-linalg-to-fpga must run AFTER
-//               this pass, or it converts the links one by one and the chain
-//               is gone before it can be recognized.
+//               what the hardware decisions that come later need. These
+//               patterns are part of convert-linalg-to-fpga but form a
+//               pattern set of their own, applied as the FIRST of its two
+//               conversion phases: the links of a chain are themselves
+//               element-wise generics, and if the 1-to-1 patterns converted
+//               them one by one first, the chain would be gone before it
+//               could be recognized (see ordering.mlir).
 //
 //   Each recognizer is anchored on the LAST generic of its chain and checks
 //   every link backwards: the operations, the constants, the reduction
@@ -70,21 +71,20 @@
 //               which equals  scores + select(keep, 0, F)  when |scores| is
 //               negligible next to |F|: an IDIOM, not an exact rewrite, and the
 //               reason F is restricted to -inf or the lowest finite value.
-//   LEGALITY    After the conversion no recognized chain's last generic remains.
+//   LEGALITY    After this phase no recognized chain's last generic remains.
 //               fpga is legal. Every other linalg op, including the interior of
-//               a recognized chain, is untouched by this pass.
+//               a recognized chain, is untouched by it.
 //   LEFTOVERS   The interior generics, their fills and their empty tensors
 //               become dead; canonicalization removes them.
 //
-// PASS CONTRACT
+// PATTERN SET CONTRACT (the pass is convert-linalg-to-fpga, in LinalgToFPGA.cpp)
 //
-//   NAME        convert-linalg-composites-to-fpga        SCOPE  func.func
-//   INPUT       Linalg on tensors.       OUTPUT  fpga ops in place of the chains.
-//   PURPOSE     Dialect conversion (partial), N-to-1.
-//   ORDERING    Before convert-linalg-to-fpga.
+//   PATTERNS    ConvertSoftmax, ConvertMask, ConvertLayerNorm: one pattern per
+//               composite operation, each anchored on its chain's last generic.
+//   PHASE       The first of the pass's two conversions, before the 1-to-1
+//               patterns. N-to-1, partial.
 //   FAILURE     The framework cannot legalize a recognized chain, or the fpga
 //               verifier rejects a created op: a bug.
-//   DEPENDENT   fpga.
 //
 //===----------------------------------------------------------------------===//
 #include "Conversion/LinalgToFPGA/LinalgToFPGA.h"
@@ -101,11 +101,6 @@
 
 using namespace mlir;
 using namespace mlir::linalg_to_fpga;
-
-namespace mlir {
-#define GEN_PASS_DEF_CONVERTLINALGCOMPOSITESTOFPGA
-#include "Conversion/Passes.h.inc"
-} // namespace mlir
 
 namespace {
 
@@ -437,24 +432,6 @@ struct ConvertLayerNorm : OpConversionPattern<linalg::GenericOp> {
         op, op->getResult(0).getType(), x, gamma, adaptor.getInputs()[betaInput],
         rewriter.getF32FloatAttr(epsilon));
     return success();
-  }
-};
-
-struct ConvertLinalgCompositesToFPGA
-    : mlir::impl::ConvertLinalgCompositesToFPGABase<
-          ConvertLinalgCompositesToFPGA> {
-  using ConvertLinalgCompositesToFPGABase::ConvertLinalgCompositesToFPGABase;
-
-  void runOnOperation() override {
-    ConversionTarget target(getContext());
-    configureLinalgCompositesToFPGAConversionTarget(target);
-
-    RewritePatternSet patterns(&getContext());
-    populateLinalgCompositesToFPGAConversionPatterns(patterns);
-
-    if (failed(applyPartialConversion(getOperation(), target,
-                                      std::move(patterns))))
-      signalPassFailure();
   }
 };
 

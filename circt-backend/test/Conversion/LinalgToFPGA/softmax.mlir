@@ -1,4 +1,4 @@
-// RUN: lutnn-hw-opt %s --convert-linalg-composites-to-fpga | FileCheck %s
+// RUN: lutnn-hw-opt %s --convert-linalg-to-fpga | FileCheck %s
 
 // The softmax chain of linalg.generics -> fpga.softmax {dimension}, and nothing
 // else.
@@ -620,11 +620,13 @@ func.func @keep_no_max_subtraction(%x: tensor<4x8xf32>) -> tensor<4x8xf32> {
   return %p : tensor<4x8xf32>
 }
 
-// Only the division of a real softmax's last link: nothing precedes it.
-// CHECK-LABEL: func.func @keep_lone_division
-// CHECK:         linalg.generic
+// Only the division of a real softmax's last link: nothing precedes it, so it is
+// not a softmax. It is still a division, which the 1-to-1 conversion of the same
+// pass turns into fpga.div.
+// CHECK-LABEL: func.func @lone_division_is_only_a_division
 // CHECK-NOT:     fpga.softmax
-func.func @keep_lone_division(%a: tensor<4x8xf32>, %s: tensor<4x1xf32>) -> tensor<4x8xf32> {
+// CHECK:         fpga.div
+func.func @lone_division_is_only_a_division(%a: tensor<4x8xf32>, %s: tensor<4x1xf32>) -> tensor<4x8xf32> {
   %e2 = tensor.empty() : tensor<4x8xf32>
   %p = linalg.generic {indexing_maps = [#id2, #col1, #id2], iterator_types = ["parallel", "parallel"]}
        ins(%a, %s : tensor<4x8xf32>, tensor<4x1xf32>) outs(%e2 : tensor<4x8xf32>) {

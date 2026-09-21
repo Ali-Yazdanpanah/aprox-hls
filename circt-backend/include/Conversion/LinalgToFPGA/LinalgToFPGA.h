@@ -3,6 +3,9 @@
 // The Linalg -> fpga conversion is split the way the pass infrastructure
 // expects: the PATTERNS say how to convert an operation, the TARGET says which
 // operations may remain, and the pass (in LinalgToFPGA.cpp) only orchestrates.
+// There are two pattern sets, each with its own target: the 1-to-1 conversions
+// and the chain recognizers (softmax, mask, layernorm). The pass applies the
+// recognizers first, then the 1-to-1 conversions.
 // The target's legality and the patterns' preconditions come from the same
 // predicates, so they cannot drift apart: an operation is legal to keep exactly
 // when its pattern would reject it.
@@ -32,20 +35,21 @@ void populateLinalgToFPGAConversionPatterns(RewritePatternSet &patterns);
 /// operation is left alone.
 void configureLinalgToFPGAConversionTarget(ConversionTarget &target);
 
-/// The chain recognizers (see LinalgCompositesToFPGA.cpp): softmax, ...
+/// The chain recognizers, one pattern per composite operation (see
+/// LinalgCompositesToFPGA.cpp): the softmax chain -> fpga.softmax; the
+/// attention-mask chain -> fpga.mask; the layer-normalization chain ->
+/// fpga.layernorm.
 void populateLinalgCompositesToFPGAConversionPatterns(RewritePatternSet &patterns);
 
 /// fpga is legal; a linalg.generic may stay unless it is the last link of a
 /// chain that some recognizer accepts.
 void configureLinalgCompositesToFPGAConversionTarget(ConversionTarget &target);
 
-/// Registers the pipeline `linalg-to-fpga`: the chain recognizers first, then
-/// the 1-to-1 conversions (the order is required: see the contracts), then
+/// Registers the pipeline `linalg-to-fpga`: convert-linalg-to-fpga, then
 /// canonicalization to remove what the conversions left dead.
 void registerLinalgToFPGAPipeline();
 
 #define GEN_PASS_DECL_CONVERTLINALGTOFPGA
-#define GEN_PASS_DECL_CONVERTLINALGCOMPOSITESTOFPGA
 #include "Conversion/Passes.h.inc"
 
 } // namespace mlir

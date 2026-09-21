@@ -6,9 +6,28 @@
 include "mlir/Pass/PassBase.td"
 
 def ConvertLinalgToFPGA : Pass<"convert-linalg-to-fpga", "::mlir::func::FuncOp"> {
-  let summary = "Convert linalg matmul, batch_matmul, matvec, transpose and erf-GELU on tensors to fpga";
+  let summary = "Convert linalg on tensors to the fpga dialect";
   let description = [{
-    A partial dialect conversion.
+    A partial dialect conversion, applied in two phases with two separate sets
+    of patterns.
+
+    Phase 1, the chain recognizers. torch-mlir decomposes softmax, layer
+    normalization and the attention mask into a CHAIN of element-wise and
+    reduction `linalg.generic`s. Each recognizer is anchored on the last generic
+    of its chain and checks the whole chain backwards; a chain that differs in
+    any link is a different function and is left alone. The softmax chain
+    becomes `fpga.softmax`; the layer-normalization chain over the last
+    dimension (biased variance, positive epsilon, gamma and beta vectors)
+    becomes `fpga.layernorm`; and the attention-mask addition
+    `scores + select(keep, 0, lowest)` becomes `fpga.mask`, where the fill is
+    -inf or the lowest finite value of the element type (an idiom, not an
+    exact rewrite: equal while the scores are small next to the fill).
+
+    Phase 2, the 1-to-1 conversions below. The phases are separate because the
+    links of a chain are themselves element-wise generics, and the framework
+    visits an operation's producers before the operation: in one conversion the
+    element-wise patterns would convert the links one by one before the
+    recognizer reached the last link, and the chain would be gone.
 
     Input: Linalg on tensors.
     Output: every qualifying `linalg.matmul`, `linalg.batch_matmul`,
@@ -35,42 +54,13 @@ def ConvertLinalgToFPGA : Pass<"convert-linalg-to-fpga", "::mlir::func::FuncOp">
     `fpga.add/sub/mul/div/and/or/xor`, and `cmpi <pred>, x, <constant>` becomes
     `arith.cmpi`.
 
-    This pass converts single-operation generics one by one, so it must run
-    after `convert-linalg-composites-to-fpga`, which recognizes the softmax,
-    layernorm and mask chains that are made of them.
-
-    The zero accumulator (fill, empty tensor, constant) becomes dead and is
-    left for canonicalization to remove.
+    The zero accumulator (fill, empty tensor, constant) and the interior of a
+    recognized chain become dead and are left for canonicalization to remove.
 
     Failure: the pass fails if a qualifying operation cannot be converted, which
     indicates a bug.
   }];
   let dependentDialects = ["::mlir::fpga::FPGADialect", "::mlir::tensor::TensorDialect"];
-}
-
-def ConvertLinalgCompositesToFPGA
-    : Pass<"convert-linalg-composites-to-fpga", "::mlir::func::FuncOp"> {
-  let summary = "Recognize softmax, layernorm and mask chains of linalg.generic as fpga ops";
-  let description = [{
-    A partial dialect conversion for operations that torch-mlir has decomposed
-    into a CHAIN of element-wise and reduction `linalg.generic`s. Each
-    recognizer is anchored on the last generic of its chain and checks the whole
-    chain backwards; a chain that differs in any link is a different function
-    and is left alone. The interior of a recognized chain becomes dead and is
-    left for canonicalization.
-
-    Recognizes: the softmax chain -> `fpga.softmax`; the layer-normalization
-    chain over the last dimension (biased variance, positive epsilon, gamma and
-    beta vectors) -> `fpga.layernorm`; and the attention-mask
-    addition `scores + select(keep, 0, lowest)` -> `fpga.mask`, where the fill
-    is -inf or the lowest finite value of the element type (an idiom, not an
-    exact rewrite: equal while the scores are small next to the fill).
-
-    This pass must run BEFORE `convert-linalg-to-fpga`: the links of these
-    chains are themselves element-wise generics, which that pass would convert
-    one by one, destroying the chain before it can be recognized.
-  }];
-  let dependentDialects = ["::mlir::fpga::FPGADialect"];
 }
 
 #endif // FPGA_CONVERSION_PASSES

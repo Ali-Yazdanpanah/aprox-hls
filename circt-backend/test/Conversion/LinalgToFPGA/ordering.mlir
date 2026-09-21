@@ -1,32 +1,27 @@
-// The order of the passes is part of the design.
+// Inside convert-linalg-to-fpga the chain recognizers run BEFORE the 1-to-1
+// conversions, in a phase of their own.
 //
 // The links of a softmax chain (subtract, exp, divide, ...) are element-wise
-// generics. If the 1-to-1 conversion (convert-linalg-to-fpga) runs FIRST it
-// rewrites them one by one, and the chain is gone before the recognizer can see
-// it. Run in the required order, the recognizer sees the intact chain.
+// generics. If they were converted one by one first, the chain would be gone
+// before the recognizer could see it: a softmax would come out as an fpga.sub
+// and an fpga.div instead of one fpga.softmax. The framework visits an
+// operation's producers before the operation itself, so the two sets of
+// patterns cannot share one conversion; the pass applies them as two.
 //
-// RUN: lutnn-hw-opt %s --convert-linalg-to-fpga --convert-linalg-composites-to-fpga | FileCheck %s --check-prefix=WRONG
-// RUN: lutnn-hw-opt %s --convert-linalg-composites-to-fpga --convert-linalg-to-fpga | FileCheck %s --check-prefix=RIGHT
+// RUN: lutnn-hw-opt %s --convert-linalg-to-fpga | FileCheck %s
 // RUN: lutnn-hw-opt %s --linalg-to-fpga | FileCheck %s --check-prefix=PIPELINE
 
 #id2 = affine_map<(d0, d1) -> (d0, d1)>
 #col1 = affine_map<(d0, d1) -> (d0, 0)>
 
-// Elementwise first: softmax is NOT recognized; its links became fpga.sub and
-// fpga.div instead.
-// WRONG-LABEL: func.func @softmax
-// WRONG-NOT:     fpga.softmax
-// WRONG:         fpga.sub
-// WRONG:         fpga.div
+// The softmax is recognized, and the division that was its last link is not
+// converted on its own.
+// CHECK-LABEL: func.func @softmax
+// CHECK:         fpga.softmax %arg0 {dimension = 1 : i64} : tensor<4x8xf32>
+// CHECK-NOT:     fpga.div
 
-// The required order: the softmax is recognized, and the division that was its
-// last link is not converted on its own.
-// RIGHT-LABEL: func.func @softmax
-// RIGHT:         fpga.softmax %arg0 {dimension = 1 : i64} : tensor<4x8xf32>
-// RIGHT-NOT:     fpga.div
-
-// The registered pipeline does the same, and canonicalization leaves nothing
-// but the softmax.
+// The registered pipeline adds canonicalization, which leaves nothing but the
+// softmax.
 // PIPELINE-LABEL: func.func @softmax
 // PIPELINE-NOT:   linalg.
 // PIPELINE-NOT:   fpga.div

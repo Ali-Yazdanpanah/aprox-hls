@@ -78,10 +78,18 @@
 //       static-shape integer tensor, producing an i1 tensor of the same shape
 //       (the constant becomes a splat tensor, which needs a static shape).
 //
-//   ORDERING    The link operations of softmax, layernorm and the mask are
-//               themselves element-wise generics. This pass converts them one
-//               by one, so it must run AFTER convert-linalg-composites-to-fpga
-//               recognizes those chains; run before it, the chains are gone.
+//   COMPOSITES  The softmax, layer-normalization and mask CHAINS are converted
+//               by their own patterns (LinalgCompositesToFPGA.cpp), to
+//               fpga.softmax, fpga.layernorm and fpga.mask; their contract is
+//               in that file. They are one pass with the 1-to-1 conversions
+//               here but a separate pattern set, applied FIRST.
+//   ORDERING    The link operations of those chains are themselves element-wise
+//               generics. The framework legalizes an operation's producers
+//               before the operation, so in ONE conversion the element-wise
+//               patterns would convert the links one by one before the last
+//               link (the anchor) was reached, and the chain would be gone.
+//               The pass therefore runs two conversions, chains first
+//               (ordering.mlir).
 //
 //   SHAPE       Static and dynamic dimensions carry over unchanged; the result
 //               type of every converted op is the type of the op it replaces.
@@ -108,7 +116,7 @@
 //   FAILURE     The conversion framework cannot legalize a qualifying op, or
 //               the fpga verifier rejects a created op. Neither happens when
 //               the patterns and the target agree, so either is a bug.
-//   DEPENDENT   fpga.
+//   DEPENDENT   fpga, tensor.
 //
 //===----------------------------------------------------------------------===//
 #include "Conversion/LinalgToFPGA/LinalgToFPGA.h"
@@ -626,17 +634,34 @@ struct ConvertLinalgToFPGA
   using ConvertLinalgToFPGABase::ConvertLinalgToFPGABase;
 
   void runOnOperation() override {
-    ConversionTarget target(getContext());
-    configureLinalgToFPGAConversionTarget(target);
+    // Phase 1: the chain recognizers, while the links of every chain are still
+    // generics. Partial: whatever is not a recognized chain is untouched.
+    {
+      ConversionTarget target(getContext());
+      configureLinalgCompositesToFPGAConversionTarget(target);
 
-    RewritePatternSet patterns(&getContext());
-    populateLinalgToFPGAConversionPatterns(patterns);
+      RewritePatternSet patterns(&getContext());
+      populateLinalgCompositesToFPGAConversionPatterns(patterns);
 
-    // Partial: linalg ops that do not qualify (generics, accumulating matmuls,
-    // buffers, ...) intentionally remain for other passes.
-    if (failed(applyPartialConversion(getOperation(), target,
-                                      std::move(patterns))))
-      signalPassFailure();
+      if (failed(applyPartialConversion(getOperation(), target,
+                                        std::move(patterns))))
+        return signalPassFailure();
+    }
+
+    // Phase 2: the 1-to-1 conversions. Partial: linalg ops that do not qualify
+    // (generics, accumulating matmuls, buffers, ...) intentionally remain for
+    // other passes.
+    {
+      ConversionTarget target(getContext());
+      configureLinalgToFPGAConversionTarget(target);
+
+      RewritePatternSet patterns(&getContext());
+      populateLinalgToFPGAConversionPatterns(patterns);
+
+      if (failed(applyPartialConversion(getOperation(), target,
+                                        std::move(patterns))))
+        return signalPassFailure();
+    }
   }
 };
 
@@ -680,12 +705,9 @@ void mlir::configureLinalgToFPGAConversionTarget(ConversionTarget &target) {
 void mlir::registerLinalgToFPGAPipeline() {
   PassPipelineRegistration<>(
       "linalg-to-fpga",
-      "Linalg on tensors to the fpga dialect: recognize softmax, layernorm and "
-      "mask chains, convert the remaining operations, remove what is left dead",
+      "Linalg on tensors to the fpga dialect, then remove what the conversion "
+      "left dead",
       [](OpPassManager &pm) {
-        // The chains are made of element-wise generics: recognize them BEFORE
-        // the element-wise conversion consumes their links.
-        pm.addNestedPass<func::FuncOp>(createConvertLinalgCompositesToFPGA());
         pm.addNestedPass<func::FuncOp>(createConvertLinalgToFPGA());
         pm.addPass(createCanonicalizerPass());
       });

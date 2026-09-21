@@ -1,4 +1,4 @@
-// RUN: lutnn-hw-opt %s --convert-linalg-composites-to-fpga | FileCheck %s
+// RUN: lutnn-hw-opt %s --convert-linalg-to-fpga | FileCheck %s
 
 // The layer-normalization chain of linalg.generics -> fpga.layernorm {epsilon},
 // and nothing else.

@@ -134,7 +134,7 @@ From a PyTorch model to `fpga`-dialect IR (TinyBERT, static sequence length 128)
 python scripts/import_tinybert_torch_dialect.py --out t.mlir --bytecode t.mlirbc
 # Torch dialect -> Linalg on tensors
 scripts/tinybert_torch_to_linalg.sh -i t.mlirbc -o linalg.mlirbc
-# Linalg -> fpga dialect (composites, then elementwise, then canonicalize)
+# Linalg -> fpga dialect (chains, then 1-to-1 conversions, then canonicalize)
 circt-backend/build/bin/lutnn-hw-opt linalg.mlirbc --linalg-to-fpga -o fpga.mlir
 ```
 

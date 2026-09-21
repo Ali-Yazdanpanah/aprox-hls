@@ -72,16 +72,14 @@ func.func @constant_inside_region(%x: tensor<4x8xi64>) -> tensor<4x8xi1> {
   return %y : tensor<4x8xi1>
 }
 
-//===----------------------------------------------------------------------===//
-// NOT converted
-//===----------------------------------------------------------------------===//
-
-// The constant is on the left: 0 != x. (Equal in meaning for ne, but the
-// pattern only recognizes the operand order  x <pred> constant.)
-// CHECK-LABEL: func.func @keep_constant_on_the_left
-// CHECK:         linalg.generic
-// CHECK-NOT:     arith.cmpi {{.*}}: tensor
-func.func @keep_constant_on_the_left(%x: tensor<4x8xi64>) -> tensor<4x8xi1> {
+// The constant is on the left: 0 > x. The pattern itself only recognizes the
+// operand order  x <pred> constant, but the first phase of the pass (the chain
+// recognizers) has already visited this body, and the conversion framework
+// folds a compare so that its constant is the right operand: x < 0. That is
+// what the pattern then sees, and converts.
+// CHECK-LABEL: func.func @constant_on_the_left
+// CHECK:         arith.cmpi slt, %arg0, %{{.*}} : tensor<4x8xi64>
+func.func @constant_on_the_left(%x: tensor<4x8xi64>) -> tensor<4x8xi1> {
   %zero = arith.constant 0 : i64
   %empty = tensor.empty() : tensor<4x8xi1>
   %y = linalg.generic {indexing_maps = [#id2, #id2], iterator_types = ["parallel", "parallel"]}
@@ -92,6 +90,10 @@ func.func @keep_constant_on_the_left(%x: tensor<4x8xi64>) -> tensor<4x8xi1> {
   } -> tensor<4x8xi1>
   return %y : tensor<4x8xi1>
 }
+
+//===----------------------------------------------------------------------===//
+// NOT converted
+//===----------------------------------------------------------------------===//
 
 // Compared with another tensor, not a constant.
 // CHECK-LABEL: func.func @keep_two_tensors

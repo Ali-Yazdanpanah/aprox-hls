@@ -1,4 +1,4 @@
-// RUN: lutnn-hw-opt %s --convert-linalg-composites-to-fpga | FileCheck %s
+// RUN: lutnn-hw-opt %s --convert-linalg-to-fpga | FileCheck %s
 
 // scores + select(keep, 0, F)  ->  fpga.mask(scores, keep) {fill = F}, and
 // nothing else.
@@ -397,11 +397,12 @@ func.func @keep_select_values_not_constants(%scores: tensor<2x4x4xf32>, %keep: t
   return %y : tensor<2x4x4xf32>
 }
 
-// A plain addition of two tensors: no select at all.
-// CHECK-LABEL: func.func @keep_plain_addition
-// CHECK:         linalg.generic
+// A plain addition of two tensors: no select at all, so not a mask. It is still
+// an addition, which the 1-to-1 conversion of the same pass turns into fpga.add.
+// CHECK-LABEL: func.func @plain_addition_is_only_an_addition
 // CHECK-NOT:     fpga.mask
-func.func @keep_plain_addition(%a: tensor<2x4x4xf32>, %b: tensor<2x4x4xf32>) -> tensor<2x4x4xf32> {
+// CHECK:         fpga.add
+func.func @plain_addition_is_only_an_addition(%a: tensor<2x4x4xf32>, %b: tensor<2x4x4xf32>) -> tensor<2x4x4xf32> {
   %e1 = tensor.empty() : tensor<2x4x4xf32>
   %y = linalg.generic {indexing_maps = [#id3, #id3, #id3], iterator_types = ["parallel", "parallel", "parallel"]}
        ins(%a, %b : tensor<2x4x4xf32>, tensor<2x4x4xf32>) outs(%e1 : tensor<2x4x4xf32>) {
