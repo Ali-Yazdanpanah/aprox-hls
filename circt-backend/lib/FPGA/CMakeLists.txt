@@ -1,0 +1,17 @@
+add_mlir_dialect_library(MLIRFPGA
+  FPGADialect.cpp
+  FPGAOps.cpp
+
+  ADDITIONAL_HEADER_DIRS
+  ${PROJECT_SOURCE_DIR}/include/FPGA
+
+  DEPENDS
+  MLIRFPGAOpsIncGen
+
+  LINK_LIBS PUBLIC
+  MLIRDialect
+  MLIRIR
+  MLIRSupport
+  MLIRInferTypeOpInterface
+  MLIRSideEffectInterfaces
+  )
