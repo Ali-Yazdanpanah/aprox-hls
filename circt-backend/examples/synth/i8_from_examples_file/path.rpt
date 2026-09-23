@@ -1,0 +1,68 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Wed Sep 23 23:46:07 2026
+| Host              : (redacted)
+| Command           : report_timing -file <outdir>/path.rpt -max_paths 1 -sort_by slack
+| Design            : matmul_dsp_i8
+| Device            : xcku5p-ffvb676
+| Speed File        : -2  PRODUCTION 1.29 05-01-2022
+| Design State      : Routed
+| Temperature Grade : E
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (MET) :             2.811ns  (required time - arrival time)
+  Source:                 acc_reg_done_reg_reg/C
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            acc_reg_reg_reg[10]/CE
+                            (rising edge-triggered cell FDRE clocked by clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (clk rise@4.000ns - clk rise@0.000ns)
+  Data Path Delay:        1.083ns  (logic 0.132ns (12.185%)  route 0.951ns (87.815%))
+  Logic Levels:           1  (LUT4=1)
+  Clock Path Skew:        -0.010ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 4.020 - 4.000 ) 
+    Source Clock Delay      (SCD):    0.030ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock clk rise edge)        0.000     0.000 r  
+                                                      0.000     0.000 r  clk (IN)
+                         net (fo=102, unset)          0.030     0.030    clk
+    SLICE_X71Y203        FDRE                                         r  acc_reg_done_reg_reg/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X71Y203        FDRE (Prop_DFF2_SLICEM_C_Q)
+                                                      0.080     0.110 f  acc_reg_done_reg_reg/Q
+                         net (fo=6, routed)           0.308     0.418    controller/acc_reg_done_reg
+    SLICE_X71Y203        LUT4 (Prop_B6LUT_SLICEM_I3_O)
+                                                      0.052     0.470 r  controller/acc_reg_reg[31]_i_2/O
+                         net (fo=32, routed)          0.643     1.113    acc_reg_reg0
+    SLICE_X68Y202        FDRE                                         r  acc_reg_reg_reg[10]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock clk rise edge)        4.000     4.000 r  
+                                                      0.000     4.000 r  clk (IN)
+                         net (fo=102, unset)          0.020     4.020    clk
+    SLICE_X68Y202        FDRE                                         r  acc_reg_reg_reg[10]/C
+                         clock pessimism              0.000     4.020    
+                         clock uncertainty           -0.035     3.985    
+    SLICE_X68Y202        FDRE (Setup_CFF_SLICEL_C_CE)
+                                                     -0.060     3.925    acc_reg_reg_reg[10]
+  -------------------------------------------------------------------
+                         required time                          3.925    
+                         arrival time                          -1.113    
+  -------------------------------------------------------------------
+                         slack                                  2.811    
+
+
+
+
