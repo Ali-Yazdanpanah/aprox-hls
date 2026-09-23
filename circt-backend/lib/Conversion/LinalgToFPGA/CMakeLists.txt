@@ -9,6 +9,7 @@ add_mlir_library(MLIRLinalgToFPGA
   DEPENDS
   FPGAConversionPassIncGen
   MLIRFPGAOpsIncGen
+  MLIRFPGAEnumsIncGen
 
   LINK_LIBS PUBLIC
   MLIRFPGA

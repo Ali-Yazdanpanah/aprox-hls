@@ -29,8 +29,17 @@ def FPGA_Dialect : Dialect {
     *what* is computed, not how: the numeric format of intermediate values and
     the hardware structure (LUT, DSP, BRAM, streaming) are decisions for a
     lowering, not for this dialect.
+
+    The one exception is a RECORD of such a decision. An operation may carry an
+    `impl` attribute naming the implementation an analysis pass chose for it.
+    Each operation has its own enum for it (`fpga.matmul` has `matmul_impl`, so
+    far the only one, with the cases `dsp` and `lut`). The attribute never changes
+    what the op computes; it is information for the lowering that follows. An
+    operation without it has not been decided yet, and a consumer must not
+    assume any particular implementation for it.
   }];
   let cppNamespace = "::mlir::fpga";
+  let useDefaultAttributePrinterParser = 1;
 }
 
 class FPGA_Op<string mnemonic, list<Trait> traits = []>

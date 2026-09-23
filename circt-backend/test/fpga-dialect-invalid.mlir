@@ -578,3 +578,20 @@ func.func @not_result_type_differs(%a: tensor<4xi8>) {
   %y = "fpga.not"(%a) : (tensor<4xi8>) -> tensor<4xi1>
   return
 }
+
+// -----
+// Only the listed cases exist; `systolic` is not one of them.
+func.func @matmul_impl_unknown_case(%a: tensor<4x5xi8>, %b: tensor<5x7xi8>) -> tensor<4x7xi32> {
+  // expected-error@+2 {{expected ::mlir::fpga::MatmulImpl to be one of: dsp, lut}}
+  // expected-error@+1 {{failed to parse FPGA_MatmulImplAttr parameter 'value'}}
+  %c = fpga.matmul %a, %b {impl = #fpga<matmul_impl systolic>} : (tensor<4x5xi8>, tensor<5x7xi8>) -> tensor<4x7xi32>
+  return %c : tensor<4x7xi32>
+}
+
+// -----
+// A string is not the enum attribute, even when it spells a valid case.
+func.func @matmul_impl_wrong_attribute_kind(%a: tensor<4x5xi8>, %b: tensor<5x7xi8>) -> tensor<4x7xi32> {
+  // expected-error@+1 {{'impl' failed to satisfy constraint}}
+  %c = fpga.matmul %a, %b {impl = "dsp"} : (tensor<4x5xi8>, tensor<5x7xi8>) -> tensor<4x7xi32>
+  return %c : tensor<4x7xi32>
+}

@@ -1,4 +1,5 @@
 // RUN: lutnn-hw-opt %s
+// RUN: lutnn-hw-opt %s | lutnn-hw-opt | FileCheck %s
 // Round-trip check: parse, verify, print. Real TinyBERT shapes
 // (models/TinyBERT_General_4L_312D: hidden 312, 12 heads of 26, FFN 1200, seq 128).
 
@@ -307,4 +308,48 @@ func.func @logic_dynamic_and_scalar(%a: tensor<?x312xi32>, %b: tensor<312xi32>, 
   %x = fpga.xor %a, %b : (tensor<?x312xi32>, tensor<312xi32>) -> tensor<?x312xi32>
   %n = fpga.not %f : tensor<i1>
   return %x, %n : tensor<?x312xi32>, tensor<i1>
+}
+
+// The implementation choice. `impl` records HOW a matmul will be built; it is
+// set by a later analysis pass, and never changes what the op computes. A
+// matmul without it (all the ones above) is simply not decided yet. The cases
+// are `dsp` and `lut`.
+// CHECK-LABEL: func.func @matmul_impl_dsp_f32
+// CHECK: fpga.matmul %{{.*}}, %{{.*}} {impl = #fpga<matmul_impl dsp>} : (tensor<128x312xf32>, tensor<312x312xf32>) -> tensor<128x312xf32>
+func.func @matmul_impl_dsp_f32(%x: tensor<128x312xf32>, %w: tensor<312x312xf32>) -> tensor<128x312xf32> {
+  %y = fpga.matmul %x, %w {impl = #fpga<matmul_impl dsp>} : (tensor<128x312xf32>, tensor<312x312xf32>) -> tensor<128x312xf32>
+  return %y : tensor<128x312xf32>
+}
+
+// CHECK-LABEL: func.func @matmul_impl_dsp_i8
+// CHECK: fpga.matmul %{{.*}}, %{{.*}} {impl = #fpga<matmul_impl dsp>} : (tensor<128x26xi8>, tensor<26x312xi8>) -> tensor<128x312xi32>
+func.func @matmul_impl_dsp_i8(%x: tensor<128x26xi8>, %w: tensor<26x312xi8>) -> tensor<128x312xi32> {
+  %y = fpga.matmul %x, %w {impl = #fpga<matmul_impl dsp>} : (tensor<128x26xi8>, tensor<26x312xi8>) -> tensor<128x312xi32>
+  return %y : tensor<128x312xi32>
+}
+
+// `lut` names the family of table-lookup implementations (distributed
+// arithmetic, LUT-LLM's centroid search, ...). It is not tied to a numeric kind,
+// so it is valid on integers and on floats.
+// CHECK-LABEL: func.func @matmul_impl_lut_i8
+// CHECK: fpga.matmul %{{.*}}, %{{.*}} {impl = #fpga<matmul_impl lut>} : (tensor<128x26xi8>, tensor<26x312xi8>) -> tensor<128x312xi32>
+func.func @matmul_impl_lut_i8(%x: tensor<128x26xi8>, %w: tensor<26x312xi8>) -> tensor<128x312xi32> {
+  %y = fpga.matmul %x, %w {impl = #fpga<matmul_impl lut>} : (tensor<128x26xi8>, tensor<26x312xi8>) -> tensor<128x312xi32>
+  return %y : tensor<128x312xi32>
+}
+
+// CHECK-LABEL: func.func @matmul_impl_lut_f32
+// CHECK: fpga.matmul %{{.*}}, %{{.*}} {impl = #fpga<matmul_impl lut>} : (tensor<128x312xf32>, tensor<312x312xf32>) -> tensor<128x312xf32>
+func.func @matmul_impl_lut_f32(%x: tensor<128x312xf32>, %w: tensor<312x312xf32>) -> tensor<128x312xf32> {
+  %y = fpga.matmul %x, %w {impl = #fpga<matmul_impl lut>} : (tensor<128x312xf32>, tensor<312x312xf32>) -> tensor<128x312xf32>
+  return %y : tensor<128x312xf32>
+}
+
+// Undecided stays undecided through a round trip: nothing is filled in.
+// CHECK-LABEL: func.func @matmul_undecided
+// CHECK-NOT: impl
+// CHECK: return
+func.func @matmul_undecided(%x: tensor<128x26xi8>, %w: tensor<26x312xi8>) -> tensor<128x312xi32> {
+  %y = fpga.matmul %x, %w : (tensor<128x26xi8>, tensor<26x312xi8>) -> tensor<128x312xi32>
+  return %y : tensor<128x312xi32>
 }

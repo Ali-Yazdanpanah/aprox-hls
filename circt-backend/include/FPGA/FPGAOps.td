@@ -5,8 +5,29 @@
 #define FPGA_OPS
 
 include "FPGA/FPGADialect.td"
+include "mlir/IR/EnumAttr.td"
 include "mlir/Interfaces/InferTypeOpInterface.td"
 include "mlir/Interfaces/SideEffectInterfaces.td"
+
+// How a MATMUL will be implemented, as decided by an analysis pass. The enum is
+// specific to fpga.matmul: each operation gets its own enum (and its own set of
+// cases), because the ways to build a softmax or a layernorm are not the ways to
+// build a matmul.
+//   dsp  multiply-accumulate on DSP blocks.
+//   lut  table lookup: a family of methods (distributed arithmetic, LUT-LLM's
+//        centroid search plus table read, ...), not one algorithm and not tied
+//        to a numeric kind. Which member of the family is a later decision.
+// The cases name the choices an analysis pass may make. That a case exists does
+// not mean a lowering for it does: the fpga -> hardware lowering must reject an
+// implementation it cannot build.
+def FPGA_MatmulImplDsp : I32EnumAttrCase<"Dsp", 0, "dsp">;
+def FPGA_MatmulImplLut : I32EnumAttrCase<"Lut", 1, "lut">;
+def FPGA_MatmulImpl : I32EnumAttr<"MatmulImpl", "implementation of fpga.matmul",
+                                  [FPGA_MatmulImplDsp, FPGA_MatmulImplLut]> {
+  let cppNamespace = "::mlir::fpga";
+  let genSpecializedAttr = 0;
+}
+def FPGA_MatmulImplAttr : EnumAttr<FPGA_Dialect, FPGA_MatmulImpl, "matmul_impl">;
 
 // Matmul/matvec take floats or signless integers (integers = fixed point, the
 // accumulator being the result type). Softmax and GELU are only defined here
@@ -38,8 +59,27 @@ def FPGA_MatmulOp : FPGA_Op<"matmul", [Pure, AllElementTypesMatch<["lhs", "rhs"]
     ```mlir
     %c = fpga.matmul %a, %b : (tensor<128x312xf32>, tensor<312x312xf32>) -> tensor<128x312xf32>
     ```
+
+    The optional `impl` attribute records how the product will be built
+    (`#fpga<matmul_impl dsp>`: a multiply-accumulate on DSP blocks, or
+    `#fpga<matmul_impl lut>`: a table-lookup method). An analysis pass
+    sets it; it does not change what the op computes. An op without it has not
+    been decided, and there is no default: a consumer that needs the choice must
+    reject an undecided op, not assume `dsp`.
+
+    ```mlir
+    %c = fpga.matmul %a, %b {impl = #fpga<matmul_impl dsp>} : (tensor<128x312xf32>, tensor<312x312xf32>) -> tensor<128x312xf32>
+    ```
   }];
-  let arguments = (ins FPGA_Matrix:$lhs, FPGA_Matrix:$rhs);
+  let arguments = (ins FPGA_Matrix:$lhs, FPGA_Matrix:$rhs,
+                       OptionalAttr<FPGA_MatmulImplAttr>:$impl);
+  // Creating a matmul does not decide its implementation: a later analysis pass
+  // does. This builder leaves `impl` unset.
+  let builders = [
+    OpBuilder<(ins "Type":$result, "Value":$lhs, "Value":$rhs), [{
+      build($_builder, $_state, result, lhs, rhs, /*impl=*/MatmulImplAttr());
+    }]>
+  ];
   let results = (outs FPGA_Matrix:$result);
   let assemblyFormat = "$lhs `,` $rhs attr-dict `:` functional-type(operands, results)";
   let hasVerifier = 1;

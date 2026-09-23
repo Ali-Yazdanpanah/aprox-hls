@@ -12,6 +12,11 @@
 
 #include "FPGA/FPGADialect.h"
 
+#include "FPGA/FPGAEnums.h.inc"
+
+#define GET_ATTRDEF_CLASSES
+#include "FPGA/FPGAAttrDefs.h.inc"
+
 #define GET_OP_CLASSES
 #include "FPGA/FPGAOps.h.inc"
 
