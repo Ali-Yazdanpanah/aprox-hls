@@ -63,4 +63,64 @@ def ConvertLinalgToFPGA : Pass<"convert-linalg-to-fpga", "::mlir::func::FuncOp">
   let dependentDialects = ["::mlir::fpga::FPGADialect", "::mlir::tensor::TensorDialect"];
 }
 
+def ConvertFPGAToCalyx : Pass<"convert-fpga-to-calyx", "::mlir::ModuleOp"> {
+  let summary = "Convert fpga.matmul (impl = dsp) functions into Calyx components";
+  let description = [{
+    A full dialect conversion from the `fpga` dialect to CIRCT's Calyx dialect.
+    It only translates: it introduces no new fpga scheduling or state, and
+    leaves control compilation and everything after it to CIRCT's Calyx passes.
+
+    Each `func.func` that contains an `fpga` operation is replaced by a
+    `calyx.component` of the same name, or the pass fails. Supported: a function
+    that takes the two operands of one `fpga.matmul` and returns its result,
+    with static shapes, signless integer elements, and
+    `impl = #fpga<matmul_impl dsp>`. The implementation is never assumed: an
+    undecided matmul, or one whose implementation has no lowering yet (`lut`),
+    is an error.
+
+    The component exposes lhs, rhs and the result as external memories (ports
+    `<name>_read_data`, `_done`, `_write_data`, `_addr<d>`, `_write_en`, CIRCT's
+    convention), read combinationally. Its datapath is one pipelined multiplier
+    and one accumulator, reused over three nested loops.
+
+    Functions without `fpga` operations are left alone. When exactly one
+    component results, the module gets `calyx.entrypoint`.
+  }];
+  let dependentDialects = ["::circt::calyx::CalyxDialect", "::circt::hw::HWDialect",
+                           "::circt::comb::CombDialect"];
+}
+
+def CalyxExternalizeFloatCells : Pass<"calyx-externalize-float-cells", "::mlir::ModuleOp"> {
+  let summary = "Promote the ports of Calyx IEEE-754 cells (mul, add) to component ports";
+  let description = [{
+    CIRCT's Calyx -> HW lowering has no rule for the IEEE-754 cells
+    (`calyx.ieee754.mul` / `.add`): they are meant to be HardFloat Verilog that
+    lives outside the design. This does what CIRCT already does for external
+    memories: each such cell is removed and its ports become ports of the
+    component, so the unit is external to it. The component's own interface
+    stays as it was, and only the cell's ports are added (named
+    `<cell>_<port>`; `clk` and `reset` are not promoted).
+
+    The promoted units are recorded in the module attribute
+    `lutnn.float_units`, for `hw-instantiate-float-units`, which must run after
+    `--lower-calyx-to-hw`. Components without such cells are untouched. Any other
+    IEEE-754 cell (divide, square root, compare, conversions) is an error: there
+    is no unit for it.
+  }];
+}
+
+def HWInstantiateFloatUnits : Pass<"hw-instantiate-float-units", "::mlir::ModuleOp"> {
+  let summary = "Wrap a lowered component together with its external float units";
+  let description = [{
+    For each component recorded by `calyx-externalize-float-cells`, renames the
+    `hw.module` that `--lower-calyx-to-hw` produced to `<name>_core` and creates a
+    module with the ORIGINAL name and interface that instantiates the core and the
+    float units, wired to each other. The units are `hw.module.extern` modules
+    named as in Calyx's library (`std_mulFN`, `std_addFN`); their Verilog (Calyx's
+    `mulFN.sv` / `addFN.sv` and the Berkeley HardFloat library they include) is
+    not generated: it must be supplied when the design is compiled.
+  }];
+  let dependentDialects = ["::circt::hw::HWDialect"];
+}
+
 #endif // FPGA_CONVERSION_PASSES

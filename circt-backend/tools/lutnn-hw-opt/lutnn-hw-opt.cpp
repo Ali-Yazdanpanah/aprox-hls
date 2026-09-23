@@ -1,7 +1,9 @@
 //===- lutnn-hw-opt.cpp - lutnn's CIRCT-backend opt driver ----*- C++ -*-===//
 //===----------------------------------------------------------------------===//
 
+#include "circt/Dialect/Calyx/CalyxDialect.h"
 #include "circt/Dialect/Comb/CombDialect.h"
+#include "circt/Dialect/FSM/FSMDialect.h"
 #include "circt/Dialect/HW/HWDialect.h"
 #include "circt/Dialect/Seq/SeqDialect.h"
 #include "circt/Dialect/SV/SVDialect.h"
@@ -38,7 +40,8 @@ int main(int argc, char **argv) {
   // header comment) -- pass --allow-unregistered-dialect on the command
   // line to parse it.
   mlir::DialectRegistry registry;
-  registry.insert<circt::hw::HWDialect, circt::comb::CombDialect,
+  registry.insert<circt::calyx::CalyxDialect, circt::fsm::FSMDialect,
+                   circt::hw::HWDialect, circt::comb::CombDialect,
                    circt::seq::SeqDialect, circt::sv::SVDialect,
                    mlir::fpga::FPGADialect, mlir::func::FuncDialect,
                    mlir::arith::ArithDialect, mlir::tensor::TensorDialect,

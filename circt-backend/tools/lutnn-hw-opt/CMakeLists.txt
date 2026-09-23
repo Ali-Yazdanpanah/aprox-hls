@@ -18,6 +18,8 @@ target_link_libraries(lutnn-hw-opt PRIVATE
 
   LutnnCIRCT
   MLIRFPGA
+  MLIRCalyxFloatUnits
+  MLIRFPGAToCalyx
   MLIRLinalgToFPGA
 
   MLIRIR

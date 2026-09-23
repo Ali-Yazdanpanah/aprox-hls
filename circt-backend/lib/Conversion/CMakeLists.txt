@@ -1,1 +1,3 @@
+add_subdirectory(CalyxFloatUnits)
+add_subdirectory(FPGAToCalyx)
 add_subdirectory(LinalgToFPGA)
