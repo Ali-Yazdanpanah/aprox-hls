@@ -46,9 +46,11 @@
 //               calyx::appendPortsForExternalMemref, which takes a memref and so
 //               cannot be called on a tensor): <name>_read_data and <name>_done
 //               in; <name>_write_data, <name>_addr<d> and <name>_write_en out,
-//               each tagged with a `mem` dictionary. The memories are read
-//               combinationally, so a read needs no cycle of its own. lhs and
-//               rhs are never written; their write ports are tied to 0.
+//               each tagged with a `mem` dictionary (fpga_calyx::
+//               appendExternalMemoryPorts, shared with the other fpga -> Calyx
+//               conversions). The memories are read combinationally, so a read
+//               needs no cycle of its own. lhs and rhs are never written; their
+//               write ports are tied to 0.
 //
 //   ORDERING    Not decided here: this converts what it is given, and leaves
 //               control compilation to CIRCT's Calyx passes.
@@ -60,21 +62,21 @@
 //               are legal (what the pattern creates).
 //
 //===----------------------------------------------------------------------===//
+#include "Conversion/FPGAToCalyx/CalyxBuilder.h"
 #include "Conversion/FPGAToCalyx/FPGAToCalyx.h"
 #include "FPGA/FPGAOps.h"
 
 #include "circt/Dialect/Calyx/CalyxHelpers.h"
 #include "circt/Dialect/Calyx/CalyxOps.h"
 #include "circt/Dialect/Comb/CombOps.h"
-#include "circt/Dialect/HW/HWOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Transforms/DialectConversion.h"
-#include "llvm/Support/MathExtras.h"
 
 #include <optional>
 
 using namespace mlir;
 using namespace circt;
+using namespace mlir::fpga_calyx;
 
 namespace {
 
@@ -142,35 +144,6 @@ Reason whyNotMatmulFunc(func::FuncOp func, MatmulFunc &out) {
   return std::nullopt;
 }
 
-/// Bits needed to count 0..n inclusive: a loop counter that is compared with n.
-unsigned counterWidth(int64_t n) { return std::max(1u, llvm::Log2_64_Ceil(n + 1)); }
-
-/// Declares the ports of one external memory, in CIRCT's convention (see the
-/// contract). `id` names the memory interface; `shape` is its dimensions.
-void appendExternalMemoryPorts(OpBuilder &b, StringRef name, Type elementType,
-                               ArrayRef<int64_t> shape, unsigned id,
-                               SmallVectorImpl<calyx::PortInfo> &inPorts,
-                               SmallVectorImpl<calyx::PortInfo> &outPorts) {
-  auto tagged = [&](StringRef tag, std::optional<unsigned> addrIdx = {}) {
-    SmallVector<NamedAttribute> attrs{
-        b.getNamedAttr("id", b.getI32IntegerAttr(id)),
-        b.getNamedAttr("tag", b.getStringAttr(tag))};
-    if (addrIdx)
-      attrs.push_back(b.getNamedAttr("addr_idx", b.getI32IntegerAttr(*addrIdx)));
-    return b.getDictionaryAttr({b.getNamedAttr("mem", b.getDictionaryAttr(attrs))});
-  };
-  auto port = [&](Twine suffix, Type type, calyx::Direction dir, DictionaryAttr attrs) {
-    return calyx::PortInfo{b.getStringAttr(name + suffix), type, dir, attrs};
-  };
-  inPorts.push_back(port("_read_data", elementType, calyx::Direction::Input, tagged("read_data")));
-  inPorts.push_back(port("_done", b.getI1Type(), calyx::Direction::Input, tagged("done")));
-  outPorts.push_back(port("_write_data", elementType, calyx::Direction::Output, tagged("write_data")));
-  for (auto [d, dim] : llvm::enumerate(shape))
-    outPorts.push_back(port("_addr" + Twine(d), b.getIntegerType(calyx::handleZeroWidth(dim)),
-                            calyx::Direction::Output, tagged("addr", d)));
-  outPorts.push_back(port("_write_en", b.getI1Type(), calyx::Direction::Output, tagged("write_en")));
-}
-
 /// Builds the component for one matmul function and returns it.
 calyx::ComponentOp buildDspMatmulComponent(ConversionPatternRewriter &rewriter,
                                            func::FuncOp func, const MatmulFunc &mm) {
@@ -193,31 +166,14 @@ calyx::ComponentOp buildDspMatmulComponent(ConversionPatternRewriter &rewriter,
   calyx::addMandatoryComponentPorts(rewriter, ports);
 
   rewriter.setInsertionPoint(func);
-  auto comp = calyx::ComponentOp::create(rewriter, loc, rewriter.getStringAttr(func.getSymName()), ports);
-
-  auto portValue = [&](StringRef name) -> Value {
-    for (auto [idx, n] : llvm::enumerate(comp.getPortNames()))
-      if (cast<StringAttr>(n).getValue() == name)
-        return comp.getArgument(idx);
-    llvm_unreachable("component port not found");
-  };
-
-  // Cells go before the wires; groups and assignments go at the end of them.
-  auto atCells = [&] { rewriter.setInsertionPoint(comp.getWiresOp()); };
-  auto reg = [&](unsigned width, StringRef name) {
-    OpBuilder::InsertionGuard g(rewriter);
-    return calyx::createRegister(loc, rewriter, comp, width, name);
-  };
-  auto constant = [&](unsigned width, uint64_t value) -> Value {
-    OpBuilder::InsertionGuard g(rewriter);
-    return calyx::createConstant(loc, rewriter, comp, width, value);
-  };
+  auto compOp = calyx::ComponentOp::create(rewriter, loc, rewriter.getStringAttr(func.getSymName()), ports);
+  ComponentBuilder comp(rewriter, loc, compOp);
 
   // ---- cells ---------------------------------------------------------------
-  atCells();
-  calyx::RegisterOp regI = reg(cwI, "i"), regJ = reg(cwJ, "j"), regK = reg(cwK, "k"),
-                    acc = reg(mm.resultWidth, "acc");
-  atCells();
+  comp.atCells();
+  calyx::RegisterOp regI = comp.reg(cwI, "i"), regJ = comp.reg(cwJ, "j"), regK = comp.reg(cwK, "k"),
+                    acc = comp.reg(mm.resultWidth, "acc");
+  comp.atCells();
   // Integer: one pipelined multiplier and a combinational adder. f32: HardFloat's
   // pipelined multiplier and adder (ports: clk, reset, go, control, [subOp,]
   // left, right, roundingMode, out, exceptionalFlags, done), and a register for
@@ -233,8 +189,8 @@ calyx::ComponentOp buildDspMatmulComponent(ConversionPatternRewriter &rewriter,
         rewriter, loc, "fmul", TypeRange{i1, i1, i1, i1, resTy, resTy, i3, resTy, i5, i1});
     fadd = calyx::AddFOpIEEE754::create(
         rewriter, loc, "fadd", TypeRange{i1, i1, i1, i1, i1, resTy, resTy, i3, resTy, i5, i1});
-    prod = reg(mm.resultWidth, "prod");
-    atCells();
+    prod = comp.reg(mm.resultWidth, "prod");
+    comp.atCells();
   } else {
     mult = calyx::MultPipeLibOp::create(rewriter, loc, "mult",
                                         TypeRange{i1, i1, i1, resTy, resTy, resTy, i1});
@@ -256,7 +212,7 @@ calyx::ComponentOp buildDspMatmulComponent(ConversionPatternRewriter &rewriter,
   // A counter is cut down to the width of the memory address it drives.
   Value addrI = regI.getOut(), addrJ = regJ.getOut(), addrK = regK.getOut();
   calyx::SliceLibOp sliceI, sliceJ, sliceK;
-  atCells();
+  comp.atCells();
   if (cwI != awI)
     sliceI = calyx::SliceLibOp::create(rewriter, loc, "addr_i", TypeRange{rewriter.getIntegerType(cwI), rewriter.getIntegerType(awI)});
   if (cwJ != awJ)
@@ -274,88 +230,48 @@ calyx::ComponentOp buildDspMatmulComponent(ConversionPatternRewriter &rewriter,
   }
 
   // ---- wires: the always-on connections ------------------------------------
-  auto wiresEnd = [&] { rewriter.setInsertionPointToEnd(comp.getWiresOp().getBodyBlock()); };
-  wiresEnd();
-  auto assign = [&](Value dst, Value src) { calyx::AssignOp::create(rewriter, loc, dst, src); };
-  Value c0i1 = constant(1, 0), c1i1 = constant(1, 1);
-  wiresEnd();
+  comp.wiresEnd();
+  Value c0i1 = comp.constant(1, 0), c1i1 = comp.constant(1, 1);
+  comp.wiresEnd();
 
-  if (sliceI) { assign(sliceI.getIn(), regI.getOut()); addrI = sliceI.getOut(); }
-  if (sliceJ) { assign(sliceJ.getIn(), regJ.getOut()); addrJ = sliceJ.getOut(); }
-  if (sliceK) { assign(sliceK.getIn(), regK.getOut()); addrK = sliceK.getOut(); }
+  if (sliceI) { comp.assign(sliceI.getIn(), regI.getOut()); addrI = sliceI.getOut(); }
+  if (sliceJ) { comp.assign(sliceJ.getIn(), regJ.getOut()); addrJ = sliceJ.getOut(); }
+  if (sliceK) { comp.assign(sliceK.getIn(), regK.getOut()); addrK = sliceK.getOut(); }
 
-  assign(portValue("lhs_addr0"), addrI);
-  assign(portValue("lhs_addr1"), addrK);
-  assign(portValue("rhs_addr0"), addrK);
-  assign(portValue("rhs_addr1"), addrJ);
-  assign(portValue("result_addr0"), addrI);
-  assign(portValue("result_addr1"), addrJ);
+  comp.assign(comp.portValue("lhs_addr0"), addrI);
+  comp.assign(comp.portValue("lhs_addr1"), addrK);
+  comp.assign(comp.portValue("rhs_addr0"), addrK);
+  comp.assign(comp.portValue("rhs_addr1"), addrJ);
+  comp.assign(comp.portValue("result_addr0"), addrI);
+  comp.assign(comp.portValue("result_addr1"), addrJ);
   // lhs and rhs are read-only.
-  assign(portValue("lhs_write_en"), c0i1);
-  assign(portValue("rhs_write_en"), c0i1);
-  assign(portValue("lhs_write_data"), constant(mm.operandWidth, 0));
-  assign(portValue("rhs_write_data"), constant(mm.operandWidth, 0));
-  wiresEnd();
-  assign(portValue("result_write_data"), acc.getOut());
+  comp.assign(comp.portValue("lhs_write_en"), c0i1);
+  comp.assign(comp.portValue("rhs_write_en"), c0i1);
+  comp.assign(comp.portValue("lhs_write_data"), comp.constant(mm.operandWidth, 0));
+  comp.assign(comp.portValue("rhs_write_data"), comp.constant(mm.operandWidth, 0));
+  comp.wiresEnd();
+  comp.assign(comp.portValue("result_write_data"), acc.getOut());
 
-  Value lhsData = portValue("lhs_read_data"), rhsData = portValue("rhs_read_data");
+  Value lhsData = comp.portValue("lhs_read_data"), rhsData = comp.portValue("rhs_read_data");
   if (widen) {
-    assign(extL.getIn(), lhsData);
-    assign(extR.getIn(), rhsData);
+    comp.assign(extL.getIn(), lhsData);
+    comp.assign(extR.getIn(), rhsData);
     lhsData = extL.getOut();
     rhsData = extR.getOut();
   }
 
   // ---- groups --------------------------------------------------------------
-  auto group = [&](StringRef name) {
-    OpBuilder::InsertionGuard g(rewriter);
-    wiresEnd();
-    auto grp = calyx::GroupOp::create(rewriter, loc, name);
-    return grp;
-  };
-  auto combGroup = [&](StringRef name) {
-    OpBuilder::InsertionGuard g(rewriter);
-    wiresEnd();
-    return calyx::CombGroupOp::create(rewriter, loc, name);
-  };
-  // reg := value, done when the write has landed.
-  auto writeReg = [&](StringRef name, calyx::RegisterOp r, Value value) {
-    auto g = group(name);
-    OpBuilder::InsertionGuard guard(rewriter);
-    rewriter.setInsertionPointToEnd(g.getBodyBlock());
-    assign(r.getIn(), value);
-    assign(r.getWriteEn(), c1i1);
-    calyx::GroupDoneOp::create(rewriter, loc, r.getDone());
-  };
-  auto increment = [&](StringRef name, calyx::RegisterOp r, calyx::AddLibOp add, unsigned w) {
-    auto g = group(name);
-    OpBuilder::InsertionGuard guard(rewriter);
-    rewriter.setInsertionPointToEnd(g.getBodyBlock());
-    assign(add.getLeft(), r.getOut());
-    assign(add.getRight(), constant(w, 1));
-    assign(r.getIn(), add.getOut());
-    assign(r.getWriteEn(), c1i1);
-    calyx::GroupDoneOp::create(rewriter, loc, r.getDone());
-  };
-  auto condition = [&](StringRef name, calyx::RegisterOp counter, calyx::LtLibOp cmp, unsigned w, int64_t bound) {
-    auto g = combGroup(name);
-    OpBuilder::InsertionGuard guard(rewriter);
-    rewriter.setInsertionPointToEnd(g.getBodyBlock());
-    assign(cmp.getLeft(), counter.getOut());
-    assign(cmp.getRight(), constant(w, bound));
-  };
-
-  writeReg("init_i", regI, constant(cwI, 0));
-  writeReg("init_j", regJ, constant(cwJ, 0));
+  comp.writeReg("init_i", regI, comp.constant(cwI, 0));
+  comp.writeReg("init_j", regJ, comp.constant(cwJ, 0));
   {
     // acc := 0 and k := 0 in the same cycle, so either done marks the group.
-    auto g = group("init_acc_k");
+    auto g = comp.group("init_acc_k");
     OpBuilder::InsertionGuard guard(rewriter);
     rewriter.setInsertionPointToEnd(g.getBodyBlock());
-    assign(acc.getIn(), constant(mm.resultWidth, 0));
-    assign(acc.getWriteEn(), c1i1);
-    assign(regK.getIn(), constant(cwK, 0));
-    assign(regK.getWriteEn(), c1i1);
+    comp.assign(acc.getIn(), comp.constant(mm.resultWidth, 0));
+    comp.assign(acc.getWriteEn(), c1i1);
+    comp.assign(regK.getIn(), comp.constant(cwK, 0));
+    comp.assign(regK.getWriteEn(), c1i1);
     calyx::GroupDoneOp::create(rewriter, loc, acc.getDone());
   }
   if (mm.isFloat) {
@@ -364,74 +280,79 @@ calyx::ComponentOp buildDspMatmulComponent(ConversionPatternRewriter &rewriter,
     // multiply this (lhs, rhs) pair into the product register, then add that
     // product into acc. Rounding is to nearest even (0), and the cells' other
     // control inputs are tied to 0 explicitly, not left undriven.
-    Value c0i3 = constant(3, 0);
+    Value c0i3 = comp.constant(3, 0);
     {
-      auto g = group("mul_prod");
+      auto g = comp.group("mul_prod");
       OpBuilder::InsertionGuard guard(rewriter);
       rewriter.setInsertionPointToEnd(g.getBodyBlock());
-      assign(fmul.getLeft(), lhsData);
-      assign(fmul.getRight(), rhsData);
-      assign(fmul.getControl(), c0i1);
-      assign(fmul.getRoundingMode(), c0i3);
+      comp.assign(fmul.getLeft(), lhsData);
+      comp.assign(fmul.getRight(), rhsData);
+      comp.assign(fmul.getControl(), c0i1);
+      comp.assign(fmul.getRoundingMode(), c0i3);
       calyx::AssignOp::create(rewriter, loc, fmul.getGo(), c1i1,
                               comb::createOrFoldNot(rewriter, loc, fmul.getDone()));
-      assign(prod.getIn(), fmul.getOut());
-      assign(prod.getWriteEn(), fmul.getDone());
+      comp.assign(prod.getIn(), fmul.getOut());
+      comp.assign(prod.getWriteEn(), fmul.getDone());
       calyx::GroupDoneOp::create(rewriter, loc, prod.getDone());
     }
     {
-      auto g = group("add_acc");
+      auto g = comp.group("add_acc");
       OpBuilder::InsertionGuard guard(rewriter);
       rewriter.setInsertionPointToEnd(g.getBodyBlock());
-      assign(fadd.getLeft(), acc.getOut());
-      assign(fadd.getRight(), prod.getOut());
-      assign(fadd.getSubOp(), c0i1);
-      assign(fadd.getControl(), c0i1);
-      assign(fadd.getRoundingMode(), c0i3);
+      comp.assign(fadd.getLeft(), acc.getOut());
+      comp.assign(fadd.getRight(), prod.getOut());
+      comp.assign(fadd.getSubOp(), c0i1);
+      comp.assign(fadd.getControl(), c0i1);
+      comp.assign(fadd.getRoundingMode(), c0i3);
       calyx::AssignOp::create(rewriter, loc, fadd.getGo(), c1i1,
                               comb::createOrFoldNot(rewriter, loc, fadd.getDone()));
-      assign(acc.getIn(), fadd.getOut());
-      assign(acc.getWriteEn(), fadd.getDone());
-      calyx::GroupDoneOp::create(rewriter, loc, acc.getDone());
+      comp.assign(acc.getIn(), fadd.getOut());
+      comp.assign(acc.getWriteEn(), fadd.getDone());
+      // Same reasoning as the integer path's mac group: fadd.done, not acc.done.
+      calyx::GroupDoneOp::create(rewriter, loc, fadd.getDone());
     }
   } else {
     // One step of the DSP chain: multiply this (lhs, rhs) pair, then add the
     // product into acc once the pipelined multiplier says it is ready.
-    auto g = group("mac");
+    auto g = comp.group("mac");
     OpBuilder::InsertionGuard guard(rewriter);
     rewriter.setInsertionPointToEnd(g.getBodyBlock());
-    assign(mult.getLeft(), lhsData);
-    assign(mult.getRight(), rhsData);
+    comp.assign(mult.getLeft(), lhsData);
+    comp.assign(mult.getRight(), rhsData);
     // go stays high until the product is ready (CIRCT's own scheme for
     // pipelined operators): it must not run in the cycle acc is written.
     calyx::AssignOp::create(rewriter, loc, mult.getGo(), c1i1,
                             comb::createOrFoldNot(rewriter, loc, mult.getDone()));
-    assign(accAdd.getLeft(), acc.getOut());
-    assign(accAdd.getRight(), mult.getOut());
-    assign(acc.getIn(), accAdd.getOut());
-    assign(acc.getWriteEn(), mult.getDone());
-    calyx::GroupDoneOp::create(rewriter, loc, acc.getDone());
+    comp.assign(accAdd.getLeft(), acc.getOut());
+    comp.assign(accAdd.getRight(), mult.getOut());
+    comp.assign(acc.getIn(), accAdd.getOut());
+    comp.assign(acc.getWriteEn(), mult.getDone());
+    // group_done is mult.done, not acc.done: acc.write_en (already gated by
+    // mult.done) and this group's own done fire on the SAME edge, so acc
+    // captures its new value exactly when the FSM advances -- correct, and one
+    // register-hop cheaper than also waiting for acc's OWN done.
+    calyx::GroupDoneOp::create(rewriter, loc, mult.getDone());
   }
-  increment("inc_k", regK, incK, cwK);
+  comp.increment("inc_k", regK, incK, cwK);
   {
-    auto g = group("write_out");
+    auto g = comp.group("write_out");
     OpBuilder::InsertionGuard guard(rewriter);
     rewriter.setInsertionPointToEnd(g.getBodyBlock());
-    assign(portValue("result_write_en"), c1i1);
-    calyx::GroupDoneOp::create(rewriter, loc, portValue("result_done"));
+    comp.assign(comp.portValue("result_write_en"), c1i1);
+    calyx::GroupDoneOp::create(rewriter, loc, comp.portValue("result_done"));
   }
-  increment("inc_j", regJ, incJ, cwJ);
-  increment("inc_i", regI, incI, cwI);
-  condition("cond_i", regI, ltI, cwI, mm.m);
-  condition("cond_j", regJ, ltJ, cwJ, mm.n);
-  condition("cond_k", regK, ltK, cwK, mm.k);
+  comp.increment("inc_j", regJ, incJ, cwJ);
+  comp.increment("inc_i", regI, incI, cwI);
+  comp.condition("cond_i", regI, ltI, cwI, mm.m);
+  comp.condition("cond_j", regJ, ltJ, cwJ, mm.n);
+  comp.condition("cond_k", regK, ltK, cwK, mm.k);
 
   // ---- control -------------------------------------------------------------
   auto enable = [&](StringRef name) { calyx::EnableOp::create(rewriter, loc, name); };
   auto loop = [&](Value cond, StringRef group) {
     return calyx::WhileOp::create(rewriter, loc, cond, FlatSymbolRefAttr::get(ctx, group));
   };
-  rewriter.setInsertionPointToStart(comp.getControlOp().getBodyBlock());
+  rewriter.setInsertionPointToStart(compOp.getControlOp().getBodyBlock());
   auto top = calyx::SeqOp::create(rewriter, loc);
   rewriter.setInsertionPointToStart(top.getBodyBlock());
   enable("init_i");
@@ -462,7 +383,7 @@ calyx::ComponentOp buildDspMatmulComponent(ConversionPatternRewriter &rewriter,
   rewriter.setInsertionPointToEnd(rowSeq.getBodyBlock());
   enable("inc_i");
 
-  return comp;
+  return compOp;
 }
 
 struct ConvertMatmulFunc : OpConversionPattern<func::FuncOp> {
@@ -470,6 +391,14 @@ struct ConvertMatmulFunc : OpConversionPattern<func::FuncOp> {
 
   LogicalResult matchAndRewrite(func::FuncOp func, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
+    // Silently decline a function that is not even shaped like a candidate for
+    // THIS pattern: several fpga -> Calyx patterns share func::FuncOp, and each
+    // must recognize its own op before explaining anything, or every illegal
+    // function collects one error message per pattern that is not its own.
+    if (!func.getBody().hasOneBlock() || func.getBody().front().empty() ||
+        !isa<fpga::MatmulOp>(func.getBody().front().front()))
+      return failure();
+
     MatmulFunc mm;
     if (Reason why = whyNotMatmulFunc(func, mm)) {
       // An illegal function that cannot be converted fails the whole

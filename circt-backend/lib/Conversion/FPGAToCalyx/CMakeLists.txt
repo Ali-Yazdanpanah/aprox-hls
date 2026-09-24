@@ -2,6 +2,7 @@
 # does not.
 add_mlir_library(MLIRFPGAToCalyx
   FPGAToCalyx.cpp
+  CalyxBuilder.cpp
   MatmulToCalyx.cpp
 
   ADDITIONAL_HEADER_DIRS

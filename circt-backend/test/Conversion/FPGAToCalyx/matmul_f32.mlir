@@ -46,7 +46,7 @@
 // CHECK: calyx.assign %fadd.go = %[[ANOT]] ?
 // CHECK: calyx.assign %acc_reg.in = %fadd.out
 // CHECK: calyx.assign %acc_reg.write_en = %fadd.done
-// CHECK: calyx.group_done %acc_reg.done
+// CHECK: calyx.group_done %fadd.done
 
 // The inner loop runs the two steps in order, then increments k.
 // CHECK: calyx.control {

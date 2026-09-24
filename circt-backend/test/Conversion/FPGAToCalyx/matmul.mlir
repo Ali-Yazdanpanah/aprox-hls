@@ -76,7 +76,7 @@
 // CHECK: calyx.assign %acc_add.right = %mult.out
 // CHECK: calyx.assign %acc_reg.in = %acc_add.out
 // CHECK: calyx.assign %acc_reg.write_en = %mult.done
-// CHECK: calyx.group_done %acc_reg.done
+// CHECK: calyx.group_done %mult.done
 
 // Each counter increments ITSELF; the result is written when (i, j) is done.
 // CHECK: calyx.group @inc_k {
