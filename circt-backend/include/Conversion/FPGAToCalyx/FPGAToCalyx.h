@@ -31,6 +31,13 @@ void configureFPGAToCalyxConversionTarget(ConversionTarget &target);
 /// Patterns is the set the pass uses.
 void populateFPGAMatmulToCalyxPatterns(RewritePatternSet &patterns);
 
+/// The elementwise patterns alone (ElementwiseToCalyx.cpp): fpga.add / .mul
+/// (f32) and fpga.and (i1).
+void populateFPGAElementwiseToCalyxPatterns(RewritePatternSet &patterns);
+
+/// The transpose patterns alone (TransposeToCalyx.cpp): fpga.transpose (f32).
+void populateFPGATransposeToCalyxPatterns(RewritePatternSet &patterns);
+
 #define GEN_PASS_DECL_CONVERTFPGATOCALYX
 #include "Conversion/Passes.h.inc"
 
