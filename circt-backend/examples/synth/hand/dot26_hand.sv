@@ -171,6 +171,7 @@ module dot26(
   wire [4:0]  lt_right;
   wire [4:0]  lt_left;
   wire        lt_reg_in;
+  reg         mu_done;
   reg         acc_done_reg;
   reg         idx_done_reg;
   reg         lt_reg_reg;
@@ -182,7 +183,7 @@ module dot26(
   control_dot26 controller (
     .in0  (lt_reg_done_reg),
     .in1  (idx_done_reg),
-    .in2  (acc_done_reg),
+    .in2  (mu_done),
     .in3  (acc_done_reg),
     .in4  (go),
     .in5  (1'h0),
@@ -240,7 +241,6 @@ module dot26(
         acc_reg <= acc_in;
     end
   end // always_ff @(posedge)
-  reg         mu_done;
   always_ff @(posedge clk) begin
     if (reset)
       mu_done <= 1'h0;

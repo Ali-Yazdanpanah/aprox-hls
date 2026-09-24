@@ -88,7 +88,11 @@ module attributes {calyx.entrypoint = "dot26"} {
         calyx.assign %adder.right  = %mu.out  : i32
         calyx.assign %acc.in       = %adder.out : i32
         calyx.assign %acc.write_en = %mu.done   : i1
-        calyx.group_done %acc.done : i1
+        // group_done is mu.done, not acc.done: acc.write_en (already gated by
+        // mu.done) and this group's own done fire on the SAME edge, so acc
+        // captures its new value exactly when the FSM advances -- correct, and
+        // one register-hop cheaper than waiting for acc's OWN done as well.
+        calyx.group_done %mu.done : i1
       }
 
       calyx.group @IncrementIdx {

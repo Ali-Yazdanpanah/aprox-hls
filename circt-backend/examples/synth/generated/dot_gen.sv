@@ -552,6 +552,7 @@ module dot_gen(
   wire        i_reg_write_en;
   wire        i_reg_in;
   wire        _GEN_0;
+  reg         mult_done;
   reg         i_reg_done_reg;
   reg         j_reg_done_reg;
   reg         k_reg_done_reg;
@@ -580,7 +581,7 @@ module dot_gen(
     .in4   (result_done),
     .in5   (lt_k_reg_done_reg),
     .in6   (k_reg_done_reg),
-    .in7   (acc_reg_done_reg),
+    .in7   (mult_done),
     .in8   (acc_reg_done_reg),
     .in9   (j_reg_done_reg),
     .in10  (i_reg_done_reg),
@@ -707,7 +708,6 @@ module dot_gen(
         i_reg_reg <= i_reg_in;
     end
   end // always_ff @(posedge)
-  reg         mult_done;
   always_ff @(posedge clk) begin
     if (reset)
       mult_done <= 1'h0;
