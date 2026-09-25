@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "model": "Vishnou/TinyBERT_SST2",
+  "model_revision": "5aa94d561e626f70a4380e2a51c786e64f3acad7",
+  "dataset": "glue/sst2 validation",
+  "examples": 872,
+  "scope": "end-to-end TinyBERT classification with a growing set of encoder Linear modules centroidized; one position-specific INT8 codebook per activation pair, L-infinity nearest centroid, all other operations FP32",
+  "centroids_per_codebook": 64,
+  "calibration_sentences": 64,
+  "encoder_linear_modules": 24,
+  "results": [
+    {
+      "stage": "fp32",
+      "modules": 0,
+      "correct": 774,
+      "examples": 872,
+      "accuracy": 0.8876146788990825,
+      "delta_pp_vs_fp32": 0.0,
+      "seconds": 2.234255313873291
+    },
+    {
+      "stage": "q0 (1 module)",
+      "modules": 1,
+      "correct": 771,
+      "examples": 872,
+      "accuracy": 0.8841743119266054,
+      "delta_pp_vs_fp32": -0.34403669724770714,
+      "seconds": 5.513447046279907
+    },
+    {
+      "stage": "layer0 (6 modules)",
+      "modules": 6,
+      "correct": 762,
+      "examples": 872,
+      "accuracy": 0.8738532110091743,
+      "delta_pp_vs_fp32": -1.3761467889908174,
+      "seconds": 31.40636444091797
+    },
+    {
+      "stage": "all (24 modules)",
+      "modules": 24,
+      "correct": 759,
+      "examples": 872,
+      "accuracy": 0.8704128440366973,
+      "delta_pp_vs_fp32": -1.7201834862385246,
+      "seconds": 114.6338574886322
+    }
+  ]
+}

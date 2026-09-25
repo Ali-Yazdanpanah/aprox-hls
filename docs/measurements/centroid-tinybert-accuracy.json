@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "model": "Vishnou/TinyBERT_SST2",
+  "model_revision": "5aa94d561e626f70a4380e2a51c786e64f3acad7",
+  "dataset": "glue/sst2",
+  "dataset_revision": "bcdcba79d07bc864c1c254ccfcedcce55bcc9a8c",
+  "split": "validation",
+  "examples": 872,
+  "module": "bert.encoder.layer.0.attention.self.query",
+  "scope": "end-to-end TinyBERT classification with only the tested first-layer Q-projection input centroidized by 156 position-specific INT8 codebooks; all other model operations remain FP32",
+  "implementations": "LUTC decision DAG and LUT-LLM-style runtime search are assignment-exact and therefore share the centroidized accuracy result",
+  "results": [
+    {
+      "candidate": "fp32",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "elapsed_seconds": 5.662324899982195
+    },
+    {
+      "candidate": "lutc_dag",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "elapsed_seconds": 14.22621990001062
+    },
+    {
+      "candidate": "lutllm_style_search",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "elapsed_seconds": null,
+      "note": "same assignments and model values; hardware execution time is reported separately"
+    }
+  ],
+  "paired_vs_fp32": {
+    "gained": 2,
+    "lost": 4
+  }
+}

@@ -1,0 +1,4214 @@
+{
+  "schema": 1,
+  "scope": "analytical composition of measured routed engines; no composed RTL result",
+  "target": {
+    "name": "Artix-7 XC7A200T",
+    "part": "xc7a200tfbg676-2",
+    "luts": 134600
+  },
+  "workload": {
+    "books": 156,
+    "vectors_per_book": 64
+  },
+  "clock_policy": "one shared clock at the slowest included engine's measured achieved period",
+  "area_policy": "sum resident DAG-bank area and include the runtime engine once when any books fall back; external runtime codebook storage and top-level selection are excluded",
+  "accuracy": {
+    "lutc": 0.8853211009174312,
+    "lutllm_style": 0.8853211009174312,
+    "reason": "assignment-exact implementations"
+  },
+  "engines": {
+    "runtime": {
+      "name": "runtime_search",
+      "resident_books": 0,
+      "luts": 3958,
+      "flip_flops": 1046,
+      "bram_tiles": 0,
+      "period_ns": 22.068,
+      "load_cycles_per_book": 64
+    },
+    "resident_dags": [
+      {
+        "name": "dag1",
+        "resident_books": 1,
+        "luts": 736,
+        "flip_flops": 37,
+        "bram_tiles": 0,
+        "period_ns": 5.434,
+        "load_cycles_per_book": 0
+      },
+      {
+        "name": "dag2",
+        "resident_books": 2,
+        "luts": 1387,
+        "flip_flops": 57,
+        "bram_tiles": 0,
+        "period_ns": 5.82,
+        "load_cycles_per_book": 0
+      },
+      {
+        "name": "dag4",
+        "resident_books": 4,
+        "luts": 2854,
+        "flip_flops": 117,
+        "bram_tiles": 0,
+        "period_ns": 6.175,
+        "load_cycles_per_book": 0
+      },
+      {
+        "name": "dag8",
+        "resident_books": 8,
+        "luts": 5483,
+        "flip_flops": 177,
+        "bram_tiles": 0,
+        "period_ns": 7.633,
+        "load_cycles_per_book": 0
+      }
+    ]
+  },
+  "pure_runtime": {
+    "runtime_books": 156,
+    "dag_batches": [],
+    "covered_books": 156,
+    "luts": 3958,
+    "flip_flops": 1046,
+    "bram_tiles": 0.0,
+    "shared_period_ns": 22.068,
+    "cycles": 19968,
+    "latency_ns": 440653.824,
+    "lut_time": 1744107835.3920002,
+    "mode": "runtime",
+    "specialized_books": 0
+  },
+  "minimum_latency_all_resident": {
+    "runtime_books": 0,
+    "dag_batches": [
+      [
+        1,
+        156
+      ]
+    ],
+    "covered_books": 156,
+    "luts": 114816,
+    "flip_flops": 5772,
+    "bram_tiles": 0.0,
+    "shared_period_ns": 5.434,
+    "cycles": 9984,
+    "latency_ns": 54253.056000000004,
+    "lut_time": 6229118877.696,
+    "mode": "resident_dag",
+    "specialized_books": 156
+  },
+  "memory_interpreter": {
+    "runtime_books": 0,
+    "dag_batches": [
+      [
+        156,
+        1
+      ]
+    ],
+    "covered_books": 156,
+    "luts": 2465,
+    "flip_flops": 761,
+    "bram_tiles": 361.5,
+    "shared_period_ns": 6.413,
+    "cycles": 10016,
+    "latency_ns": 64232.608,
+    "lut_time": 158333378.72,
+    "mode": "resident_dag",
+    "specialized_books": 156,
+    "resource_fraction": 0.9904109589041096,
+    "resource_time": 63616.67888219178
+  },
+  "complete_selections": [
+    {
+      "scenario": "logic_only",
+      "bram_limit": 0.0,
+      "selected": {
+        "latency": {
+          "candidate": "unrolled_resident_dag",
+          "plan": {
+            "runtime_books": 0,
+            "dag_batches": [
+              [
+                1,
+                156
+              ]
+            ],
+            "covered_books": 156,
+            "luts": 114816,
+            "flip_flops": 5772,
+            "bram_tiles": 0.0,
+            "shared_period_ns": 5.434,
+            "cycles": 9984,
+            "latency_ns": 54253.056000000004,
+            "lut_time": 6229118877.696,
+            "mode": "resident_dag",
+            "specialized_books": 156
+          },
+          "resource_fraction": 0.8530163447251115,
+          "resource_time": 46278.74351928678
+        },
+        "lut_time": {
+          "candidate": "runtime_search",
+          "plan": {
+            "runtime_books": 156,
+            "dag_batches": [],
+            "covered_books": 156,
+            "luts": 3958,
+            "flip_flops": 1046,
+            "bram_tiles": 0.0,
+            "shared_period_ns": 22.068,
+            "cycles": 19968,
+            "latency_ns": 440653.824,
+            "lut_time": 1744107835.3920002,
+            "mode": "runtime",
+            "specialized_books": 0
+          },
+          "resource_fraction": 0.029405646359583953,
+          "resource_time": 12957.710515542349
+        },
+        "resource_time": {
+          "candidate": "runtime_search",
+          "plan": {
+            "runtime_books": 156,
+            "dag_batches": [],
+            "covered_books": 156,
+            "luts": 3958,
+            "flip_flops": 1046,
+            "bram_tiles": 0.0,
+            "shared_period_ns": 22.068,
+            "cycles": 19968,
+            "latency_ns": 440653.824,
+            "lut_time": 1744107835.3920002,
+            "mode": "runtime",
+            "specialized_books": 0
+          },
+          "resource_fraction": 0.029405646359583953,
+          "resource_time": 12957.710515542349
+        }
+      }
+    },
+    {
+      "scenario": "half_bram_reserved",
+      "bram_limit": 182.5,
+      "selected": {
+        "latency": {
+          "candidate": "unrolled_resident_dag",
+          "plan": {
+            "runtime_books": 0,
+            "dag_batches": [
+              [
+                1,
+                156
+              ]
+            ],
+            "covered_books": 156,
+            "luts": 114816,
+            "flip_flops": 5772,
+            "bram_tiles": 0.0,
+            "shared_period_ns": 5.434,
+            "cycles": 9984,
+            "latency_ns": 54253.056000000004,
+            "lut_time": 6229118877.696,
+            "mode": "resident_dag",
+            "specialized_books": 156
+          },
+          "resource_fraction": 0.8530163447251115,
+          "resource_time": 46278.74351928678
+        },
+        "lut_time": {
+          "candidate": "runtime_search",
+          "plan": {
+            "runtime_books": 156,
+            "dag_batches": [],
+            "covered_books": 156,
+            "luts": 3958,
+            "flip_flops": 1046,
+            "bram_tiles": 0.0,
+            "shared_period_ns": 22.068,
+            "cycles": 19968,
+            "latency_ns": 440653.824,
+            "lut_time": 1744107835.3920002,
+            "mode": "runtime",
+            "specialized_books": 0
+          },
+          "resource_fraction": 0.029405646359583953,
+          "resource_time": 12957.710515542349
+        },
+        "resource_time": {
+          "candidate": "runtime_search",
+          "plan": {
+            "runtime_books": 156,
+            "dag_batches": [],
+            "covered_books": 156,
+            "luts": 3958,
+            "flip_flops": 1046,
+            "bram_tiles": 0.0,
+            "shared_period_ns": 22.068,
+            "cycles": 19968,
+            "latency_ns": 440653.824,
+            "lut_time": 1744107835.3920002,
+            "mode": "runtime",
+            "specialized_books": 0
+          },
+          "resource_fraction": 0.029405646359583953,
+          "resource_time": 12957.710515542349
+        }
+      }
+    },
+    {
+      "scenario": "all_bram_available",
+      "bram_limit": 365.0,
+      "selected": {
+        "latency": {
+          "candidate": "unrolled_resident_dag",
+          "plan": {
+            "runtime_books": 0,
+            "dag_batches": [
+              [
+                1,
+                156
+              ]
+            ],
+            "covered_books": 156,
+            "luts": 114816,
+            "flip_flops": 5772,
+            "bram_tiles": 0.0,
+            "shared_period_ns": 5.434,
+            "cycles": 9984,
+            "latency_ns": 54253.056000000004,
+            "lut_time": 6229118877.696,
+            "mode": "resident_dag",
+            "specialized_books": 156
+          },
+          "resource_fraction": 0.8530163447251115,
+          "resource_time": 46278.74351928678
+        },
+        "lut_time": {
+          "candidate": "memory_interpreter",
+          "plan": {
+            "runtime_books": 0,
+            "dag_batches": [
+              [
+                156,
+                1
+              ]
+            ],
+            "covered_books": 156,
+            "luts": 2465,
+            "flip_flops": 761,
+            "bram_tiles": 361.5,
+            "shared_period_ns": 6.413,
+            "cycles": 10016,
+            "latency_ns": 64232.608,
+            "lut_time": 158333378.72,
+            "mode": "resident_dag",
+            "specialized_books": 156
+          },
+          "resource_fraction": 0.9904109589041096,
+          "resource_time": 63616.67888219178
+        },
+        "resource_time": {
+          "candidate": "runtime_search",
+          "plan": {
+            "runtime_books": 156,
+            "dag_batches": [],
+            "covered_books": 156,
+            "luts": 3958,
+            "flip_flops": 1046,
+            "bram_tiles": 0.0,
+            "shared_period_ns": 22.068,
+            "cycles": 19968,
+            "latency_ns": 440653.824,
+            "lut_time": 1744107835.3920002,
+            "mode": "runtime",
+            "specialized_books": 0
+          },
+          "resource_fraction": 0.029405646359583953,
+          "resource_time": 12957.710515542349
+        }
+      }
+    }
+  ],
+  "selections": [
+    {
+      "lut_budget": 4000,
+      "minimum_latency": {
+        "runtime_books": 156,
+        "dag_batches": [],
+        "covered_books": 156,
+        "luts": 3958,
+        "flip_flops": 1046,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 22.068,
+        "cycles": 19968,
+        "latency_ns": 440653.824,
+        "lut_time": 1744107835.3920002,
+        "mode": "runtime",
+        "specialized_books": 0
+      },
+      "minimum_lut_time": {
+        "runtime_books": 156,
+        "dag_batches": [],
+        "covered_books": 156,
+        "luts": 3958,
+        "flip_flops": 1046,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 22.068,
+        "cycles": 19968,
+        "latency_ns": 440653.824,
+        "lut_time": 1744107835.3920002,
+        "mode": "runtime",
+        "specialized_books": 0
+      }
+    },
+    {
+      "lut_budget": 8000,
+      "minimum_latency": {
+        "runtime_books": 151,
+        "dag_batches": [
+          [
+            2,
+            2
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "covered_books": 156,
+        "luts": 7468,
+        "flip_flops": 1197,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 22.068,
+        "cycles": 19648,
+        "latency_ns": 433592.064,
+        "lut_time": 3238065533.952,
+        "mode": "hybrid",
+        "specialized_books": 5
+      },
+      "minimum_lut_time": {
+        "runtime_books": 156,
+        "dag_batches": [],
+        "covered_books": 156,
+        "luts": 3958,
+        "flip_flops": 1046,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 22.068,
+        "cycles": 19968,
+        "latency_ns": 440653.824,
+        "lut_time": 1744107835.3920002,
+        "mode": "runtime",
+        "specialized_books": 0
+      }
+    },
+    {
+      "lut_budget": 16000,
+      "minimum_latency": {
+        "runtime_books": 139,
+        "dag_batches": [
+          [
+            8,
+            2
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "covered_books": 156,
+        "luts": 15660,
+        "flip_flops": 1437,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 22.068,
+        "cycles": 18880,
+        "latency_ns": 416643.84,
+        "lut_time": 6524642534.400001,
+        "mode": "hybrid",
+        "specialized_books": 17
+      },
+      "minimum_lut_time": {
+        "runtime_books": 156,
+        "dag_batches": [],
+        "covered_books": 156,
+        "luts": 3958,
+        "flip_flops": 1046,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 22.068,
+        "cycles": 19968,
+        "latency_ns": 440653.824,
+        "lut_time": 1744107835.3920002,
+        "mode": "runtime",
+        "specialized_books": 0
+      }
+    },
+    {
+      "lut_budget": 32000,
+      "minimum_latency": {
+        "runtime_books": 116,
+        "dag_batches": [
+          [
+            8,
+            5
+          ]
+        ],
+        "covered_books": 156,
+        "luts": 31373,
+        "flip_flops": 1931,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 22.068,
+        "cycles": 17408,
+        "latency_ns": 384159.744,
+        "lut_time": 12052243648.512001,
+        "mode": "hybrid",
+        "specialized_books": 40
+      },
+      "minimum_lut_time": {
+        "runtime_books": 156,
+        "dag_batches": [],
+        "covered_books": 156,
+        "luts": 3958,
+        "flip_flops": 1046,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 22.068,
+        "cycles": 19968,
+        "latency_ns": 440653.824,
+        "lut_time": 1744107835.3920002,
+        "mode": "runtime",
+        "specialized_books": 0
+      }
+    },
+    {
+      "lut_budget": 64000,
+      "minimum_latency": {
+        "runtime_books": 69,
+        "dag_batches": [
+          [
+            8,
+            10
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "covered_books": 156,
+        "luts": 63685,
+        "flip_flops": 3024,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 22.068,
+        "cycles": 14400,
+        "latency_ns": 317779.2,
+        "lut_time": 20237768352.0,
+        "mode": "hybrid",
+        "specialized_books": 87
+      },
+      "minimum_lut_time": {
+        "runtime_books": 156,
+        "dag_batches": [],
+        "covered_books": 156,
+        "luts": 3958,
+        "flip_flops": 1046,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 22.068,
+        "cycles": 19968,
+        "latency_ns": 440653.824,
+        "lut_time": 1744107835.3920002,
+        "mode": "runtime",
+        "specialized_books": 0
+      }
+    },
+    {
+      "lut_budget": 134600,
+      "minimum_latency": {
+        "runtime_books": 0,
+        "dag_batches": [
+          [
+            1,
+            156
+          ]
+        ],
+        "covered_books": 156,
+        "luts": 114816,
+        "flip_flops": 5772,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 5.434,
+        "cycles": 9984,
+        "latency_ns": 54253.056000000004,
+        "lut_time": 6229118877.696,
+        "mode": "resident_dag",
+        "specialized_books": 156
+      },
+      "minimum_lut_time": {
+        "runtime_books": 156,
+        "dag_batches": [],
+        "covered_books": 156,
+        "luts": 3958,
+        "flip_flops": 1046,
+        "bram_tiles": 0.0,
+        "shared_period_ns": 22.068,
+        "cycles": 19968,
+        "latency_ns": 440653.824,
+        "lut_time": 1744107835.3920002,
+        "mode": "runtime",
+        "specialized_books": 0
+      }
+    }
+  ],
+  "pareto_frontier": [
+    {
+      "runtime_books": 156,
+      "dag_batches": [],
+      "covered_books": 156,
+      "luts": 3958,
+      "flip_flops": 1046,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19968,
+      "latency_ns": 440653.824,
+      "lut_time": 1744107835.3920002,
+      "mode": "runtime",
+      "specialized_books": 0
+    },
+    {
+      "runtime_books": 155,
+      "dag_batches": [
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 4694,
+      "flip_flops": 1083,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19904,
+      "latency_ns": 439241.472,
+      "lut_time": 2061799469.568,
+      "mode": "hybrid",
+      "specialized_books": 1
+    },
+    {
+      "runtime_books": 154,
+      "dag_batches": [
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 5345,
+      "flip_flops": 1103,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19840,
+      "latency_ns": 437829.12000000005,
+      "lut_time": 2340196646.4,
+      "mode": "hybrid",
+      "specialized_books": 2
+    },
+    {
+      "runtime_books": 153,
+      "dag_batches": [
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 6081,
+      "flip_flops": 1140,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19776,
+      "latency_ns": 436416.76800000004,
+      "lut_time": 2653850366.208,
+      "mode": "hybrid",
+      "specialized_books": 3
+    },
+    {
+      "runtime_books": 152,
+      "dag_batches": [
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 6732,
+      "flip_flops": 1160,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19712,
+      "latency_ns": 435004.416,
+      "lut_time": 2928449728.512,
+      "mode": "hybrid",
+      "specialized_books": 4
+    },
+    {
+      "runtime_books": 151,
+      "dag_batches": [
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 7468,
+      "flip_flops": 1197,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19648,
+      "latency_ns": 433592.064,
+      "lut_time": 3238065533.952,
+      "mode": "hybrid",
+      "specialized_books": 5
+    },
+    {
+      "runtime_books": 150,
+      "dag_batches": [
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 8119,
+      "flip_flops": 1217,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19584,
+      "latency_ns": 432179.712,
+      "lut_time": 3508867081.728,
+      "mode": "hybrid",
+      "specialized_books": 6
+    },
+    {
+      "runtime_books": 149,
+      "dag_batches": [
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 8855,
+      "flip_flops": 1254,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19520,
+      "latency_ns": 430767.36000000004,
+      "lut_time": 3814444972.8,
+      "mode": "hybrid",
+      "specialized_books": 7
+    },
+    {
+      "runtime_books": 148,
+      "dag_batches": [
+        [
+          8,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 9441,
+      "flip_flops": 1223,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19456,
+      "latency_ns": 429355.00800000003,
+      "lut_time": 4053540630.5280004,
+      "mode": "hybrid",
+      "specialized_books": 8
+    },
+    {
+      "runtime_books": 147,
+      "dag_batches": [
+        [
+          8,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 10177,
+      "flip_flops": 1260,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19392,
+      "latency_ns": 427942.656,
+      "lut_time": 4355172410.112,
+      "mode": "hybrid",
+      "specialized_books": 9
+    },
+    {
+      "runtime_books": 146,
+      "dag_batches": [
+        [
+          8,
+          1
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 10828,
+      "flip_flops": 1280,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19328,
+      "latency_ns": 426530.304,
+      "lut_time": 4618470131.712,
+      "mode": "hybrid",
+      "specialized_books": 10
+    },
+    {
+      "runtime_books": 145,
+      "dag_batches": [
+        [
+          8,
+          1
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 11564,
+      "flip_flops": 1317,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19264,
+      "latency_ns": 425117.95200000005,
+      "lut_time": 4916063996.928,
+      "mode": "hybrid",
+      "specialized_books": 11
+    },
+    {
+      "runtime_books": 144,
+      "dag_batches": [
+        [
+          8,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 12215,
+      "flip_flops": 1337,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19200,
+      "latency_ns": 423705.60000000003,
+      "lut_time": 5175563904.0,
+      "mode": "hybrid",
+      "specialized_books": 12
+    },
+    {
+      "runtime_books": 143,
+      "dag_batches": [
+        [
+          8,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 12951,
+      "flip_flops": 1374,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19136,
+      "latency_ns": 422293.248,
+      "lut_time": 5469119854.848001,
+      "mode": "hybrid",
+      "specialized_books": 13
+    },
+    {
+      "runtime_books": 142,
+      "dag_batches": [
+        [
+          8,
+          1
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 13602,
+      "flip_flops": 1394,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19072,
+      "latency_ns": 420880.896,
+      "lut_time": 5724821947.392,
+      "mode": "hybrid",
+      "specialized_books": 14
+    },
+    {
+      "runtime_books": 141,
+      "dag_batches": [
+        [
+          8,
+          1
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 14338,
+      "flip_flops": 1431,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 19008,
+      "latency_ns": 419468.54400000005,
+      "lut_time": 6014339983.872001,
+      "mode": "hybrid",
+      "specialized_books": 15
+    },
+    {
+      "runtime_books": 140,
+      "dag_batches": [
+        [
+          8,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 14924,
+      "flip_flops": 1400,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18944,
+      "latency_ns": 418056.19200000004,
+      "lut_time": 6239070609.408001,
+      "mode": "hybrid",
+      "specialized_books": 16
+    },
+    {
+      "runtime_books": 139,
+      "dag_batches": [
+        [
+          8,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 15660,
+      "flip_flops": 1437,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18880,
+      "latency_ns": 416643.84,
+      "lut_time": 6524642534.400001,
+      "mode": "hybrid",
+      "specialized_books": 17
+    },
+    {
+      "runtime_books": 138,
+      "dag_batches": [
+        [
+          8,
+          2
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 16311,
+      "flip_flops": 1457,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18816,
+      "latency_ns": 415231.488,
+      "lut_time": 6772840800.768001,
+      "mode": "hybrid",
+      "specialized_books": 18
+    },
+    {
+      "runtime_books": 137,
+      "dag_batches": [
+        [
+          8,
+          2
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 17047,
+      "flip_flops": 1494,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18752,
+      "latency_ns": 413819.136,
+      "lut_time": 7054374811.392,
+      "mode": "hybrid",
+      "specialized_books": 19
+    },
+    {
+      "runtime_books": 136,
+      "dag_batches": [
+        [
+          8,
+          2
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 17698,
+      "flip_flops": 1514,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18688,
+      "latency_ns": 412406.78400000004,
+      "lut_time": 7298775263.232,
+      "mode": "hybrid",
+      "specialized_books": 20
+    },
+    {
+      "runtime_books": 135,
+      "dag_batches": [
+        [
+          8,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 18434,
+      "flip_flops": 1551,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18624,
+      "latency_ns": 410994.43200000003,
+      "lut_time": 7576271359.488001,
+      "mode": "hybrid",
+      "specialized_books": 21
+    },
+    {
+      "runtime_books": 134,
+      "dag_batches": [
+        [
+          8,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 19085,
+      "flip_flops": 1571,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18560,
+      "latency_ns": 409582.08,
+      "lut_time": 7816873996.8,
+      "mode": "hybrid",
+      "specialized_books": 22
+    },
+    {
+      "runtime_books": 133,
+      "dag_batches": [
+        [
+          8,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 19821,
+      "flip_flops": 1608,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18496,
+      "latency_ns": 408169.728,
+      "lut_time": 8090332178.688,
+      "mode": "hybrid",
+      "specialized_books": 23
+    },
+    {
+      "runtime_books": 132,
+      "dag_batches": [
+        [
+          8,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 20407,
+      "flip_flops": 1577,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18432,
+      "latency_ns": 406757.37600000005,
+      "lut_time": 8300697772.032001,
+      "mode": "hybrid",
+      "specialized_books": 24
+    },
+    {
+      "runtime_books": 131,
+      "dag_batches": [
+        [
+          8,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 21143,
+      "flip_flops": 1614,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18368,
+      "latency_ns": 405345.02400000003,
+      "lut_time": 8570209842.432001,
+      "mode": "hybrid",
+      "specialized_books": 25
+    },
+    {
+      "runtime_books": 130,
+      "dag_batches": [
+        [
+          8,
+          3
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 21794,
+      "flip_flops": 1634,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18304,
+      "latency_ns": 403932.672,
+      "lut_time": 8803308653.568,
+      "mode": "hybrid",
+      "specialized_books": 26
+    },
+    {
+      "runtime_books": 129,
+      "dag_batches": [
+        [
+          8,
+          3
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 22530,
+      "flip_flops": 1671,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18240,
+      "latency_ns": 402520.32,
+      "lut_time": 9068782809.6,
+      "mode": "hybrid",
+      "specialized_books": 27
+    },
+    {
+      "runtime_books": 128,
+      "dag_batches": [
+        [
+          8,
+          3
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 23181,
+      "flip_flops": 1691,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18176,
+      "latency_ns": 401107.96800000005,
+      "lut_time": 9298083806.208002,
+      "mode": "hybrid",
+      "specialized_books": 28
+    },
+    {
+      "runtime_books": 127,
+      "dag_batches": [
+        [
+          8,
+          3
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 23917,
+      "flip_flops": 1728,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18112,
+      "latency_ns": 399695.61600000004,
+      "lut_time": 9559520047.872002,
+      "mode": "hybrid",
+      "specialized_books": 29
+    },
+    {
+      "runtime_books": 126,
+      "dag_batches": [
+        [
+          8,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 24568,
+      "flip_flops": 1748,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 18048,
+      "latency_ns": 398283.264,
+      "lut_time": 9785023229.952,
+      "mode": "hybrid",
+      "specialized_books": 30
+    },
+    {
+      "runtime_books": 125,
+      "dag_batches": [
+        [
+          8,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 25304,
+      "flip_flops": 1785,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17984,
+      "latency_ns": 396870.912,
+      "lut_time": 10042421557.248001,
+      "mode": "hybrid",
+      "specialized_books": 31
+    },
+    {
+      "runtime_books": 124,
+      "dag_batches": [
+        [
+          8,
+          4
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 25890,
+      "flip_flops": 1754,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17920,
+      "latency_ns": 395458.56,
+      "lut_time": 10238422118.4,
+      "mode": "hybrid",
+      "specialized_books": 32
+    },
+    {
+      "runtime_books": 123,
+      "dag_batches": [
+        [
+          8,
+          4
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 26626,
+      "flip_flops": 1791,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17856,
+      "latency_ns": 394046.20800000004,
+      "lut_time": 10491874334.208,
+      "mode": "hybrid",
+      "specialized_books": 33
+    },
+    {
+      "runtime_books": 122,
+      "dag_batches": [
+        [
+          8,
+          4
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 27277,
+      "flip_flops": 1811,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17792,
+      "latency_ns": 392633.856,
+      "lut_time": 10709873690.112001,
+      "mode": "hybrid",
+      "specialized_books": 34
+    },
+    {
+      "runtime_books": 121,
+      "dag_batches": [
+        [
+          8,
+          4
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 28013,
+      "flip_flops": 1848,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17728,
+      "latency_ns": 391221.504,
+      "lut_time": 10959287991.552,
+      "mode": "hybrid",
+      "specialized_books": 35
+    },
+    {
+      "runtime_books": 120,
+      "dag_batches": [
+        [
+          8,
+          4
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 28664,
+      "flip_flops": 1868,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17664,
+      "latency_ns": 389809.152,
+      "lut_time": 11173489532.928,
+      "mode": "hybrid",
+      "specialized_books": 36
+    },
+    {
+      "runtime_books": 119,
+      "dag_batches": [
+        [
+          8,
+          4
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 29400,
+      "flip_flops": 1905,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17600,
+      "latency_ns": 388396.80000000005,
+      "lut_time": 11418865920.000002,
+      "mode": "hybrid",
+      "specialized_books": 37
+    },
+    {
+      "runtime_books": 118,
+      "dag_batches": [
+        [
+          8,
+          4
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 30051,
+      "flip_flops": 1925,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17536,
+      "latency_ns": 386984.44800000003,
+      "lut_time": 11629269646.848001,
+      "mode": "hybrid",
+      "specialized_books": 38
+    },
+    {
+      "runtime_books": 117,
+      "dag_batches": [
+        [
+          8,
+          4
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 30787,
+      "flip_flops": 1962,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17472,
+      "latency_ns": 385572.096,
+      "lut_time": 11870608119.552,
+      "mode": "hybrid",
+      "specialized_books": 39
+    },
+    {
+      "runtime_books": 116,
+      "dag_batches": [
+        [
+          8,
+          5
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 31373,
+      "flip_flops": 1931,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17408,
+      "latency_ns": 384159.744,
+      "lut_time": 12052243648.512001,
+      "mode": "hybrid",
+      "specialized_books": 40
+    },
+    {
+      "runtime_books": 115,
+      "dag_batches": [
+        [
+          8,
+          5
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 32109,
+      "flip_flops": 1968,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17344,
+      "latency_ns": 382747.39200000005,
+      "lut_time": 12289636009.728003,
+      "mode": "hybrid",
+      "specialized_books": 41
+    },
+    {
+      "runtime_books": 114,
+      "dag_batches": [
+        [
+          8,
+          5
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 32760,
+      "flip_flops": 1988,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17280,
+      "latency_ns": 381335.04000000004,
+      "lut_time": 12492535910.400002,
+      "mode": "hybrid",
+      "specialized_books": 42
+    },
+    {
+      "runtime_books": 113,
+      "dag_batches": [
+        [
+          8,
+          5
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 33496,
+      "flip_flops": 2025,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17216,
+      "latency_ns": 379922.688,
+      "lut_time": 12725890357.248001,
+      "mode": "hybrid",
+      "specialized_books": 43
+    },
+    {
+      "runtime_books": 112,
+      "dag_batches": [
+        [
+          8,
+          5
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 34147,
+      "flip_flops": 2045,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17152,
+      "latency_ns": 378510.336,
+      "lut_time": 12924992443.392,
+      "mode": "hybrid",
+      "specialized_books": 44
+    },
+    {
+      "runtime_books": 111,
+      "dag_batches": [
+        [
+          8,
+          5
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 34883,
+      "flip_flops": 2082,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17088,
+      "latency_ns": 377097.984,
+      "lut_time": 13154308975.872,
+      "mode": "hybrid",
+      "specialized_books": 45
+    },
+    {
+      "runtime_books": 110,
+      "dag_batches": [
+        [
+          8,
+          5
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 35534,
+      "flip_flops": 2102,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 17024,
+      "latency_ns": 375685.63200000004,
+      "lut_time": 13349613247.488,
+      "mode": "hybrid",
+      "specialized_books": 46
+    },
+    {
+      "runtime_books": 109,
+      "dag_batches": [
+        [
+          8,
+          5
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 36270,
+      "flip_flops": 2139,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16960,
+      "latency_ns": 374273.28,
+      "lut_time": 13574891865.6,
+      "mode": "hybrid",
+      "specialized_books": 47
+    },
+    {
+      "runtime_books": 108,
+      "dag_batches": [
+        [
+          8,
+          6
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 36856,
+      "flip_flops": 2108,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16896,
+      "latency_ns": 372860.928,
+      "lut_time": 13742162362.368,
+      "mode": "hybrid",
+      "specialized_books": 48
+    },
+    {
+      "runtime_books": 107,
+      "dag_batches": [
+        [
+          8,
+          6
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 37592,
+      "flip_flops": 2145,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16832,
+      "latency_ns": 371448.576,
+      "lut_time": 13963494868.992,
+      "mode": "hybrid",
+      "specialized_books": 49
+    },
+    {
+      "runtime_books": 106,
+      "dag_batches": [
+        [
+          8,
+          6
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 38243,
+      "flip_flops": 2165,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16768,
+      "latency_ns": 370036.22400000005,
+      "lut_time": 14151295314.432001,
+      "mode": "hybrid",
+      "specialized_books": 50
+    },
+    {
+      "runtime_books": 105,
+      "dag_batches": [
+        [
+          8,
+          6
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 38979,
+      "flip_flops": 2202,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16704,
+      "latency_ns": 368623.87200000003,
+      "lut_time": 14368589906.688002,
+      "mode": "hybrid",
+      "specialized_books": 51
+    },
+    {
+      "runtime_books": 104,
+      "dag_batches": [
+        [
+          8,
+          6
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 39630,
+      "flip_flops": 2222,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16640,
+      "latency_ns": 367211.52,
+      "lut_time": 14552592537.6,
+      "mode": "hybrid",
+      "specialized_books": 52
+    },
+    {
+      "runtime_books": 103,
+      "dag_batches": [
+        [
+          8,
+          6
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 40366,
+      "flip_flops": 2259,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16576,
+      "latency_ns": 365799.168,
+      "lut_time": 14765849215.488,
+      "mode": "hybrid",
+      "specialized_books": 53
+    },
+    {
+      "runtime_books": 102,
+      "dag_batches": [
+        [
+          8,
+          6
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 41017,
+      "flip_flops": 2279,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16512,
+      "latency_ns": 364386.81600000005,
+      "lut_time": 14946054031.872002,
+      "mode": "hybrid",
+      "specialized_books": 54
+    },
+    {
+      "runtime_books": 101,
+      "dag_batches": [
+        [
+          8,
+          6
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 41753,
+      "flip_flops": 2316,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16448,
+      "latency_ns": 362974.46400000004,
+      "lut_time": 15155272795.392002,
+      "mode": "hybrid",
+      "specialized_books": 55
+    },
+    {
+      "runtime_books": 100,
+      "dag_batches": [
+        [
+          8,
+          7
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 42339,
+      "flip_flops": 2285,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16384,
+      "latency_ns": 361562.112,
+      "lut_time": 15308178259.968,
+      "mode": "hybrid",
+      "specialized_books": 56
+    },
+    {
+      "runtime_books": 99,
+      "dag_batches": [
+        [
+          8,
+          7
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 43075,
+      "flip_flops": 2322,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16320,
+      "latency_ns": 360149.76,
+      "lut_time": 15513450912.0,
+      "mode": "hybrid",
+      "specialized_books": 57
+    },
+    {
+      "runtime_books": 98,
+      "dag_batches": [
+        [
+          8,
+          7
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 43726,
+      "flip_flops": 2342,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16256,
+      "latency_ns": 358737.408,
+      "lut_time": 15686151902.208,
+      "mode": "hybrid",
+      "specialized_books": 58
+    },
+    {
+      "runtime_books": 97,
+      "dag_batches": [
+        [
+          8,
+          7
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 44462,
+      "flip_flops": 2379,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16192,
+      "latency_ns": 357325.05600000004,
+      "lut_time": 15887386639.872002,
+      "mode": "hybrid",
+      "specialized_books": 59
+    },
+    {
+      "runtime_books": 96,
+      "dag_batches": [
+        [
+          8,
+          7
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 45113,
+      "flip_flops": 2399,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16128,
+      "latency_ns": 355912.704,
+      "lut_time": 16056289815.552002,
+      "mode": "hybrid",
+      "specialized_books": 60
+    },
+    {
+      "runtime_books": 95,
+      "dag_batches": [
+        [
+          8,
+          7
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 45849,
+      "flip_flops": 2436,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16064,
+      "latency_ns": 354500.352,
+      "lut_time": 16253486638.848001,
+      "mode": "hybrid",
+      "specialized_books": 61
+    },
+    {
+      "runtime_books": 94,
+      "dag_batches": [
+        [
+          8,
+          7
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 46500,
+      "flip_flops": 2456,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 16000,
+      "latency_ns": 353088.0,
+      "lut_time": 16418592000.0,
+      "mode": "hybrid",
+      "specialized_books": 62
+    },
+    {
+      "runtime_books": 93,
+      "dag_batches": [
+        [
+          8,
+          7
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 47236,
+      "flip_flops": 2493,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15936,
+      "latency_ns": 351675.64800000004,
+      "lut_time": 16611750908.928001,
+      "mode": "hybrid",
+      "specialized_books": 63
+    },
+    {
+      "runtime_books": 92,
+      "dag_batches": [
+        [
+          8,
+          8
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 47822,
+      "flip_flops": 2462,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15872,
+      "latency_ns": 350263.29600000003,
+      "lut_time": 16750291341.312002,
+      "mode": "hybrid",
+      "specialized_books": 64
+    },
+    {
+      "runtime_books": 91,
+      "dag_batches": [
+        [
+          8,
+          8
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 48558,
+      "flip_flops": 2499,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15808,
+      "latency_ns": 348850.944,
+      "lut_time": 16939504138.752,
+      "mode": "hybrid",
+      "specialized_books": 65
+    },
+    {
+      "runtime_books": 90,
+      "dag_batches": [
+        [
+          8,
+          8
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 49209,
+      "flip_flops": 2519,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15744,
+      "latency_ns": 347438.592,
+      "lut_time": 17097105673.728,
+      "mode": "hybrid",
+      "specialized_books": 66
+    },
+    {
+      "runtime_books": 89,
+      "dag_batches": [
+        [
+          8,
+          8
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 49945,
+      "flip_flops": 2556,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15680,
+      "latency_ns": 346026.24000000005,
+      "lut_time": 17282280556.800003,
+      "mode": "hybrid",
+      "specialized_books": 67
+    },
+    {
+      "runtime_books": 88,
+      "dag_batches": [
+        [
+          8,
+          8
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 50596,
+      "flip_flops": 2576,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15616,
+      "latency_ns": 344613.88800000004,
+      "lut_time": 17436084277.248,
+      "mode": "hybrid",
+      "specialized_books": 68
+    },
+    {
+      "runtime_books": 87,
+      "dag_batches": [
+        [
+          8,
+          8
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 51332,
+      "flip_flops": 2613,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15552,
+      "latency_ns": 343201.536,
+      "lut_time": 17617221245.952,
+      "mode": "hybrid",
+      "specialized_books": 69
+    },
+    {
+      "runtime_books": 86,
+      "dag_batches": [
+        [
+          8,
+          8
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 51983,
+      "flip_flops": 2633,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15488,
+      "latency_ns": 341789.184,
+      "lut_time": 17767227151.872,
+      "mode": "hybrid",
+      "specialized_books": 70
+    },
+    {
+      "runtime_books": 85,
+      "dag_batches": [
+        [
+          8,
+          8
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 52719,
+      "flip_flops": 2670,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15424,
+      "latency_ns": 340376.832,
+      "lut_time": 17944326206.208,
+      "mode": "hybrid",
+      "specialized_books": 71
+    },
+    {
+      "runtime_books": 84,
+      "dag_batches": [
+        [
+          8,
+          9
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 53305,
+      "flip_flops": 2639,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15360,
+      "latency_ns": 338964.48000000004,
+      "lut_time": 18068501606.4,
+      "mode": "hybrid",
+      "specialized_books": 72
+    },
+    {
+      "runtime_books": 83,
+      "dag_batches": [
+        [
+          8,
+          9
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 54041,
+      "flip_flops": 2676,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15296,
+      "latency_ns": 337552.128,
+      "lut_time": 18241654549.248,
+      "mode": "hybrid",
+      "specialized_books": 73
+    },
+    {
+      "runtime_books": 82,
+      "dag_batches": [
+        [
+          8,
+          9
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 54692,
+      "flip_flops": 2696,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15232,
+      "latency_ns": 336139.776,
+      "lut_time": 18384156628.992,
+      "mode": "hybrid",
+      "specialized_books": 74
+    },
+    {
+      "runtime_books": 81,
+      "dag_batches": [
+        [
+          8,
+          9
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 55428,
+      "flip_flops": 2733,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15168,
+      "latency_ns": 334727.424,
+      "lut_time": 18553271657.472,
+      "mode": "hybrid",
+      "specialized_books": 75
+    },
+    {
+      "runtime_books": 80,
+      "dag_batches": [
+        [
+          8,
+          9
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 56079,
+      "flip_flops": 2753,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15104,
+      "latency_ns": 333315.07200000004,
+      "lut_time": 18691975922.688004,
+      "mode": "hybrid",
+      "specialized_books": 76
+    },
+    {
+      "runtime_books": 79,
+      "dag_batches": [
+        [
+          8,
+          9
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 56815,
+      "flip_flops": 2790,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 15040,
+      "latency_ns": 331902.72000000003,
+      "lut_time": 18857053036.800003,
+      "mode": "hybrid",
+      "specialized_books": 77
+    },
+    {
+      "runtime_books": 78,
+      "dag_batches": [
+        [
+          8,
+          9
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 57466,
+      "flip_flops": 2810,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14976,
+      "latency_ns": 330490.368,
+      "lut_time": 18991959487.488003,
+      "mode": "hybrid",
+      "specialized_books": 78
+    },
+    {
+      "runtime_books": 77,
+      "dag_batches": [
+        [
+          8,
+          9
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 58202,
+      "flip_flops": 2847,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14912,
+      "latency_ns": 329078.016,
+      "lut_time": 19152998687.232,
+      "mode": "hybrid",
+      "specialized_books": 79
+    },
+    {
+      "runtime_books": 76,
+      "dag_batches": [
+        [
+          8,
+          10
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 58788,
+      "flip_flops": 2816,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14848,
+      "latency_ns": 327665.66400000005,
+      "lut_time": 19262809055.232002,
+      "mode": "hybrid",
+      "specialized_books": 80
+    },
+    {
+      "runtime_books": 75,
+      "dag_batches": [
+        [
+          8,
+          10
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 59524,
+      "flip_flops": 2853,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14784,
+      "latency_ns": 326253.31200000003,
+      "lut_time": 19419902143.488003,
+      "mode": "hybrid",
+      "specialized_books": 81
+    },
+    {
+      "runtime_books": 74,
+      "dag_batches": [
+        [
+          8,
+          10
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 60175,
+      "flip_flops": 2873,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14720,
+      "latency_ns": 324840.96,
+      "lut_time": 19547304768.0,
+      "mode": "hybrid",
+      "specialized_books": 82
+    },
+    {
+      "runtime_books": 73,
+      "dag_batches": [
+        [
+          8,
+          10
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 60911,
+      "flip_flops": 2910,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14656,
+      "latency_ns": 323428.608,
+      "lut_time": 19700359941.888,
+      "mode": "hybrid",
+      "specialized_books": 83
+    },
+    {
+      "runtime_books": 72,
+      "dag_batches": [
+        [
+          8,
+          10
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 61562,
+      "flip_flops": 2930,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14592,
+      "latency_ns": 322016.256,
+      "lut_time": 19823964751.871998,
+      "mode": "hybrid",
+      "specialized_books": 84
+    },
+    {
+      "runtime_books": 71,
+      "dag_batches": [
+        [
+          8,
+          10
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 62298,
+      "flip_flops": 2967,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14528,
+      "latency_ns": 320603.90400000004,
+      "lut_time": 19972982011.392002,
+      "mode": "hybrid",
+      "specialized_books": 85
+    },
+    {
+      "runtime_books": 70,
+      "dag_batches": [
+        [
+          8,
+          10
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 62949,
+      "flip_flops": 2987,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14464,
+      "latency_ns": 319191.552,
+      "lut_time": 20092789006.848003,
+      "mode": "hybrid",
+      "specialized_books": 86
+    },
+    {
+      "runtime_books": 69,
+      "dag_batches": [
+        [
+          8,
+          10
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 63685,
+      "flip_flops": 3024,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14400,
+      "latency_ns": 317779.2,
+      "lut_time": 20237768352.0,
+      "mode": "hybrid",
+      "specialized_books": 87
+    },
+    {
+      "runtime_books": 68,
+      "dag_batches": [
+        [
+          8,
+          11
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 64271,
+      "flip_flops": 2993,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14336,
+      "latency_ns": 316366.848,
+      "lut_time": 20333213687.808,
+      "mode": "hybrid",
+      "specialized_books": 88
+    },
+    {
+      "runtime_books": 67,
+      "dag_batches": [
+        [
+          8,
+          11
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 65007,
+      "flip_flops": 3030,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14272,
+      "latency_ns": 314954.49600000004,
+      "lut_time": 20474246921.472004,
+      "mode": "hybrid",
+      "specialized_books": 89
+    },
+    {
+      "runtime_books": 66,
+      "dag_batches": [
+        [
+          8,
+          11
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 65658,
+      "flip_flops": 3050,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14208,
+      "latency_ns": 313542.14400000003,
+      "lut_time": 20586550090.752003,
+      "mode": "hybrid",
+      "specialized_books": 90
+    },
+    {
+      "runtime_books": 65,
+      "dag_batches": [
+        [
+          8,
+          11
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 66394,
+      "flip_flops": 3087,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14144,
+      "latency_ns": 312129.792,
+      "lut_time": 20723545410.048,
+      "mode": "hybrid",
+      "specialized_books": 91
+    },
+    {
+      "runtime_books": 64,
+      "dag_batches": [
+        [
+          8,
+          11
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 67045,
+      "flip_flops": 3107,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14080,
+      "latency_ns": 310717.44,
+      "lut_time": 20832050764.8,
+      "mode": "hybrid",
+      "specialized_books": 92
+    },
+    {
+      "runtime_books": 63,
+      "dag_batches": [
+        [
+          8,
+          11
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 67781,
+      "flip_flops": 3144,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 14016,
+      "latency_ns": 309305.08800000005,
+      "lut_time": 20965008169.728004,
+      "mode": "hybrid",
+      "specialized_books": 93
+    },
+    {
+      "runtime_books": 62,
+      "dag_batches": [
+        [
+          8,
+          11
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 68432,
+      "flip_flops": 3164,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13952,
+      "latency_ns": 307892.73600000003,
+      "lut_time": 21069715709.952003,
+      "mode": "hybrid",
+      "specialized_books": 94
+    },
+    {
+      "runtime_books": 61,
+      "dag_batches": [
+        [
+          8,
+          11
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 69168,
+      "flip_flops": 3201,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13888,
+      "latency_ns": 306480.384,
+      "lut_time": 21198635200.512,
+      "mode": "hybrid",
+      "specialized_books": 95
+    },
+    {
+      "runtime_books": 60,
+      "dag_batches": [
+        [
+          8,
+          12
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 69754,
+      "flip_flops": 3170,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13824,
+      "latency_ns": 305068.032,
+      "lut_time": 21279715504.128002,
+      "mode": "hybrid",
+      "specialized_books": 96
+    },
+    {
+      "runtime_books": 59,
+      "dag_batches": [
+        [
+          8,
+          12
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 70490,
+      "flip_flops": 3207,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13760,
+      "latency_ns": 303655.68,
+      "lut_time": 21404688883.2,
+      "mode": "hybrid",
+      "specialized_books": 97
+    },
+    {
+      "runtime_books": 58,
+      "dag_batches": [
+        [
+          8,
+          12
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 71141,
+      "flip_flops": 3227,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13696,
+      "latency_ns": 302243.32800000004,
+      "lut_time": 21501892597.248,
+      "mode": "hybrid",
+      "specialized_books": 98
+    },
+    {
+      "runtime_books": 57,
+      "dag_batches": [
+        [
+          8,
+          12
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 71877,
+      "flip_flops": 3264,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13632,
+      "latency_ns": 300830.976,
+      "lut_time": 21622828061.952003,
+      "mode": "hybrid",
+      "specialized_books": 99
+    },
+    {
+      "runtime_books": 56,
+      "dag_batches": [
+        [
+          8,
+          12
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 72528,
+      "flip_flops": 3284,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13568,
+      "latency_ns": 299418.624,
+      "lut_time": 21716233961.472,
+      "mode": "hybrid",
+      "specialized_books": 100
+    },
+    {
+      "runtime_books": 55,
+      "dag_batches": [
+        [
+          8,
+          12
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 73264,
+      "flip_flops": 3321,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13504,
+      "latency_ns": 298006.272,
+      "lut_time": 21833131511.808,
+      "mode": "hybrid",
+      "specialized_books": 101
+    },
+    {
+      "runtime_books": 54,
+      "dag_batches": [
+        [
+          8,
+          12
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 73915,
+      "flip_flops": 3341,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13440,
+      "latency_ns": 296593.92000000004,
+      "lut_time": 21922739596.800003,
+      "mode": "hybrid",
+      "specialized_books": 102
+    },
+    {
+      "runtime_books": 53,
+      "dag_batches": [
+        [
+          8,
+          12
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 74651,
+      "flip_flops": 3378,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13376,
+      "latency_ns": 295181.568,
+      "lut_time": 22035599232.768,
+      "mode": "hybrid",
+      "specialized_books": 103
+    },
+    {
+      "runtime_books": 52,
+      "dag_batches": [
+        [
+          8,
+          13
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 75237,
+      "flip_flops": 3347,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13312,
+      "latency_ns": 293769.216,
+      "lut_time": 22102314504.192,
+      "mode": "hybrid",
+      "specialized_books": 104
+    },
+    {
+      "runtime_books": 51,
+      "dag_batches": [
+        [
+          8,
+          13
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 75973,
+      "flip_flops": 3384,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13248,
+      "latency_ns": 292356.864,
+      "lut_time": 22211228028.672,
+      "mode": "hybrid",
+      "specialized_books": 105
+    },
+    {
+      "runtime_books": 50,
+      "dag_batches": [
+        [
+          8,
+          13
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 76624,
+      "flip_flops": 3404,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13184,
+      "latency_ns": 290944.51200000005,
+      "lut_time": 22293332287.488003,
+      "mode": "hybrid",
+      "specialized_books": 106
+    },
+    {
+      "runtime_books": 49,
+      "dag_batches": [
+        [
+          8,
+          13
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 77360,
+      "flip_flops": 3441,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13120,
+      "latency_ns": 289532.16000000003,
+      "lut_time": 22398207897.600002,
+      "mode": "hybrid",
+      "specialized_books": 107
+    },
+    {
+      "runtime_books": 48,
+      "dag_batches": [
+        [
+          8,
+          13
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 78011,
+      "flip_flops": 3461,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 13056,
+      "latency_ns": 288119.808,
+      "lut_time": 22476514341.888,
+      "mode": "hybrid",
+      "specialized_books": 108
+    },
+    {
+      "runtime_books": 47,
+      "dag_batches": [
+        [
+          8,
+          13
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 78747,
+      "flip_flops": 3498,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12992,
+      "latency_ns": 286707.456,
+      "lut_time": 22577352037.632,
+      "mode": "hybrid",
+      "specialized_books": 109
+    },
+    {
+      "runtime_books": 46,
+      "dag_batches": [
+        [
+          8,
+          13
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 79398,
+      "flip_flops": 3518,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12928,
+      "latency_ns": 285295.104,
+      "lut_time": 22651860667.392,
+      "mode": "hybrid",
+      "specialized_books": 110
+    },
+    {
+      "runtime_books": 45,
+      "dag_batches": [
+        [
+          8,
+          13
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 80134,
+      "flip_flops": 3555,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12864,
+      "latency_ns": 283882.75200000004,
+      "lut_time": 22748660448.768,
+      "mode": "hybrid",
+      "specialized_books": 111
+    },
+    {
+      "runtime_books": 44,
+      "dag_batches": [
+        [
+          8,
+          14
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 80720,
+      "flip_flops": 3524,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12800,
+      "latency_ns": 282470.4,
+      "lut_time": 22801010688.0,
+      "mode": "hybrid",
+      "specialized_books": 112
+    },
+    {
+      "runtime_books": 43,
+      "dag_batches": [
+        [
+          8,
+          14
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 81456,
+      "flip_flops": 3561,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12736,
+      "latency_ns": 281058.048,
+      "lut_time": 22893864357.888,
+      "mode": "hybrid",
+      "specialized_books": 113
+    },
+    {
+      "runtime_books": 42,
+      "dag_batches": [
+        [
+          8,
+          14
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 82107,
+      "flip_flops": 3581,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12672,
+      "latency_ns": 279645.696,
+      "lut_time": 22960869161.472,
+      "mode": "hybrid",
+      "specialized_books": 114
+    },
+    {
+      "runtime_books": 41,
+      "dag_batches": [
+        [
+          8,
+          14
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 82843,
+      "flip_flops": 3618,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12608,
+      "latency_ns": 278233.34400000004,
+      "lut_time": 23049684916.992004,
+      "mode": "hybrid",
+      "specialized_books": 115
+    },
+    {
+      "runtime_books": 40,
+      "dag_batches": [
+        [
+          8,
+          14
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 83494,
+      "flip_flops": 3638,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12544,
+      "latency_ns": 276820.992,
+      "lut_time": 23112891906.048004,
+      "mode": "hybrid",
+      "specialized_books": 116
+    },
+    {
+      "runtime_books": 39,
+      "dag_batches": [
+        [
+          8,
+          14
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 84230,
+      "flip_flops": 3675,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12480,
+      "latency_ns": 275408.64,
+      "lut_time": 23197669747.2,
+      "mode": "hybrid",
+      "specialized_books": 117
+    },
+    {
+      "runtime_books": 38,
+      "dag_batches": [
+        [
+          8,
+          14
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 84881,
+      "flip_flops": 3695,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12416,
+      "latency_ns": 273996.288,
+      "lut_time": 23257078921.728,
+      "mode": "hybrid",
+      "specialized_books": 118
+    },
+    {
+      "runtime_books": 37,
+      "dag_batches": [
+        [
+          8,
+          14
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 85617,
+      "flip_flops": 3732,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12352,
+      "latency_ns": 272583.93600000005,
+      "lut_time": 23337818848.512005,
+      "mode": "hybrid",
+      "specialized_books": 119
+    },
+    {
+      "runtime_books": 36,
+      "dag_batches": [
+        [
+          8,
+          15
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 86203,
+      "flip_flops": 3701,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12288,
+      "latency_ns": 271171.58400000003,
+      "lut_time": 23375804055.552002,
+      "mode": "hybrid",
+      "specialized_books": 120
+    },
+    {
+      "runtime_books": 35,
+      "dag_batches": [
+        [
+          8,
+          15
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 86939,
+      "flip_flops": 3738,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12224,
+      "latency_ns": 269759.232,
+      "lut_time": 23452597870.848003,
+      "mode": "hybrid",
+      "specialized_books": 121
+    },
+    {
+      "runtime_books": 34,
+      "dag_batches": [
+        [
+          8,
+          15
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 87590,
+      "flip_flops": 3758,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12160,
+      "latency_ns": 268346.88,
+      "lut_time": 23504503219.2,
+      "mode": "hybrid",
+      "specialized_books": 122
+    },
+    {
+      "runtime_books": 33,
+      "dag_batches": [
+        [
+          8,
+          15
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 88326,
+      "flip_flops": 3795,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12096,
+      "latency_ns": 266934.528,
+      "lut_time": 23577259120.128,
+      "mode": "hybrid",
+      "specialized_books": 123
+    },
+    {
+      "runtime_books": 32,
+      "dag_batches": [
+        [
+          8,
+          15
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 88977,
+      "flip_flops": 3815,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 12032,
+      "latency_ns": 265522.17600000004,
+      "lut_time": 23625366653.952003,
+      "mode": "hybrid",
+      "specialized_books": 124
+    },
+    {
+      "runtime_books": 31,
+      "dag_batches": [
+        [
+          8,
+          15
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 89713,
+      "flip_flops": 3852,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11968,
+      "latency_ns": 264109.824,
+      "lut_time": 23694084640.512,
+      "mode": "hybrid",
+      "specialized_books": 125
+    },
+    {
+      "runtime_books": 30,
+      "dag_batches": [
+        [
+          8,
+          15
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 90364,
+      "flip_flops": 3872,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11904,
+      "latency_ns": 262697.472,
+      "lut_time": 23738394359.808002,
+      "mode": "hybrid",
+      "specialized_books": 126
+    },
+    {
+      "runtime_books": 29,
+      "dag_batches": [
+        [
+          8,
+          15
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 91100,
+      "flip_flops": 3909,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11840,
+      "latency_ns": 261285.12000000002,
+      "lut_time": 23803074432.000004,
+      "mode": "hybrid",
+      "specialized_books": 127
+    },
+    {
+      "runtime_books": 28,
+      "dag_batches": [
+        [
+          8,
+          16
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 91686,
+      "flip_flops": 3878,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11776,
+      "latency_ns": 259872.768,
+      "lut_time": 23826694606.848,
+      "mode": "hybrid",
+      "specialized_books": 128
+    },
+    {
+      "runtime_books": 27,
+      "dag_batches": [
+        [
+          8,
+          16
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 92422,
+      "flip_flops": 3915,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11712,
+      "latency_ns": 258460.41600000003,
+      "lut_time": 23887428567.552002,
+      "mode": "hybrid",
+      "specialized_books": 129
+    },
+    {
+      "runtime_books": 26,
+      "dag_batches": [
+        [
+          8,
+          16
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 93073,
+      "flip_flops": 3935,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11648,
+      "latency_ns": 257048.064,
+      "lut_time": 23924234460.672,
+      "mode": "hybrid",
+      "specialized_books": 130
+    },
+    {
+      "runtime_books": 25,
+      "dag_batches": [
+        [
+          8,
+          16
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 93809,
+      "flip_flops": 3972,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11584,
+      "latency_ns": 255635.71200000003,
+      "lut_time": 23980930507.008003,
+      "mode": "hybrid",
+      "specialized_books": 131
+    },
+    {
+      "runtime_books": 24,
+      "dag_batches": [
+        [
+          8,
+          16
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 94460,
+      "flip_flops": 3992,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11520,
+      "latency_ns": 254223.36000000002,
+      "lut_time": 24013938585.600002,
+      "mode": "hybrid",
+      "specialized_books": 132
+    },
+    {
+      "runtime_books": 23,
+      "dag_batches": [
+        [
+          8,
+          16
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 95196,
+      "flip_flops": 4029,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11456,
+      "latency_ns": 252811.008,
+      "lut_time": 24066596717.568,
+      "mode": "hybrid",
+      "specialized_books": 133
+    },
+    {
+      "runtime_books": 22,
+      "dag_batches": [
+        [
+          8,
+          16
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 95847,
+      "flip_flops": 4049,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11392,
+      "latency_ns": 251398.65600000002,
+      "lut_time": 24095806981.632,
+      "mode": "hybrid",
+      "specialized_books": 134
+    },
+    {
+      "runtime_books": 21,
+      "dag_batches": [
+        [
+          8,
+          16
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 96583,
+      "flip_flops": 4086,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11328,
+      "latency_ns": 249986.304,
+      "lut_time": 24144427199.232002,
+      "mode": "hybrid",
+      "specialized_books": 135
+    },
+    {
+      "runtime_books": 20,
+      "dag_batches": [
+        [
+          8,
+          17
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 97169,
+      "flip_flops": 4055,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11264,
+      "latency_ns": 248573.95200000002,
+      "lut_time": 24153682341.888,
+      "mode": "hybrid",
+      "specialized_books": 136
+    },
+    {
+      "runtime_books": 19,
+      "dag_batches": [
+        [
+          8,
+          17
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 97905,
+      "flip_flops": 4092,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11200,
+      "latency_ns": 247161.6,
+      "lut_time": 24198356448.0,
+      "mode": "hybrid",
+      "specialized_books": 137
+    },
+    {
+      "runtime_books": 18,
+      "dag_batches": [
+        [
+          8,
+          17
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 98556,
+      "flip_flops": 4112,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11136,
+      "latency_ns": 245749.24800000002,
+      "lut_time": 24220062885.888,
+      "mode": "hybrid",
+      "specialized_books": 138
+    },
+    {
+      "runtime_books": 17,
+      "dag_batches": [
+        [
+          8,
+          17
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 99292,
+      "flip_flops": 4149,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11072,
+      "latency_ns": 244336.896,
+      "lut_time": 24260699077.632,
+      "mode": "hybrid",
+      "specialized_books": 139
+    },
+    {
+      "runtime_books": 16,
+      "dag_batches": [
+        [
+          8,
+          17
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 99943,
+      "flip_flops": 4169,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 11008,
+      "latency_ns": 242924.54400000002,
+      "lut_time": 24278607700.992,
+      "mode": "hybrid",
+      "specialized_books": 140
+    },
+    {
+      "runtime_books": 15,
+      "dag_batches": [
+        [
+          8,
+          17
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 100679,
+      "flip_flops": 4206,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 10944,
+      "latency_ns": 241512.192,
+      "lut_time": 24315205978.368,
+      "mode": "hybrid",
+      "specialized_books": 141
+    },
+    {
+      "runtime_books": 14,
+      "dag_batches": [
+        [
+          8,
+          17
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 101330,
+      "flip_flops": 4226,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 10880,
+      "latency_ns": 240099.84000000003,
+      "lut_time": 24329316787.2,
+      "mode": "hybrid",
+      "specialized_books": 142
+    },
+    {
+      "runtime_books": 13,
+      "dag_batches": [
+        [
+          8,
+          17
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 102066,
+      "flip_flops": 4263,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 10816,
+      "latency_ns": 238687.488,
+      "lut_time": 24361877150.208,
+      "mode": "hybrid",
+      "specialized_books": 143
+    },
+    {
+      "runtime_books": 12,
+      "dag_batches": [
+        [
+          8,
+          18
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 102652,
+      "flip_flops": 4232,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 10752,
+      "latency_ns": 237275.13600000003,
+      "lut_time": 24356767260.672005,
+      "mode": "hybrid",
+      "specialized_books": 144
+    },
+    {
+      "runtime_books": 11,
+      "dag_batches": [
+        [
+          8,
+          18
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 103388,
+      "flip_flops": 4269,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 10688,
+      "latency_ns": 235862.784,
+      "lut_time": 24385381512.192,
+      "mode": "hybrid",
+      "specialized_books": 145
+    },
+    {
+      "runtime_books": 10,
+      "dag_batches": [
+        [
+          8,
+          18
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 104039,
+      "flip_flops": 4289,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 10624,
+      "latency_ns": 234450.432,
+      "lut_time": 24391988494.848,
+      "mode": "hybrid",
+      "specialized_books": 146
+    },
+    {
+      "runtime_books": 9,
+      "dag_batches": [
+        [
+          8,
+          18
+        ],
+        [
+          2,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 104775,
+      "flip_flops": 4326,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 10560,
+      "latency_ns": 233038.08000000002,
+      "lut_time": 24416564832.0,
+      "mode": "hybrid",
+      "specialized_books": 147
+    },
+    {
+      "runtime_books": 8,
+      "dag_batches": [
+        [
+          8,
+          18
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 105426,
+      "flip_flops": 4346,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 10496,
+      "latency_ns": 231625.728,
+      "lut_time": 24419374000.128002,
+      "mode": "hybrid",
+      "specialized_books": 148
+    },
+    {
+      "runtime_books": 7,
+      "dag_batches": [
+        [
+          8,
+          18
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 106162,
+      "flip_flops": 4383,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 10432,
+      "latency_ns": 230213.37600000002,
+      "lut_time": 24439912422.912003,
+      "mode": "hybrid",
+      "specialized_books": 149
+    },
+    {
+      "runtime_books": 6,
+      "dag_batches": [
+        [
+          8,
+          18
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 106813,
+      "flip_flops": 4403,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 22.068,
+      "cycles": 10368,
+      "latency_ns": 228801.024,
+      "lut_time": 24438923776.512,
+      "mode": "hybrid",
+      "specialized_books": 150
+    },
+    {
+      "runtime_books": 0,
+      "dag_batches": [
+        [
+          8,
+          19
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 106951,
+      "flip_flops": 3477,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 7.633,
+      "cycles": 9984,
+      "latency_ns": 76207.872,
+      "lut_time": 8150508118.272,
+      "mode": "resident_dag",
+      "specialized_books": 156
+    },
+    {
+      "runtime_books": 0,
+      "dag_batches": [
+        [
+          2,
+          78
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 108186,
+      "flip_flops": 4446,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 5.82,
+      "cycles": 9984,
+      "latency_ns": 58106.880000000005,
+      "lut_time": 6286350919.68,
+      "mode": "resident_dag",
+      "specialized_books": 156
+    },
+    {
+      "runtime_books": 0,
+      "dag_batches": [
+        [
+          1,
+          156
+        ]
+      ],
+      "covered_books": 156,
+      "luts": 114816,
+      "flip_flops": 5772,
+      "bram_tiles": 0.0,
+      "shared_period_ns": 5.434,
+      "cycles": 9984,
+      "latency_ns": 54253.056000000004,
+      "lut_time": 6229118877.696,
+      "mode": "resident_dag",
+      "specialized_books": 156
+    }
+  ]
+}

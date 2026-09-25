@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "scope": "real bert.encoder.layer.0.output.dense shape (K=1200, N=312), same design/methodology as centroid_qprojection.py's Q-projection measurement -- the check for whether that K*N scaling projection holds",
+  "fixture_sha256": "15b159f3255d4e47eb687077adb8938d369bbd6edc466cba58a3fd7405e33a35",
+  "shape": {
+    "k": 1200,
+    "n": 312,
+    "pairs": 600,
+    "tile_outputs": 52
+  },
+  "cycles_per_tile": 603,
+  "target_ns": 7.0,
+  "projected_cycles_per_full_width": 3603,
+  "excluded": [
+    "codebook/table/weight-index loads",
+    "full model accuracy",
+    "board power"
+  ],
+  "rows": [
+    {
+      "variant": "dag",
+      "sv_sha256": "f5555a4fc50cbc31130ed2ef2ce339f37d7f345b9b31c1d8fac4afd7428d250a",
+      "rtl": "PASS trials=20 outputs=1040",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 3999,
+        "lut_logic": 3999,
+        "lut_memory": 0,
+        "flip_flops": 2587,
+        "muxf": 682,
+        "carry": 520,
+        "slices": 1191,
+        "dsps": 0,
+        "bram": 1,
+        "target_ns": 7.0,
+        "wns_ns": 0.145,
+        "data_path_ns": 6.613,
+        "stages": 3,
+        "seconds": 225.34299999999348,
+        "utilization": {
+          "luts": 3999,
+          "lut_logic": 3999,
+          "lut_memory": 0,
+          "flip_flops": 2587,
+          "muxf7": 465,
+          "muxf8": 217,
+          "slices": 1191,
+          "bram": 1,
+          "dsps": 0,
+          "carry": 520,
+          "muxf": 682
+        },
+        "fmax_mhz": 145.87892049598833
+      },
+      "projected_full_width_latency_ns": 24698.565000000002
+    }
+  ],
+  "verilator": "Verilator 5.051 devel rev v5.050-194-ga3553e7be (mod)"
+}

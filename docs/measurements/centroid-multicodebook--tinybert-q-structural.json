@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "scope": "matched TinyBERT reconstruction; not an official LUT-LLM artifact result",
+  "fixture_sha256": "db62fcad68fab38299ed0224d534c1151a1f41ce725f4be66fa97d8d59a127fa",
+  "model": "Vishnou/TinyBERT_SST2",
+  "module": "bert.encoder.layer.0.attention.self.query",
+  "numeric_semantics": "two INT8 coordinates, 64 INT8 centroids, L-inf, lowest-index ties",
+  "target": {
+    "part": "xc7a200tfbg676-2",
+    "vivado_target_ns": 4.0,
+    "max_dsp": 0
+  },
+  "schedule": {
+    "runtime_search_configuration_cycles_per_book": 64,
+    "dag_configuration_cycles_per_book": 0,
+    "initiation_interval_after_configuration": 1,
+    "registered_input_and_output": true
+  },
+  "rows": [
+    {
+      "variant": "shared_dag",
+      "books": 16,
+      "shared_nodes": 27749,
+      "independent_nodes": 28792,
+      "node_reduction_percent": 3.622534037232561,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 27749
+        },
+        {
+          "order": "x_first",
+          "nodes": 63152
+        },
+        {
+          "order": "y_first",
+          "nodes": 63398
+        }
+      ],
+      "configuration_cycles_per_book": 0,
+      "external_codebook_bits": 0
+    },
+    {
+      "variant": "shared_dag",
+      "books": 32,
+      "shared_nodes": 54994,
+      "independent_nodes": 58871,
+      "node_reduction_percent": 6.585585432555929,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 54994
+        },
+        {
+          "order": "x_first",
+          "nodes": 121617
+        },
+        {
+          "order": "y_first",
+          "nodes": 122012
+        }
+      ],
+      "configuration_cycles_per_book": 0,
+      "external_codebook_bits": 0
+    },
+    {
+      "variant": "shared_dag",
+      "books": 64,
+      "shared_nodes": 103338,
+      "independent_nodes": 116182,
+      "node_reduction_percent": 11.05506877141037,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 103338
+        },
+        {
+          "order": "x_first",
+          "nodes": 225845
+        },
+        {
+          "order": "y_first",
+          "nodes": 226494
+        }
+      ],
+      "configuration_cycles_per_book": 0,
+      "external_codebook_bits": 0
+    },
+    {
+      "variant": "shared_dag",
+      "books": 156,
+      "shared_nodes": 233048,
+      "independent_nodes": 287560,
+      "node_reduction_percent": 18.956739463068573,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 233048
+        },
+        {
+          "order": "x_first",
+          "nodes": 491119
+        },
+        {
+          "order": "y_first",
+          "nodes": 490779
+        }
+      ],
+      "configuration_cycles_per_book": 0,
+      "external_codebook_bits": 0
+    }
+  ]
+}

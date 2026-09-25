@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "model": "Vishnou/TinyBERT_SST2",
+  "model_revision": "5aa94d561e626f70a4380e2a51c786e64f3acad7",
+  "dataset": "glue/sst2",
+  "examples": 64,
+  "module": "bert.encoder.layer.0.attention.self.query",
+  "scope": "first Q-projection input only; remaining model operations are FP32",
+  "results": [
+    {
+      "candidate": "fp32",
+      "correct": 62,
+      "accuracy": 0.96875,
+      "elapsed_seconds": 0.3855209999892395
+    },
+    {
+      "candidate": "clustered",
+      "clusters": 64,
+      "maximum_book_error": null,
+      "resident_books": 156,
+      "runtime_fallback_books": 0,
+      "correct": 62,
+      "accuracy": 0.96875,
+      "gained_vs_fp32": 0,
+      "lost_vs_fp32": 0,
+      "elapsed_seconds": 0.7222899000043981
+    },
+    {
+      "candidate": "clustered",
+      "clusters": 96,
+      "maximum_book_error": null,
+      "resident_books": 156,
+      "runtime_fallback_books": 0,
+      "correct": 62,
+      "accuracy": 0.96875,
+      "gained_vs_fp32": 0,
+      "lost_vs_fp32": 0,
+      "elapsed_seconds": 0.732955600018613
+    },
+    {
+      "candidate": "clustered",
+      "clusters": 128,
+      "maximum_book_error": null,
+      "resident_books": 156,
+      "runtime_fallback_books": 0,
+      "correct": 62,
+      "accuracy": 0.96875,
+      "gained_vs_fp32": 0,
+      "lost_vs_fp32": 0,
+      "elapsed_seconds": 0.7588659000175539
+    },
+    {
+      "candidate": "partial_residency",
+      "clusters": 64,
+      "maximum_book_error": 0.1,
+      "resident_books": 64,
+      "runtime_fallback_books": 92,
+      "correct": 62,
+      "accuracy": 0.96875,
+      "gained_vs_fp32": 0,
+      "lost_vs_fp32": 0,
+      "elapsed_seconds": 0.7145278999814764
+    },
+    {
+      "candidate": "partial_residency",
+      "clusters": 96,
+      "maximum_book_error": 0.1,
+      "resident_books": 96,
+      "runtime_fallback_books": 60,
+      "correct": 62,
+      "accuracy": 0.96875,
+      "gained_vs_fp32": 0,
+      "lost_vs_fp32": 0,
+      "elapsed_seconds": 0.70370680000633
+    },
+    {
+      "candidate": "partial_residency",
+      "clusters": 128,
+      "maximum_book_error": 0.1,
+      "resident_books": 128,
+      "runtime_fallback_books": 28,
+      "correct": 62,
+      "accuracy": 0.96875,
+      "gained_vs_fp32": 0,
+      "lost_vs_fp32": 0,
+      "elapsed_seconds": 0.7217902000120375
+    }
+  ]
+}

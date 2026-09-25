@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "scope": "matched TinyBERT reconstruction; reusable pipelined BRAM DAG interpreter",
+  "model": "Vishnou/TinyBERT_SST2",
+  "module": "bert.encoder.layer.0.attention.self.query",
+  "books": 156,
+  "addresses_per_book": 65536,
+  "nodes": 233048,
+  "reference_bits": 18,
+  "node_word_bits": 36,
+  "root_bits": 2808,
+  "stored_bits": 8392536,
+  "pipeline_stages": 32,
+  "initiation_interval": 1,
+  "level_depths": [
+    156,
+    312,
+    624,
+    1246,
+    2435,
+    4624,
+    6975,
+    12065,
+    15795,
+    25690,
+    29898,
+    40512,
+    36838,
+    34174,
+    17858,
+    3846
+  ],
+  "ideal_bram36_lower_bound": 236,
+  "numeric_semantics": "two INT8 coordinates, L-inf, lowest-index ties",
+  "target": {
+    "part": "xc7a200tfbg676-2",
+    "target_ns": 4.0,
+    "max_dsp": 0
+  }
+}

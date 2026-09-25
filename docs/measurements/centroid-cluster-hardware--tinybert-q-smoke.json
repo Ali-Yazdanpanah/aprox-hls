@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "mode": "clustered",
+  "clusters": 4,
+  "maximum_book_error": null,
+  "resident_books": 156,
+  "runtime_fallback_books": 0,
+  "representative_roots": 4,
+  "nodes": 8501,
+  "graph_bits": 200872,
+  "remap_bits": 59904,
+  "pipeline_stages": 33,
+  "initiation_interval": 1,
+  "distributed_depth_threshold": 2048,
+  "level_depths": [
+    4,
+    8,
+    16,
+    32,
+    64,
+    126,
+    219,
+    384,
+    507,
+    847,
+    970,
+    1350,
+    1252,
+    1373,
+    843,
+    506
+  ],
+  "assignment_accuracy_for_resident_books": 0.7096321888459034,
+  "target": {
+    "part": "xc7a200tfbg676-2",
+    "target_ns": 4.0,
+    "max_dsp": 0
+  },
+  "verilator": "Verilator 5.051 devel rev v5.050-194-ga3553e7be (mod)",
+  "rtl": "PASS books=156 addresses=10223616 II=1 stages=33"
+}

@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "model": "Vishnou/TinyBERT_SST2",
+  "model_revision": "5aa94d561e626f70a4380e2a51c786e64f3acad7",
+  "examples": 872,
+  "encoder_linear_modules": 24,
+  "weight_centroids": 16,
+  "scope": "end-to-end TinyBERT classification, all 24 encoder Linear modules; activation stage uses the CLUSTERED representative codebooks (centroid_clustered_accuracy.py's methodology); weight stage quantizes each module's real trained weight through a 16-centroid codebook fit the same way scripts/prepare_output_dense_book.py builds every hardware product-row table in this project -- this is the first whole-model accuracy check with both activations and weights quantized together",
+  "results": [
+    {
+      "stage": "fp32",
+      "activation_modules": 0,
+      "weight_modules": 0,
+      "correct": 774,
+      "examples": 872,
+      "accuracy": 0.8876146788990825,
+      "delta_pp_vs_fp32": 0.0,
+      "seconds": 2.839008092880249
+    },
+    {
+      "stage": "activations clustered",
+      "activation_modules": 24,
+      "weight_modules": 0,
+      "correct": 766,
+      "examples": 872,
+      "accuracy": 0.8784403669724771,
+      "delta_pp_vs_fp32": -0.917431192660545,
+      "seconds": 180.1498920917511
+    },
+    {
+      "stage": "both quantized (activations clustered + weights)",
+      "activation_modules": 24,
+      "weight_modules": 24,
+      "correct": 442,
+      "examples": 872,
+      "accuracy": 0.5068807339449541,
+      "delta_pp_vs_fp32": -38.073394495412835,
+      "seconds": 175.04584002494812
+    }
+  ]
+}

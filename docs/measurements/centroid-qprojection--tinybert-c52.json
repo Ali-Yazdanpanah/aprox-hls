@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "scope": "TinyBERT Q-projection tile under one global INT8 codebook; not official LUT-LLM",
+  "fixture_sha256": "32b7f1695a4899189e9fff95c6cc5666f8111288e5a22e9df817d37723f20167",
+  "shape": {
+    "k": 312,
+    "n": 312,
+    "pairs": 156,
+    "tile_outputs": 52
+  },
+  "numeric_semantics": "INT8 activation and centroids, L-inf, lowest-index ties, INT8 product table",
+  "shared_structure": "same product ROM, streamed weight indices, accumulator, II=1",
+  "cycles_per_tile": 159,
+  "projected_cycles_per_full_q": 939,
+  "excluded": [
+    "codebook/table/weight-index loads",
+    "full model accuracy",
+    "board power"
+  ],
+  "rows": [
+    {
+      "variant": "search",
+      "sv_sha256": "87564753b758c4e5dd2018bb51627dff5782f7848d4cee6ce6f1a66a526746c4",
+      "rtl": "PASS trials=20 outputs=1040",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 6007,
+        "lut_logic": 6007,
+        "lut_memory": 0,
+        "flip_flops": 2344,
+        "muxf": 939,
+        "carry": 567,
+        "slices": 1699,
+        "dsps": 0,
+        "bram": 1.5,
+        "target_ns": 4.0,
+        "wns_ns": -16.964,
+        "data_path_ns": 20.963,
+        "stages": 3,
+        "seconds": 536.5469999999914,
+        "utilization": {
+          "luts": 6007,
+          "lut_logic": 6007,
+          "lut_memory": 0,
+          "flip_flops": 2344,
+          "muxf7": 627,
+          "muxf8": 312,
+          "slices": 1699,
+          "bram": 1.5,
+          "dsps": 0,
+          "carry": 567,
+          "muxf": 939
+        },
+        "fmax_mhz": 47.70082045411181
+      },
+      "projected_full_q_latency_ns": 19685.196
+    },
+    {
+      "variant": "dag",
+      "sv_sha256": "ab054540437cfa8d2a96374a041ee271e0ed62d4831b4ba7dbb5112d85fc432b",
+      "rtl": "PASS trials=20 outputs=1040",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 4119,
+        "lut_logic": 4119,
+        "lut_memory": 0,
+        "flip_flops": 2348,
+        "muxf": 944,
+        "carry": 416,
+        "slices": 1195,
+        "dsps": 0,
+        "bram": 1.5,
+        "target_ns": 4.0,
+        "wns_ns": -2.04,
+        "data_path_ns": 6.066,
+        "stages": 3,
+        "seconds": 358.9219999999914,
+        "utilization": {
+          "luts": 4119,
+          "lut_logic": 4119,
+          "lut_memory": 0,
+          "flip_flops": 2348,
+          "muxf7": 630,
+          "muxf8": 314,
+          "slices": 1195,
+          "bram": 1.5,
+          "dsps": 0,
+          "carry": 416,
+          "muxf": 944
+        },
+        "fmax_mhz": 165.56291390728478
+      },
+      "projected_full_q_latency_ns": 5671.56
+    }
+  ],
+  "verilator": "Verilator 5.051 devel rev v5.050-194-ga3553e7be (mod)"
+}

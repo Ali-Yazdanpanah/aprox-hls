@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "fixture_sha256": "32b7f1695a4899189e9fff95c6cc5666f8111288e5a22e9df817d37723f20167",
+  "scope": "baked integer encoder microkernels; not a LUT-LLM accelerator comparison",
+  "latency_cycles_after_input_capture": 1,
+  "initiation_interval": 1,
+  "residency": "baked for ALL candidates; no runtime reload support",
+  "part": "xc7a200tfbg676-2",
+  "target_ns": 4.0,
+  "python": "3.12.14",
+  "numpy": "2.3.4",
+  "rows": [
+    {
+      "book": "bert.encoder.layer.0.attention.self.query",
+      "book_id": 0,
+      "kind": "index",
+      "variant": "search",
+      "addresses": 65536,
+      "output_bits": 6,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 1950
+        },
+        {
+          "order": "x_first",
+          "nodes": 4324
+        },
+        {
+          "order": "y_first",
+          "nodes": 4310
+        }
+      ],
+      "dag_nodes": 1950,
+      "unique_output_labels": 64,
+      "direct_rom_bits": 393216,
+      "sv_sha256": "927ba9d069178fa5b17f7aca9332543d48cacc362dac1edde6bac48fffc6d750",
+      "software_exhaustive": "PASS",
+      "rtl": "PASS exhaustive addresses=65536 width=6",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 2620,
+        "lut_logic": 2620,
+        "lut_memory": 0,
+        "flip_flops": 29,
+        "muxf": 3,
+        "carry": 151,
+        "slices": 718,
+        "dsps": 0,
+        "bram": 0,
+        "target_ns": 4.0,
+        "wns_ns": -17.082,
+        "data_path_ns": 21.041,
+        "stages": 1,
+        "seconds": 250.7029999999795,
+        "utilization": {
+          "luts": 2620,
+          "lut_logic": 2620,
+          "lut_memory": 0,
+          "flip_flops": 29,
+          "muxf7": 3,
+          "muxf8": 0,
+          "slices": 718,
+          "bram": 0,
+          "dsps": 0,
+          "carry": 151,
+          "muxf": 3
+        },
+        "fmax_mhz": 47.43382980741865,
+        "latency_ns": 21.082
+      }
+    },
+    {
+      "book": "bert.encoder.layer.0.attention.self.query",
+      "book_id": 0,
+      "kind": "index",
+      "variant": "rom",
+      "addresses": 65536,
+      "output_bits": 6,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 1950
+        },
+        {
+          "order": "x_first",
+          "nodes": 4324
+        },
+        {
+          "order": "y_first",
+          "nodes": 4310
+        }
+      ],
+      "dag_nodes": 1950,
+      "unique_output_labels": 64,
+      "direct_rom_bits": 393216,
+      "sv_sha256": "866ede62da9df071a17781da5a1f9b686060c9194ca288504d636911490a3142",
+      "software_exhaustive": "PASS",
+      "rtl": "PASS exhaustive addresses=65536 width=6",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 6,
+        "lut_logic": 6,
+        "lut_memory": 0,
+        "flip_flops": 0,
+        "muxf": 0,
+        "carry": 0,
+        "slices": 6,
+        "dsps": 0,
+        "bram": 12,
+        "target_ns": 4.0,
+        "wns_ns": 1.051,
+        "data_path_ns": 2.126,
+        "stages": 1,
+        "seconds": 117.18700000000536,
+        "utilization": {
+          "luts": 6,
+          "lut_logic": 6,
+          "lut_memory": 0,
+          "flip_flops": 0,
+          "muxf7": 0,
+          "muxf8": 0,
+          "slices": 6,
+          "bram": 12,
+          "dsps": 0,
+          "muxf": 0
+        },
+        "fmax_mhz": 339.097999321804,
+        "latency_ns": 2.949
+      }
+    },
+    {
+      "book": "bert.encoder.layer.0.attention.self.query",
+      "book_id": 0,
+      "kind": "index",
+      "variant": "dag",
+      "addresses": 65536,
+      "output_bits": 6,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 1950
+        },
+        {
+          "order": "x_first",
+          "nodes": 4324
+        },
+        {
+          "order": "y_first",
+          "nodes": 4310
+        }
+      ],
+      "dag_nodes": 1950,
+      "unique_output_labels": 64,
+      "direct_rom_bits": 393216,
+      "sv_sha256": "e46c24788f92f9f282451713711b573740f1b552994d47bee38cacd50d54e41d",
+      "software_exhaustive": "PASS",
+      "rtl": "PASS exhaustive addresses=65536 width=6",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 843,
+        "lut_logic": 843,
+        "lut_memory": 0,
+        "flip_flops": 45,
+        "muxf": 65,
+        "carry": 0,
+        "slices": 240,
+        "dsps": 0,
+        "bram": 0,
+        "target_ns": 4.0,
+        "wns_ns": -0.828,
+        "data_path_ns": 4.786,
+        "stages": 1,
+        "seconds": 204.51500000001397,
+        "utilization": {
+          "luts": 843,
+          "lut_logic": 843,
+          "lut_memory": 0,
+          "flip_flops": 45,
+          "muxf7": 54,
+          "muxf8": 11,
+          "slices": 240,
+          "bram": 0,
+          "dsps": 0,
+          "muxf": 65
+        },
+        "fmax_mhz": 207.12510356255177,
+        "latency_ns": 4.828
+      }
+    }
+  ],
+  "verilator": "Verilator 5.051 devel rev v5.050-194-ga3553e7be (mod)",
+  "vivado": "Vivado v2019.1 (64-bit)\nSW Build 2552052 on Fri May 24 14:49:42 MDT 2019\nIP Build 2548770 on Fri May 24 18:01:18 MDT 2019\nCopyright 1986-2019 Xilinx, Inc. All Rights Reserved."
+}

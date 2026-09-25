@@ -1,0 +1,443 @@
+{
+  "schema": 1,
+  "scope": "matched TinyBERT reconstruction; not an official LUT-LLM artifact result",
+  "fixture_sha256": "db62fcad68fab38299ed0224d534c1151a1f41ce725f4be66fa97d8d59a127fa",
+  "model": "Vishnou/TinyBERT_SST2",
+  "module": "bert.encoder.layer.0.attention.self.query",
+  "numeric_semantics": "two INT8 coordinates, 64 INT8 centroids, L-inf, lowest-index ties",
+  "target": {
+    "part": "xc7a200tfbg676-2",
+    "vivado_target_ns": 4.0,
+    "max_dsp": 0
+  },
+  "schedule": {
+    "runtime_search_configuration_cycles_per_book": 64,
+    "dag_configuration_cycles_per_book": 0,
+    "initiation_interval_after_configuration": 1,
+    "registered_input_and_output": true
+  },
+  "rows": [
+    {
+      "variant": "runtime_search",
+      "books_verified": 8,
+      "resident_books": 1,
+      "external_codebook_bits": 8192,
+      "configuration_cycles_per_book": 64,
+      "rtl": "PASS books=8 addresses=524288",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 3958,
+        "lut_logic": 3958,
+        "lut_memory": 0,
+        "flip_flops": 1046,
+        "muxf": 4,
+        "carry": 674,
+        "slices": 1374,
+        "dsps": 0,
+        "bram": 0,
+        "target_ns": 4.0,
+        "wns_ns": -18.068,
+        "data_path_ns": 22.023,
+        "stages": 1,
+        "seconds": 349.96899999998277,
+        "utilization": {
+          "luts": 3958,
+          "lut_logic": 3958,
+          "lut_memory": 0,
+          "flip_flops": 1046,
+          "muxf7": 4,
+          "muxf8": 0,
+          "slices": 1374,
+          "bram": 0,
+          "dsps": 0,
+          "carry": 674,
+          "muxf": 4
+        },
+        "achieved_ns": 22.068,
+        "fmax_mhz": 45.31448250860975
+      }
+    },
+    {
+      "variant": "shared_dag",
+      "books": 1,
+      "shared_nodes": 1950,
+      "independent_nodes": 1950,
+      "node_reduction_percent": 0.0,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 1950
+        },
+        {
+          "order": "x_first",
+          "nodes": 4324
+        },
+        {
+          "order": "y_first",
+          "nodes": 4310
+        }
+      ],
+      "configuration_cycles_per_book": 0,
+      "external_codebook_bits": 0,
+      "rtl": "PASS books=1 addresses=65536",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 736,
+        "lut_logic": 736,
+        "lut_memory": 0,
+        "flip_flops": 37,
+        "muxf": 3,
+        "carry": 0,
+        "slices": 203,
+        "dsps": 0,
+        "bram": 0,
+        "target_ns": 4.0,
+        "wns_ns": -1.434,
+        "data_path_ns": 5.391,
+        "stages": 1,
+        "seconds": 284.18700000000536,
+        "utilization": {
+          "luts": 736,
+          "lut_logic": 736,
+          "lut_memory": 0,
+          "flip_flops": 37,
+          "muxf7": 3,
+          "muxf8": 0,
+          "slices": 203,
+          "bram": 0,
+          "dsps": 0,
+          "muxf": 3
+        },
+        "achieved_ns": 5.434,
+        "fmax_mhz": 184.0264998159735
+      }
+    },
+    {
+      "variant": "assignment_rom",
+      "books": 1,
+      "logical_bits": 393216,
+      "configuration_cycles_per_book": 0,
+      "rtl": "PASS books=1 addresses=65536",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 6,
+        "lut_logic": 6,
+        "lut_memory": 0,
+        "flip_flops": 0,
+        "muxf": 0,
+        "carry": 0,
+        "slices": 6,
+        "dsps": 0,
+        "bram": 12,
+        "target_ns": 4.0,
+        "wns_ns": 1.051,
+        "data_path_ns": 2.126,
+        "stages": 1,
+        "seconds": 171.09399999998277,
+        "utilization": {
+          "luts": 6,
+          "lut_logic": 6,
+          "lut_memory": 0,
+          "flip_flops": 0,
+          "muxf7": 0,
+          "muxf8": 0,
+          "slices": 6,
+          "bram": 12,
+          "dsps": 0,
+          "muxf": 0
+        },
+        "achieved_ns": 2.949,
+        "fmax_mhz": 339.097999321804
+      }
+    },
+    {
+      "variant": "shared_dag",
+      "books": 2,
+      "shared_nodes": 3638,
+      "independent_nodes": 3652,
+      "node_reduction_percent": 0.383351588170866,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 3638
+        },
+        {
+          "order": "x_first",
+          "nodes": 8347
+        },
+        {
+          "order": "y_first",
+          "nodes": 8471
+        }
+      ],
+      "configuration_cycles_per_book": 0,
+      "external_codebook_bits": 0,
+      "rtl": "PASS books=2 addresses=131072",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 1387,
+        "lut_logic": 1387,
+        "lut_memory": 0,
+        "flip_flops": 57,
+        "muxf": 14,
+        "carry": 0,
+        "slices": 372,
+        "dsps": 0,
+        "bram": 0,
+        "target_ns": 4.0,
+        "wns_ns": -1.82,
+        "data_path_ns": 5.778,
+        "stages": 1,
+        "seconds": 384.73399999999674,
+        "utilization": {
+          "luts": 1387,
+          "lut_logic": 1387,
+          "lut_memory": 0,
+          "flip_flops": 57,
+          "muxf7": 13,
+          "muxf8": 1,
+          "slices": 372,
+          "bram": 0,
+          "dsps": 0,
+          "muxf": 14
+        },
+        "achieved_ns": 5.82,
+        "fmax_mhz": 171.82130584192439
+      }
+    },
+    {
+      "variant": "assignment_rom",
+      "books": 2,
+      "logical_bits": 786432,
+      "configuration_cycles_per_book": 0,
+      "rtl": "PASS books=2 addresses=131072",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 15,
+        "lut_logic": 15,
+        "lut_memory": 0,
+        "flip_flops": 9,
+        "muxf": 0,
+        "carry": 0,
+        "slices": 17,
+        "dsps": 0,
+        "bram": 24,
+        "target_ns": 4.0,
+        "wns_ns": -0.216,
+        "data_path_ns": 4.173,
+        "stages": 1,
+        "seconds": 234.01500000001397,
+        "utilization": {
+          "luts": 15,
+          "lut_logic": 15,
+          "lut_memory": 0,
+          "flip_flops": 9,
+          "muxf7": 0,
+          "muxf8": 0,
+          "slices": 17,
+          "bram": 24,
+          "dsps": 0,
+          "muxf": 0
+        },
+        "achieved_ns": 4.216,
+        "fmax_mhz": 237.19165085388994
+      }
+    },
+    {
+      "variant": "shared_dag",
+      "books": 4,
+      "shared_nodes": 7394,
+      "independent_nodes": 7463,
+      "node_reduction_percent": 0.9245611684309263,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 7394
+        },
+        {
+          "order": "x_first",
+          "nodes": 16570
+        },
+        {
+          "order": "y_first",
+          "nodes": 16671
+        }
+      ],
+      "configuration_cycles_per_book": 0,
+      "external_codebook_bits": 0,
+      "rtl": "PASS books=4 addresses=262144",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 2854,
+        "lut_logic": 2854,
+        "lut_memory": 0,
+        "flip_flops": 117,
+        "muxf": 216,
+        "carry": 0,
+        "slices": 749,
+        "dsps": 0,
+        "bram": 0,
+        "target_ns": 4.0,
+        "wns_ns": -2.175,
+        "data_path_ns": 6.176,
+        "stages": 1,
+        "seconds": 510.2820000000065,
+        "utilization": {
+          "luts": 2854,
+          "lut_logic": 2854,
+          "lut_memory": 0,
+          "flip_flops": 117,
+          "muxf7": 182,
+          "muxf8": 34,
+          "slices": 749,
+          "bram": 0,
+          "dsps": 0,
+          "muxf": 216
+        },
+        "achieved_ns": 6.175,
+        "fmax_mhz": 161.94331983805668
+      }
+    },
+    {
+      "variant": "assignment_rom",
+      "books": 4,
+      "logical_bits": 1572864,
+      "configuration_cycles_per_book": 0,
+      "rtl": "PASS books=4 addresses=262144",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 34,
+        "lut_logic": 34,
+        "lut_memory": 0,
+        "flip_flops": 12,
+        "muxf": 0,
+        "carry": 0,
+        "slices": 33,
+        "dsps": 0,
+        "bram": 48,
+        "target_ns": 4.0,
+        "wns_ns": -0.182,
+        "data_path_ns": 4.14,
+        "stages": 1,
+        "seconds": 335.5320000000065,
+        "utilization": {
+          "luts": 34,
+          "lut_logic": 34,
+          "lut_memory": 0,
+          "flip_flops": 12,
+          "muxf7": 0,
+          "muxf8": 0,
+          "slices": 33,
+          "bram": 48,
+          "dsps": 0,
+          "muxf": 0
+        },
+        "achieved_ns": 4.182,
+        "fmax_mhz": 239.1200382592061
+      }
+    },
+    {
+      "variant": "shared_dag",
+      "books": 8,
+      "shared_nodes": 14895,
+      "independent_nodes": 15161,
+      "node_reduction_percent": 1.754501681947096,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 14895
+        },
+        {
+          "order": "x_first",
+          "nodes": 32969
+        },
+        {
+          "order": "y_first",
+          "nodes": 33509
+        }
+      ],
+      "configuration_cycles_per_book": 0,
+      "external_codebook_bits": 0,
+      "rtl": "PASS books=8 addresses=524288",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 5483,
+        "lut_logic": 5483,
+        "lut_memory": 0,
+        "flip_flops": 177,
+        "muxf": 192,
+        "carry": 0,
+        "slices": 1423,
+        "dsps": 0,
+        "bram": 0,
+        "target_ns": 4.0,
+        "wns_ns": -3.633,
+        "data_path_ns": 7.59,
+        "stages": 1,
+        "seconds": 1216.2030000000086,
+        "utilization": {
+          "luts": 5483,
+          "lut_logic": 5483,
+          "lut_memory": 0,
+          "flip_flops": 177,
+          "muxf7": 181,
+          "muxf8": 11,
+          "slices": 1423,
+          "bram": 0,
+          "dsps": 0,
+          "muxf": 192
+        },
+        "achieved_ns": 7.633,
+        "fmax_mhz": 131.0100877767588
+      }
+    },
+    {
+      "variant": "assignment_rom",
+      "books": 8,
+      "logical_bits": 3145728,
+      "configuration_cycles_per_book": 0,
+      "rtl": "PASS books=8 addresses=524288",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 68,
+        "lut_logic": 68,
+        "lut_memory": 0,
+        "flip_flops": 17,
+        "muxf": 6,
+        "carry": 0,
+        "slices": 67,
+        "dsps": 0,
+        "bram": 96,
+        "target_ns": 4.0,
+        "wns_ns": -0.667,
+        "data_path_ns": 4.653,
+        "stages": 1,
+        "seconds": 408.1559999999881,
+        "utilization": {
+          "luts": 68,
+          "lut_logic": 68,
+          "lut_memory": 0,
+          "flip_flops": 17,
+          "muxf7": 6,
+          "muxf8": 0,
+          "slices": 67,
+          "bram": 96,
+          "dsps": 0,
+          "muxf": 6
+        },
+        "achieved_ns": 4.667,
+        "fmax_mhz": 214.27040925648168
+      }
+    }
+  ],
+  "verilator": "Verilator 5.051 devel rev v5.050-194-ga3553e7be (mod)"
+}

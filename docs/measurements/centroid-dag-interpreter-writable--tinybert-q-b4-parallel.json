@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "scope": "writable (reloadable) interpreter -- baked-vs-loaded residency test",
+  "books": 4,
+  "nodes": 7394,
+  "pipeline_stages": 32,
+  "total_writes_to_load_all_books": 7398,
+  "writes_per_book_avg": 1849.5,
+  "rtl": "PASS books=4 addresses=262144 load_cycles=1292",
+  "routed": {
+    "top": "dut",
+    "part": "xc7a200tfbg676-2",
+    "luts": 467,
+    "lut_logic": 360,
+    "lut_memory": 107,
+    "flip_flops": 586,
+    "muxf": 0,
+    "carry": 3,
+    "slices": 179,
+    "dsps": 0,
+    "bram": 10.5,
+    "target_ns": 4.0,
+    "wns_ns": 0.486,
+    "data_path_ns": 3.471,
+    "stages": 1,
+    "seconds": 179.90600000001723,
+    "utilization": {
+      "luts": 467,
+      "lut_logic": 360,
+      "lut_memory": 107,
+      "flip_flops": 586,
+      "muxf7": 0,
+      "muxf8": 0,
+      "slices": 179,
+      "bram": 10.5,
+      "dsps": 0,
+      "carry": 3,
+      "muxf": 0
+    },
+    "achieved_ns": 3.5140000000000002,
+    "fmax_mhz": 284.57598178713715
+  }
+}

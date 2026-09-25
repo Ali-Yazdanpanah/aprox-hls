@@ -51,6 +51,24 @@ from lutc.attention import (
     lower_attention_to_hw,
     parse_attention_mlir,
 )
+from lutc.centroid_interpreter import (
+    PackedLevelDag,
+    emit_pipelined_interpreter_sv,
+    pack_level_dag,
+    write_level_memories,
+)
+from lutc.centroid_schedule import (
+    CentroidEngineCost,
+    CentroidMapping,
+    CentroidPlan,
+    CentroidWorkload,
+    RuntimeSchedule,
+    pareto_centroid_plans,
+    resource_fraction,
+    runtime_schedule,
+    select_centroid_plan,
+    select_complete_centroid_plan,
+)
 from lutc.checkpoint import (
     BoundaryMismatch,
     CheckpointRun,
@@ -146,6 +164,11 @@ from lutc.verilog import CirctError, circt_parse_check, emit_verilog
 __all__ = [
     "BoundaryMismatch",
     "CheckpointRun",
+    "CentroidEngineCost",
+    "CentroidMapping",
+    "CentroidPlan",
+    "CentroidWorkload",
+    "PackedLevelDag",
     "EncoderEvaluation",
     "GlobalSchedule",
     "LayerEvaluation",
@@ -174,6 +197,7 @@ __all__ = [
     "RecordedCostModel",
     "ResourceEstimate",
     "ResourceBudget",
+    "RuntimeSchedule",
     "TargetDescription",
     "SelectionObjective",
     "SelectionResult",
@@ -208,6 +232,7 @@ __all__ = [
     "compare_boundary_archives",
     "chunked_weight_words",
     "emit_verilog",
+    "emit_pipelined_interpreter_sv",
     "default_encoder_plans",
     "evaluate_dot",
     "evaluate_encoder_layers",
@@ -229,6 +254,10 @@ __all__ = [
     "lut_dot_mlir",
     "mixed_w2_w4",
     "parse_attention_mlir",
+    "pareto_centroid_plans",
+    "pack_level_dag",
+    "resource_fraction",
+    "runtime_schedule",
     "probabilities_times_v",
     "qk_transpose",
     "render_sync_rom",
@@ -241,6 +270,8 @@ __all__ = [
     "sequential_matvec_mlir",
     "symmetric_w4",
     "select_projection",
+    "select_centroid_plan",
+    "select_complete_centroid_plan",
     "search_global_schedule",
     "synthesize_sv",
     "tiled_gemm",
@@ -248,4 +279,5 @@ __all__ = [
     "ternary_weights",
     "toolchain",
     "weight_rom",
+    "write_level_memories",
 ]

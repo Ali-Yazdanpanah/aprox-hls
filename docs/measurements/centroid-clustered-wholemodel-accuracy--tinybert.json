@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "model": "Vishnou/TinyBERT_SST2",
+  "examples": 872,
+  "modules_centroidized": 24,
+  "correct": 766,
+  "accuracy": 0.8784403669724771,
+  "seconds": 118.86756110191345,
+  "scope": "end-to-end TinyBERT classification with ALL 24 encoder Linear modules simultaneously centroidized through their CLUSTERED representative sets (not each position's own exact codebook); weights remain FP32"
+}

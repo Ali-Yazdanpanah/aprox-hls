@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "scope": "position-specific finite INT8 codebooks fitted from cached TinyBERT activations; not LUT-LLM author codebooks",
+  "fixture_sha256": "db62fcad68fab38299ed0224d534c1151a1f41ce725f4be66fa97d8d59a127fa",
+  "model": "Vishnou/TinyBERT_SST2",
+  "module": "bert.encoder.layer.0.attention.self.query",
+  "numeric_semantics": "two INT8 coordinates, 64 INT8 centroids, L-inf, lowest-index ties",
+  "target": {
+    "part": "xc7a200tfbg676-2",
+    "vivado_target_ns": 4.0,
+    "max_dsp": 0
+  },
+  "schedule": {
+    "runtime_search_configuration_cycles_per_book": 64,
+    "dag_configuration_cycles_per_book": 0,
+    "initiation_interval_after_configuration": 1,
+    "registered_input_and_output": true
+  },
+  "rows": [
+    {
+      "variant": "runtime_search",
+      "books_verified": 32,
+      "resident_books": 1,
+      "codebook_payload_bits": 32768,
+      "resident_codebook_ff_bits": 1024,
+      "configuration_cycles_per_book": 64,
+      "rtl": "PASS books=32 addresses=2097152",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 3958,
+        "lut_logic": 3958,
+        "lut_memory": 0,
+        "flip_flops": 1046,
+        "muxf": 4,
+        "carry": 674,
+        "slices": 1374,
+        "dsps": 0,
+        "bram": 0,
+        "target_ns": 4.0,
+        "wns_ns": -18.068,
+        "data_path_ns": 22.023,
+        "stages": 1,
+        "seconds": 332.1719999999623,
+        "utilization": {
+          "luts": 3958,
+          "lut_logic": 3958,
+          "lut_memory": 0,
+          "flip_flops": 1046,
+          "muxf7": 4,
+          "muxf8": 0,
+          "slices": 1374,
+          "bram": 0,
+          "dsps": 0,
+          "carry": 674,
+          "muxf": 4
+        },
+        "achieved_ns": 22.068,
+        "fmax_mhz": 45.31448250860975
+      }
+    },
+    {
+      "variant": "shared_dag",
+      "books": 16,
+      "shared_nodes": 27749,
+      "independent_nodes": 28792,
+      "node_reduction_percent": 3.622534037232561,
+      "orders": [
+        {
+          "order": "interleaved",
+          "nodes": 27749
+        },
+        {
+          "order": "x_first",
+          "nodes": 63152
+        },
+        {
+          "order": "y_first",
+          "nodes": 63398
+        }
+      ],
+      "configuration_cycles_per_book": 0,
+      "codebook_payload_bits": 0,
+      "resident_codebook_ff_bits": 0,
+      "rtl": "PASS books=16 addresses=1048576",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 10902,
+        "lut_logic": 10902,
+        "lut_memory": 0,
+        "flip_flops": 349,
+        "muxf": 540,
+        "carry": 0,
+        "slices": 2830,
+        "dsps": 0,
+        "bram": 0,
+        "target_ns": 4.0,
+        "wns_ns": -4.152,
+        "data_path_ns": 8.153,
+        "stages": 1,
+        "seconds": 1327.3130000000237,
+        "utilization": {
+          "luts": 10902,
+          "lut_logic": 10902,
+          "lut_memory": 0,
+          "flip_flops": 349,
+          "muxf7": 514,
+          "muxf8": 26,
+          "slices": 2830,
+          "bram": 0,
+          "dsps": 0,
+          "muxf": 540
+        },
+        "achieved_ns": 8.152000000000001,
+        "fmax_mhz": 122.66928361138369
+      }
+    },
+    {
+      "variant": "assignment_rom",
+      "books": 16,
+      "logical_bits": 6291456,
+      "configuration_cycles_per_book": 0,
+      "rtl": "PASS books=16 addresses=1048576",
+      "routed": {
+        "top": "dut",
+        "part": "xc7a200tfbg676-2",
+        "luts": 136,
+        "lut_logic": 136,
+        "lut_memory": 0,
+        "flip_flops": 26,
+        "muxf": 18,
+        "carry": 0,
+        "slices": 122,
+        "dsps": 0,
+        "bram": 192,
+        "target_ns": 4.0,
+        "wns_ns": -0.845,
+        "data_path_ns": 4.875,
+        "stages": 1,
+        "seconds": 564.0469999999623,
+        "utilization": {
+          "luts": 136,
+          "lut_logic": 136,
+          "lut_memory": 0,
+          "flip_flops": 26,
+          "muxf7": 12,
+          "muxf8": 6,
+          "slices": 122,
+          "bram": 192,
+          "dsps": 0,
+          "muxf": 18
+        },
+        "achieved_ns": 4.845,
+        "fmax_mhz": 206.3983488132095
+      }
+    },
+    {
+      "variant": "shared_dag",
+      "books": 32,
+      "shared_nodes": 54994,
+      "independent_nodes": null,
+      "node_reduction_percent": null,
+      "rtl": "recovered from Vivado reports after the wrapping python process lost track post-completion; not re-verified independently of the earlier books=32 runtime_search RTL PASS in this same file",
+      "routed": {
+        "part": "xc7a200tfbg676-2",
+        "luts": 22288,
+        "target_ns": 4.0,
+        "wns_ns": -5.795,
+        "achieved_ns": 9.795,
+        "fmax_mhz": 102.09290454313425,
+        "source": "recovered directly from build-synth/centroid-multicodebook/dag-32books/{timing,slack,utilization}.rpt"
+      },
+      "note": "shared_nodes counted directly from design.sv wire declarations; independent_nodes and the reduction percentage were not recovered (they need each of the 32 real codebooks own node count, which was not logged separately, not the books=1 baseline scaled up)"
+    }
+  ],
+  "verilator": "Verilator 5.051 devel rev v5.050-194-ga3553e7be (mod)"
+}
