@@ -23,4 +23,37 @@ def ConvertCentroidLinearLutllmToHW
   ];
 }
 
+def ConvertCentroidLinearLutllmToFPGA
+    : Pass<"convert-centroid-linear-lutllm-to-fpga", "::mlir::ModuleOp"> {
+  let summary = "Lower lutnn.centroid_linear_lutllm to fpga.centroid_encode and fpga.lut_accumulate";
+  let description = [{
+    Replaces every `lutnn.centroid_linear_lutllm` op with a function of the same
+    name holding the two stages of a LUT-LLM linear layer as fpga ops: the
+    centroid search (`fpga.centroid_encode`) and the table lookup and accumulate
+    (`fpga.lut_accumulate`). No search implementation is chosen. See the file
+    header for the contract.
+  }];
+  let dependentDialects = [
+    "::mlir::fpga::FPGADialect",
+    "::mlir::func::FuncDialect",
+  ];
+}
+
 #endif // LUTNN_PASSES
+
+def ConvertTorchLutllmToFPGA
+    : Pass<"convert-torch-lutllm-to-fpga", "::mlir::ModuleOp"> {
+  let summary = "Lower a traced PyTorch LUT-LLM layer to fpga.centroid_encode and fpga.lut_accumulate";
+  let description = [{
+    Replaces every function holding a `torch.operator
+    "torch.lutnn.centroid_linear_lutllm[_i32]"` (as torch-mlir traces the
+    PyTorch custom op of lutc/torch_ops.py) and its `torch.vtensor.literal`
+    constants by a function of the same name holding the two fpga ops. The torch
+    dialect is read by name and need not be registered. See the file header for
+    the contract.
+  }];
+  let dependentDialects = [
+    "::mlir::fpga::FPGADialect",
+    "::mlir::func::FuncDialect",
+  ];
+}

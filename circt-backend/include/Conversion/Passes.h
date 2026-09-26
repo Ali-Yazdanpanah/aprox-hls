@@ -3,8 +3,9 @@
 #ifndef CONVERSION_PASSES_H
 #define CONVERSION_PASSES_H
 
-#include "Conversion/CalyxFloatUnits/CalyxFloatUnits.h"
+#include "Conversion/CalyxToHW/CalyxToHW.h"
 #include "Conversion/FPGAToCalyx/FPGAToCalyx.h"
+#include "Conversion/FPGAToHW/FPGAToHW.h"
 #include "Conversion/LinalgToFPGA/LinalgToFPGA.h"
 
 namespace mlir {

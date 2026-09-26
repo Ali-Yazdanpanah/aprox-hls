@@ -3,9 +3,9 @@
 add_mlir_library(MLIRFPGAToCalyx
   FPGAToCalyx.cpp
   CalyxBuilder.cpp
-  MatmulToCalyx.cpp
-  ElementwiseToCalyx.cpp
-  TransposeToCalyx.cpp
+  Lowerings/Matmul.cpp
+  Lowerings/Elementwise.cpp
+  Lowerings/Transpose.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${PROJECT_SOURCE_DIR}/include/Conversion

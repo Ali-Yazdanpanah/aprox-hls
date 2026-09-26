@@ -24,6 +24,7 @@
 
 #include "Conversion/Passes.h"
 #include "FPGA/FPGADialect.h"
+#include "FPGA/Transforms/Passes.h"
 #include "Lutnn/Passes.h"
 
 int main(int argc, char **argv) {
@@ -33,6 +34,7 @@ int main(int argc, char **argv) {
   mlir::registerTransformsPasses();
   mlir::lutnn::registerPasses();
   mlir::registerFPGAConversionPasses();
+  mlir::registerFPGATransformsPasses();
   mlir::registerLinalgToFPGAPipeline();
 
   // The "lutnn.centroid_linear_lutllm" spec op this project's pass matches

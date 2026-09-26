@@ -166,7 +166,7 @@ not part of this comparison.
 
 **Assumptions in OUR testbenches.** The hand-written design's operands are streamed
 (`a = A[step]`, combinational). The generated design's memories are read
-combinationally (the contract in `MatmulToCalyx.cpp`), and a write to `result` is
+combinationally (the contract in `lib/Conversion/FPGAToCalyx/Lowerings/Matmul.cpp`), and a write to `result` is
 acknowledged one cycle later (`result_done`). A memory with a different read or write
 latency would change the generated design's cycle count. The HLS testbench models
 one-cycle-read RAM, as HLS expects.

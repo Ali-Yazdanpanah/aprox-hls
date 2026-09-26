@@ -1,5 +1,5 @@
 # -*- Python -*-
-# lit configuration for the lutnn CIRCT backend's MLIR tests.
+# lit configuration for the Aequitas CIRCT backend's MLIR tests.
 #
 #   $LLVM_BIN/llvm-lit -v test/     (LLVM_BIN: bin/ of the LLVM build CIRCT uses;
 #   defaults to third_party/circt/llvm/build/bin)

@@ -123,4 +123,30 @@ def HWInstantiateFloatUnits : Pass<"hw-instantiate-float-units", "::mlir::Module
   let dependentDialects = ["::circt::hw::HWDialect"];
 }
 
+def ConvertFPGALutllmToHW : Pass<"convert-fpga-lutllm-to-hw", "::mlir::ModuleOp"> {
+  let summary = "Lower a LUT-LLM linear layer (fpga.centroid_encode + fpga.lut_accumulate) to hw/comb/seq";
+  let description = [{
+    Replaces each function holding `fpga.centroid_encode` followed by
+    `fpga.lut_accumulate` with an `hw.module` of the same name (plus its search
+    submodule). The layer is a streaming engine: one shared search, one product
+    table, and `tile_outputs` parallel accumulators, stepping through the groups
+    once per tile of outputs. See LUTLinearToHW.cpp for the contract; refused, with a
+    reason, are undecided or unsupported mappings.
+  }];
+  let dependentDialects = ["::circt::hw::HWDialect", "::circt::comb::CombDialect",
+                           "::circt::seq::SeqDialect"];
+}
+
+def ConvertFPGADaToHW : Pass<"convert-fpga-da-to-hw", "::mlir::ModuleOp"> {
+  let summary = "Lower an fpga.matmul decided as lut/da (constant weights) to hw/comb/seq";
+  let description = [{
+    Replaces each function holding a constant weight matrix and an `fpga.matmul`
+    with `impl = lut`, `lut_method = da` by an `hw.module`: a distributed-arithmetic
+    engine, bit-plane serial, with no multiplier. See DAToHW.cpp for the contract;
+    refused, with a reason, are undecided or unsupported matmuls.
+  }];
+  let dependentDialects = ["::circt::hw::HWDialect", "::circt::comb::CombDialect",
+                           "::circt::seq::SeqDialect"];
+}
+
 #endif // FPGA_CONVERSION_PASSES

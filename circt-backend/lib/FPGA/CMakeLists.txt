@@ -16,3 +16,5 @@ add_mlir_dialect_library(MLIRFPGA
   MLIRInferTypeOpInterface
   MLIRSideEffectInterfaces
   )
+
+add_subdirectory(Transforms)

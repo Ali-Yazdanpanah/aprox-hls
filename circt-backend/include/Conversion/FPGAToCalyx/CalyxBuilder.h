@@ -3,7 +3,7 @@
 // The parts of building a Calyx component that do not depend on which fpga op
 // is being converted: the component and its external-memory ports, the small
 // per-register groups (write, increment, compare), and looking up a port by
-// name. Extracted from MatmulToCalyx.cpp once a second op (elementwise) needed
+// name. Extracted from Matmul.cpp once a second op (elementwise) needed
 // the same scaffolding; kept here so transpose, batch_matmul and the rest do
 // not each re-invent it. What differs between ops -- the datapath and the
 // control tree -- stays in each op's own file.

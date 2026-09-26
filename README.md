@@ -1,4 +1,4 @@
-# lutnn-compiler
+# Aequitas
 
 A LUT-based neural-network hardware compiler. It takes a **low-bit quantized
 network** and compiles it into a **lookup-table circuit** as synthesizable

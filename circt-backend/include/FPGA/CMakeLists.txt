@@ -7,3 +7,5 @@ mlir_tablegen(FPGAEnums.cpp.inc -gen-enum-defs)
 mlir_tablegen(FPGAAttrDefs.h.inc -gen-attrdef-decls -attrdefs-dialect=fpga)
 mlir_tablegen(FPGAAttrDefs.cpp.inc -gen-attrdef-defs -attrdefs-dialect=fpga)
 add_public_tablegen_target(MLIRFPGAEnumsIncGen)
+
+add_subdirectory(Transforms)

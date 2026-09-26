@@ -18,7 +18,7 @@ class ConversionTarget;
 class RewritePatternSet;
 
 /// Adds the patterns: a func.func holding one fpga.matmul (impl = dsp) -> a
-/// calyx.component (see MatmulToCalyx.cpp).
+/// calyx.component (see Matmul.cpp).
 void populateFPGAToCalyxConversionPatterns(RewritePatternSet &patterns);
 
 /// Calyx, hw and comb are legal (what the patterns create). Every fpga
@@ -27,15 +27,15 @@ void populateFPGAToCalyxConversionPatterns(RewritePatternSet &patterns);
 /// functions without fpga operations are left alone.
 void configureFPGAToCalyxConversionTarget(ConversionTarget &target);
 
-/// The matmul patterns alone (MatmulToCalyx.cpp); populateFPGAToCalyxConversion-
+/// The matmul patterns alone (Matmul.cpp); populateFPGAToCalyxConversion-
 /// Patterns is the set the pass uses.
 void populateFPGAMatmulToCalyxPatterns(RewritePatternSet &patterns);
 
-/// The elementwise patterns alone (ElementwiseToCalyx.cpp): fpga.add / .mul
+/// The elementwise patterns alone (Elementwise.cpp): fpga.add / .mul
 /// (f32) and fpga.and (i1).
 void populateFPGAElementwiseToCalyxPatterns(RewritePatternSet &patterns);
 
-/// The transpose patterns alone (TransposeToCalyx.cpp): fpga.transpose (f32).
+/// The transpose patterns alone (Transpose.cpp): fpga.transpose (f32).
 void populateFPGATransposeToCalyxPatterns(RewritePatternSet &patterns);
 
 #define GEN_PASS_DECL_CONVERTFPGATOCALYX

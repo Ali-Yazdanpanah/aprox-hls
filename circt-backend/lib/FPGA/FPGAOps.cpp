@@ -47,8 +47,51 @@ LogicalResult MatmulOp::verify() {
   if (!dimsCompatible(rhs.getDimSize(1), res.getDimSize(1)))
     return emitOpError("result columns must equal rhs columns: rhs is ")
            << rhs << ", result is " << res;
-  return verifySameElementKind(getOperation(), lhs.getElementType(),
-                               res.getElementType());
+  if (failed(verifySameElementKind(getOperation(), lhs.getElementType(),
+                                   res.getElementType())))
+    return failure();
+
+  // The decisions of the lut family.
+  if (getLutMethod() && getImpl() != MatmulImpl::Lut)
+    return emitOpError("lut_method needs impl = lut");
+  if (getDaGroup()) {
+    if (getLutMethod() != LutMethod::Da)
+      return emitOpError("da_group needs lut_method = da");
+    if (*getDaGroup() < 1 || *getDaGroup() > 12)
+      return emitOpError("da_group must be in [1, 12], got ") << *getDaGroup();
+  }
+  if (auto planOpt = getLutllmPlan()) {
+    DictionaryAttr plan = *planOpt;
+    if (getLutMethod() != LutMethod::Lutllm)
+      return emitOpError("lutllm_plan needs lut_method = lutllm");
+    auto matrix = [&](StringRef key) -> DenseIntElementsAttr {
+      auto a = plan.getAs<DenseIntElementsAttr>(key);
+      if (!a || a.getType().getRank() != 2)
+        emitOpError("lutllm_plan needs a rank-2 integer tensor '") << key << "'";
+      return a;
+    };
+    DenseIntElementsAttr cb = matrix("activation_codebook"), wa = matrix("weight_assignment"),
+                         pr = matrix("products");
+    if (!cb || !wa || !pr)
+      return failure();
+    if (plan.size() != 3)
+      return emitOpError("lutllm_plan has exactly activation_codebook, "
+                         "weight_assignment and products");
+    int64_t ca = cb.getType().getDimSize(0), v = cb.getType().getDimSize(1);
+    int64_t n = wa.getType().getDimSize(0), g = wa.getType().getDimSize(1);
+    int64_t cw = pr.getType().getDimSize(1);
+    if (pr.getType().getDimSize(0) != ca)
+      return emitOpError("lutllm_plan products must have one row per activation centroid");
+    if (!dimsCompatible(lhs.getDimSize(1), g * v) || !dimsCompatible(rhs.getDimSize(0), g * v))
+      return emitOpError("lutllm_plan: K must equal groups * v = ") << g * v;
+    if (!dimsCompatible(res.getDimSize(1), n))
+      return emitOpError("lutllm_plan: the result has ") << res.getDimSize(1)
+             << " columns but weight_assignment has " << n << " rows";
+    for (APInt w : wa.getValues<APInt>())
+      if (w.getSExtValue() < 0 || w.getSExtValue() >= cw)
+        return emitOpError("lutllm_plan: weight_assignment entries must be in [0, cw)");
+  }
+  return success();
 }
 
 LogicalResult BatchMatmulOp::verify() {
@@ -207,3 +250,125 @@ LogicalResult SoftmaxOp::verify() {
 
 #define GET_OP_CLASSES
 #include "FPGA/FPGAOps.cpp.inc"
+
+//===----------------------------------------------------------------------===//
+// LUT-LLM: fpga.centroid_encode, fpga.lut_accumulate
+//===----------------------------------------------------------------------===//
+
+/// 2^width >= n, without overflowing for wide types.
+static bool fitsUnsigned(int64_t n, unsigned width) {
+  return width >= 63 || n <= (int64_t(1) << width);
+}
+
+LogicalResult CentroidEncodeOp::verify() {
+  auto in = cast<RankedTensorType>(getInput().getType());
+  auto out = cast<RankedTensorType>(getIndices().getType());
+  auto inElt = cast<IntegerType>(in.getElementType());
+  auto idxElt = cast<IntegerType>(out.getElementType());
+  if (in.isDynamicDim(1))
+    return emitOpError("the feature dimension K must be static: it fixes the "
+                       "number of groups and the codebooks");
+
+  auto book = dyn_cast<DenseIntElementsAttr>(getCodebook());
+  if (!book || book.getType().getRank() != 3)
+    return emitOpError("codebook must be a dense integer tensor of shape "
+                       "B x CA x V");
+  if (!book.getType().hasStaticShape())
+    return emitOpError("codebook must have a static shape");
+  if (book.getType().getElementType() != inElt)
+    return emitOpError("codebook element type ")
+           << book.getType().getElementType()
+           << " must be the input's element type " << inElt;
+  int64_t books = book.getType().getDimSize(0), ca = book.getType().getDimSize(1),
+          v = book.getType().getDimSize(2);
+  if (books < 1 || ca < 1 || v < 1)
+    return emitOpError("codebook dimensions must be at least 1");
+  int64_t k = in.getDimSize(1);
+  if (k % v != 0)
+    return emitOpError("K = ") << k << " is not a multiple of the codebook's V = " << v;
+  int64_t groups = k / v;
+
+  if (auto map = getBookOfGroup()) {
+    if ((int64_t)map->size() != groups)
+      return emitOpError("book_of_group must have one entry per group (")
+             << groups << "), has " << map->size();
+    for (int64_t b : *map)
+      if (b < 0 || b >= books)
+        return emitOpError("book_of_group entry ") << b << " is outside [0, " << books << ")";
+  } else if (books != 1 && books != groups) {
+    return emitOpError("codebook has ")
+           << books << " books: without book_of_group it must have 1 (shared) or "
+           << groups << " (one per group)";
+  }
+
+  if (!fitsUnsigned(ca, idxElt.getWidth()))
+    return emitOpError("the index type ")
+           << idxElt << " cannot represent " << ca << " centroids";
+
+  if (auto remapAttr = getLabelRemap()) {
+    auto remap = dyn_cast<DenseIntElementsAttr>(*remapAttr);
+    if (!remap || remap.getType().getRank() != 2 || !remap.getType().hasStaticShape() ||
+        remap.getType().getDimSize(0) != groups || remap.getType().getDimSize(1) != ca)
+      return emitOpError("label_remap must be a dense integer tensor of shape G x CA = ")
+             << groups << " x " << ca;
+    if (remap.getType().getElementType() != idxElt)
+      return emitOpError("label_remap element type must be the index type ") << idxElt;
+  }
+
+  if (!dimsCompatible(in.getDimSize(0), out.getDimSize(0)))
+    return emitOpError("result rows must equal input rows: input is ")
+           << in << ", result is " << out;
+  if (out.getDimSize(1) != groups)
+    return emitOpError("result must have one column per group (") << groups << "), is " << out;
+  return success();
+}
+
+LogicalResult LutAccumulateOp::verify() {
+  auto idx = cast<RankedTensorType>(getIndices().getType());
+  auto res = cast<RankedTensorType>(getResult().getType());
+  auto idxElt = cast<IntegerType>(idx.getElementType());
+  auto resElt = cast<IntegerType>(res.getElementType());
+  if (idx.isDynamicDim(1))
+    return emitOpError("the group dimension G must be static");
+  int64_t groups = idx.getDimSize(1);
+
+  auto assign = dyn_cast<DenseIntElementsAttr>(getAssignment());
+  if (!assign || assign.getType().getRank() != 2 || !assign.getType().hasStaticShape())
+    return emitOpError("assignment must be a dense integer tensor of shape N x G");
+  if (assign.getType().getDimSize(1) != groups)
+    return emitOpError("assignment has ")
+           << assign.getType().getDimSize(1) << " groups, indices have " << groups;
+  int64_t n = assign.getType().getDimSize(0);
+
+  auto prod = dyn_cast<DenseIntElementsAttr>(getProducts());
+  if (!prod || prod.getType().getRank() != 3 || !prod.getType().hasStaticShape())
+    return emitOpError("products must be a dense integer tensor of shape P x CA x CW");
+  int64_t tables = prod.getType().getDimSize(0), ca = prod.getType().getDimSize(1),
+          cw = prod.getType().getDimSize(2);
+  if (tables != 1 && tables != groups)
+    return emitOpError("products has ")
+           << tables << " tables: it must have 1 (shared) or " << groups << " (one per group)";
+  if (!fitsUnsigned(ca, idxElt.getWidth()))
+    return emitOpError("the index type ")
+           << idxElt << " cannot represent " << ca << " activation centroids";
+
+  for (APInt a : assign.getValues<APInt>())
+    if (a.getZExtValue() >= (uint64_t)cw)
+      return emitOpError("assignment entry ")
+             << a.getZExtValue() << " is outside [0, " << cw << ") weight centroids";
+
+  auto prodElt = cast<IntegerType>(prod.getType().getElementType());
+  if (resElt.getWidth() < prodElt.getWidth())
+    return emitOpError("result element type ")
+           << resElt << " must be at least as wide as the products' " << prodElt;
+  if (auto tile = getTileOutputs())
+    if (*tile < 1 || n % *tile != 0)
+      return emitOpError("tile_outputs must be a positive divisor of N = ")
+             << n << ", is " << *tile;
+  if (!dimsCompatible(idx.getDimSize(0), res.getDimSize(0)))
+    return emitOpError("result rows must equal indices rows: indices are ")
+           << idx << ", result is " << res;
+  if (!dimsCompatible(res.getDimSize(1), n))
+    return emitOpError("result columns must equal N = ") << n << ": result is " << res;
+  return success();
+}

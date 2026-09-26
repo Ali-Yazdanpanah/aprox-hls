@@ -29,6 +29,46 @@ def FPGA_MatmulImpl : I32EnumAttr<"MatmulImpl", "implementation of fpga.matmul",
 }
 def FPGA_MatmulImplAttr : EnumAttr<FPGA_Dialect, FPGA_MatmulImpl, "matmul_impl">;
 
+
+// Which member of the `lut` family builds an fpga.matmul, as decided by an
+// analysis pass. Only meaningful with impl = lut; no default.
+//   da      distributed arithmetic: a table indexed by `da_group` activation BITS
+//           holds weight subset sums; the activation bit planes are consumed
+//           serially. Exact: a reassociation of the dot product. Needs constant
+//           weights.
+//   lutllm  LUT-LLM's centroid search plus product-table lookup, from the
+//           `lutllm_plan`. NOT exact: it computes the plan's function.
+def FPGA_LutMethodDa : I32EnumAttrCase<"Da", 0, "da">;
+def FPGA_LutMethodLutllm : I32EnumAttrCase<"Lutllm", 1, "lutllm">;
+def FPGA_LutMethod : I32EnumAttr<"LutMethod", "member of the lut family of fpga.matmul",
+                                 [FPGA_LutMethodDa, FPGA_LutMethodLutllm]> {
+  let cppNamespace = "::mlir::fpga";
+  let genSpecializedAttr = 0;
+}
+def FPGA_LutMethodAttr : EnumAttr<FPGA_Dialect, FPGA_LutMethod, "lut_method">;
+
+// How the SEARCH stage of a LUT-LLM linear layer (fpga.centroid_encode) will be
+// built, as decided by an analysis pass. Like matmul_impl, no default: an
+// undecided encode is left undecided, and the fpga -> hardware lowering must
+// reject a case it cannot build.
+//   arith       runtime arithmetic search: every distance computed, a comparator
+//               tree picks the nearest (LUT-LLM's own method).
+//   dag         the whole assignment function compiled into a reduced decision
+//               DAG over the input bits, baked as combinational logic.
+//   dag_interp  the same DAG stored in memories, walked by a pipelined interpreter
+//               (one book/address pair per cycle).
+def FPGA_CentroidSearchImplArith : I32EnumAttrCase<"Arith", 0, "arith">;
+def FPGA_CentroidSearchImplDag : I32EnumAttrCase<"Dag", 1, "dag">;
+def FPGA_CentroidSearchImplDagInterp : I32EnumAttrCase<"DagInterp", 2, "dag_interp">;
+def FPGA_CentroidSearchImpl : I32EnumAttr<"CentroidSearchImpl",
+    "implementation of fpga.centroid_encode",
+    [FPGA_CentroidSearchImplArith, FPGA_CentroidSearchImplDag,
+     FPGA_CentroidSearchImplDagInterp]> {
+  let cppNamespace = "::mlir::fpga";
+  let genSpecializedAttr = 0;
+}
+def FPGA_CentroidSearchImplAttr : EnumAttr<FPGA_Dialect, FPGA_CentroidSearchImpl, "centroid_search_impl">;
+
 // Matmul/matvec take floats or signless integers (integers = fixed point, the
 // accumulator being the result type). Softmax and GELU are only defined here
 // for floats: they are transcendental, and an integer version has no meaning
@@ -36,6 +76,7 @@ def FPGA_MatmulImplAttr : EnumAttr<FPGA_Dialect, FPGA_MatmulImpl, "matmul_impl">
 def FPGA_Matrix : TensorRankOf<[AnyFloat, AnySignlessInteger], [2]>;
 def FPGA_Vector : TensorRankOf<[AnyFloat, AnySignlessInteger], [1]>;
 def FPGA_BatchMatrix : TensorRankOf<[AnyFloat, AnySignlessInteger], [3]>;
+def FPGA_IntMatrix : TensorRankOf<[AnySignlessInteger], [2]>;
 def FPGA_FloatTensor : RankedTensorOf<[AnyFloat]>;
 def FPGA_FloatVector : TensorRankOf<[AnyFloat], [1]>;
 // Integer tensors of any rank (i1 is the boolean type) and boolean tensors.
@@ -70,14 +111,29 @@ def FPGA_MatmulOp : FPGA_Op<"matmul", [Pure, AllElementTypesMatch<["lhs", "rhs"]
     ```mlir
     %c = fpga.matmul %a, %b {impl = #fpga<matmul_impl dsp>} : (tensor<128x312xf32>, tensor<312x312xf32>) -> tensor<128x312xf32>
     ```
+
+    With `impl = lut`, `lut_method` picks the member of the family (see
+    `lut_method`); it is a decision like `impl`, and is never assumed.
+    `da_group` (with `da`) is the number of activation bits addressing one table.
+    `lutllm_plan` (with `lutllm`) is a dictionary of integer tensors,
+    `activation_codebook` (CA x V), `weight_assignment` (N x G) and `products`
+    (CA x CW), with K = G * V. It is the license for a LOSSY rewrite: what a
+    lowering of a `lutllm` matmul computes is the function the plan defines, which
+    only approximates `lhs * rhs`. The compiler never invents a plan; it is
+    produced from calibration data outside.
   }];
   let arguments = (ins FPGA_Matrix:$lhs, FPGA_Matrix:$rhs,
-                       OptionalAttr<FPGA_MatmulImplAttr>:$impl);
+                       OptionalAttr<FPGA_MatmulImplAttr>:$impl,
+                       OptionalAttr<FPGA_LutMethodAttr>:$lut_method,
+                       OptionalAttr<I64Attr>:$da_group,
+                       OptionalAttr<DictionaryAttr>:$lutllm_plan);
   // Creating a matmul does not decide its implementation: a later analysis pass
   // does. This builder leaves `impl` unset.
   let builders = [
     OpBuilder<(ins "Type":$result, "Value":$lhs, "Value":$rhs), [{
-      build($_builder, $_state, result, lhs, rhs, /*impl=*/MatmulImplAttr());
+      build($_builder, $_state, result, lhs, rhs, /*impl=*/MatmulImplAttr(),
+            /*lut_method=*/LutMethodAttr(), /*da_group=*/IntegerAttr(),
+            /*lutllm_plan=*/DictionaryAttr());
     }]>
   ];
   let results = (outs FPGA_Matrix:$result);
@@ -193,6 +249,89 @@ def FPGA_MaskOp : FPGA_Op<"mask", [Pure, AllTypesMatch<["input", "result"]>]> {
   let arguments = (ins FPGA_FloatTensor:$input, FPGA_BoolTensor:$keep, F32Attr:$fill);
   let results = (outs FPGA_FloatTensor:$result);
   let assemblyFormat = "$input `,` $keep attr-dict `:` functional-type(operands, results)";
+  let hasVerifier = 1;
+}
+
+def FPGA_CentroidEncodeOp : FPGA_Op<"centroid_encode", [Pure]> {
+  let summary = "Nearest-centroid index of each group of an integer row (LUT-LLM's search)";
+  let description = [{
+    The search stage of a LUT-LLM linear layer. Each row of `input` (`M x K`, signed
+    integers) is cut into `G = K / V` groups of `V` consecutive elements, and every
+    group is replaced by the index of its nearest centroid:
+
+    ```
+    indices[m, g] = argmin over c in [0, CA) of  max over v in [0, V) of
+                    | input[m, g*V + v] - codebook[book(g), c, v] |
+    ```
+
+    The distance is L-infinity, computed exactly (no overflow); the LOWEST index wins
+    ties. The result is `M x G`; its element type is an unsigned index, and must be
+    wide enough for `CA` (and for every `label_remap` value).
+
+    `codebook` is `B x CA x V`, of the input's element type, with values in its signed
+    range. `book(g)` is `g` if `B == G`, `0` if `B == 1`, and `book_of_group[g]`
+    otherwise, in which case `book_of_group` (length `G`, values in `[0, B)`) is
+    required.
+
+    `label_remap` (`G x CA`, values in the index range) is the CLUSTERING device: when
+    present, the index found in book(g) is replaced by `label_remap[g, index]`, so a
+    representative book can stand in for several logical groups whose own labels
+    differ. With it, this op computes the function its attributes define, exactly;
+    that function is only an approximation of the un-clustered encode it replaced,
+    and producing it is a lossy rewrite that a pass must be asked for explicitly.
+
+    `impl` (optional, never assumed) says how the search is built; see
+    `centroid_search_impl`.
+
+    ```mlir
+    %i = fpga.centroid_encode %x {codebook = dense<...> : tensor<156x64x2xi8>}
+        : (tensor<64x312xi8>) -> tensor<64x156xi8>
+    ```
+  }];
+  let arguments = (ins FPGA_IntMatrix:$input, ElementsAttr:$codebook,
+                       OptionalAttr<DenseI64ArrayAttr>:$book_of_group,
+                       OptionalAttr<ElementsAttr>:$label_remap,
+                       OptionalAttr<FPGA_CentroidSearchImplAttr>:$impl);
+  let results = (outs FPGA_IntMatrix:$indices);
+  let assemblyFormat = "$input attr-dict `:` functional-type(operands, results)";
+  let hasVerifier = 1;
+}
+
+def FPGA_LutAccumulateOp : FPGA_Op<"lut_accumulate", [Pure]> {
+  let summary = "Table lookup and accumulate of a LUT-LLM linear layer";
+  let description = [{
+    The lookup stage. `indices` (`M x G`, from `fpga.centroid_encode`) select, for
+    every group, a row of a precomputed product table, and the rows are summed per
+    output feature:
+
+    ```
+    result[m, n] = sum over g of  sext( products[pt(g), indices[m, g], assignment[n, g]] )
+    ```
+
+    `assignment` is `N x G`: for output feature `n` and group `g`, which of the `CW`
+    weight centroids it uses (values in `[0, CW)`). `products` is `P x CA x CW`, the
+    integer products of an activation centroid and a weight centroid; `pt(g)` is `g`
+    if `P == G` and `0` if `P == 1`. Indices are unsigned. The products are
+    sign-extended to the result type and summed modulo 2^R, like `fpga.matmul`'s
+    integer accumulator.
+
+    `tile_outputs` (optional, never assumed) is a MAPPING decision, not part of the
+    meaning: how many output features are computed in parallel. The engine streams
+    the groups once per tile of that many outputs, so the layer takes `N / tile_outputs`
+    passes of `G` steps. It must divide `N`. Without it, the mapping is undecided and
+    the fpga -> hardware lowering refuses the op.
+
+    ```mlir
+    %y = fpga.lut_accumulate %i {assignment = dense<...> : tensor<312x156xi8>,
+                                 products = dense<...> : tensor<1x64x16xi16>}
+        : (tensor<64x156xi8>) -> tensor<64x312xi32>
+    ```
+  }];
+  let arguments = (ins FPGA_IntMatrix:$indices, ElementsAttr:$assignment,
+                       ElementsAttr:$products,
+                       OptionalAttr<I64Attr>:$tile_outputs);
+  let results = (outs FPGA_IntMatrix:$result);
+  let assemblyFormat = "$indices attr-dict `:` functional-type(operands, results)";
   let hasVerifier = 1;
 }
 

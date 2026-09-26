@@ -1,4 +1,4 @@
-# lutnn-compiler — Project Brief
+# Aequitas — Project Brief
 
 A source document summarising the project's purpose, architecture, measurements,
 negative results, and open questions. Self-contained: no repository access needed.
@@ -9,7 +9,7 @@ Last updated: 30 August 2026.
 
 ## 1. What the project is
 
-`lutnn-compiler` is a domain-specific compiler that turns low-bit and LUT-based neural
+`Aequitas` is a domain-specific compiler that turns low-bit and LUT-based neural
 networks into verified FPGA RTL. Trained, quantized networks go in as MLIR; synthesizable
 SystemVerilog comes out, proven bit-exact against a software golden model and measured on
 a real part.

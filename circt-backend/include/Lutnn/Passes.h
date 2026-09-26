@@ -16,6 +16,12 @@ class CombDialect;
 } // namespace circt
 
 namespace mlir {
+namespace fpga {
+class FPGADialect;
+}
+namespace func {
+class FuncDialect;
+}
 namespace lutnn {
 
 #define GEN_PASS_DECL

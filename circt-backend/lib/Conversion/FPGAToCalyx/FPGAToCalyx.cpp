@@ -1,7 +1,7 @@
 //===- FPGAToCalyx.cpp - the pass convert-fpga-to-calyx ------------------===//
 //
 // The pass. It owns no rewriting logic: it applies the conversion patterns
-// (MatmulToCalyx.cpp) against the target below as one FULL conversion, and
+// (Matmul.cpp) against the target below as one FULL conversion, and
 // labels the Calyx entry point.
 //
 // PASS CONTRACT

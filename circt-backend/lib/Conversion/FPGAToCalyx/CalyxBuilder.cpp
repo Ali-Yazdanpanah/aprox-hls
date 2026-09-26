@@ -1,5 +1,5 @@
 //===- CalyxBuilder.cpp ---------------------------------------------------===//
-// See CalyxBuilder.h. Code motion out of MatmulToCalyx.cpp, verified against
+// See CalyxBuilder.h. Code motion out of Matmul.cpp, verified against
 // it by the lit suite and the byte-for-byte TinyBERT check. One textual
 // difference: matmul used to share one `true`/`0` constant across every
 // group; each helper here creates its own instead. `--canonicalize`, which

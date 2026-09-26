@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20.0)
-project(lutnn_hw LANGUAGES CXX C)
+project(Aequitas LANGUAGES CXX C)
 
 # Real C++ MLIR/CIRCT pass: lowers a `lutnn.centroid_linear_lutllm` spec op
 # (shape params + baked codebook/weight_assignment/products data) directly
