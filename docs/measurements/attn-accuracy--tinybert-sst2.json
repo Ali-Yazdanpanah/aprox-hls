@@ -1,0 +1,87 @@
+{
+  "fp32_correct": 774,
+  "total": 872,
+  "results": [
+    {
+      "config": "qk8",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "flips": 2,
+      "mcnemar_p": 0.5
+    },
+    {
+      "config": "qk6",
+      "correct": 768,
+      "accuracy": 0.8807339449541285,
+      "flips": 12,
+      "mcnemar_p": 0.14599609375
+    },
+    {
+      "config": "v8+u8",
+      "correct": 775,
+      "accuracy": 0.8887614678899083,
+      "flips": 1,
+      "mcnemar_p": 1.0
+    },
+    {
+      "config": "v8+log4",
+      "correct": 775,
+      "accuracy": 0.8887614678899083,
+      "flips": 9,
+      "mcnemar_p": 1.0
+    },
+    {
+      "config": "v8+u12",
+      "correct": 775,
+      "accuracy": 0.8887614678899083,
+      "flips": 1,
+      "mcnemar_p": 1.0
+    },
+    {
+      "config": "int8 (all)",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 2,
+      "mcnemar_p": 1.0
+    },
+    {
+      "config": "int8 + log4 P",
+      "correct": 775,
+      "accuracy": 0.8887614678899083,
+      "flips": 11,
+      "mcnemar_p": 1.0
+    },
+    {
+      "config": "top-4 (4-bit predictor)",
+      "keep": 4,
+      "correct": 769,
+      "accuracy": 0.8818807339449541,
+      "flips": 37,
+      "mcnemar_p": 0.5113757815852296
+    },
+    {
+      "config": "top-8 (4-bit predictor)",
+      "keep": 8,
+      "correct": 775,
+      "accuracy": 0.8887614678899083,
+      "flips": 17,
+      "mcnemar_p": 1.0
+    },
+    {
+      "config": "top-16 (4-bit predictor)",
+      "keep": 16,
+      "correct": 770,
+      "accuracy": 0.8830275229357798,
+      "flips": 12,
+      "mcnemar_p": 0.3876953125
+    },
+    {
+      "config": "top-32 (4-bit predictor)",
+      "keep": 32,
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "flips": 4,
+      "mcnemar_p": 0.625
+    }
+  ]
+}
