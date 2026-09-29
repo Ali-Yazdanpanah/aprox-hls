@@ -1,0 +1,10 @@
+{
+  "correct": 769,
+  "accuracy": 0.8818807339449541,
+  "flips": 13,
+  "mcnemar_p": 0.266845703125,
+  "fp32_correct": 774,
+  "total": 872,
+  "seconds": 27.298399209976196,
+  "plan": "docs\\plans\\tinybert-sst2-int8.json"
+}

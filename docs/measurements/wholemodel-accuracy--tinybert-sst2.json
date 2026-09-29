@@ -1,0 +1,167 @@
+{
+  "description": "Whole-model SST-2 accuracy with the chosen integer designs for every operation active together.",
+  "fp32_correct": 774,
+  "total": 872,
+  "results": [
+    {
+      "config": "1 attention matmuls INT8 (exact softmax, 8-bit P)",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 2,
+      "mcnemar_p": 1.0,
+      "delta_pp": 0.0
+    },
+    {
+      "config": "2 + softmax candidate A (log m=4, 12-bit P)",
+      "correct": 776,
+      "accuracy": 0.8899082568807339,
+      "flips": 2,
+      "mcnemar_p": 0.5,
+      "delta_pp": 0.22935779816513763
+    },
+    {
+      "config": "3 + LayerNorm 256-entry table",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "flips": 2,
+      "mcnemar_p": 0.5,
+      "delta_pp": -0.22935779816513763
+    },
+    {
+      "config": "4 + GELU 256-entry h table",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "flips": 6,
+      "mcnemar_p": 0.6875,
+      "delta_pp": -0.22935779816513763
+    },
+    {
+      "config": "5a + encoder Linears INT8 (all nonlinear + matmuls integer)",
+      "correct": 765,
+      "accuracy": 0.8772935779816514,
+      "flips": 33,
+      "mcnemar_p": 0.16275565745308995,
+      "delta_pp": -1.0321100917431192
+    },
+    {
+      "config": "5b + encoder Linears centroid (LUT-DAG) instead of INT8",
+      "correct": 767,
+      "accuracy": 0.8795871559633027,
+      "flips": 41,
+      "mcnemar_p": 0.34888887944907765,
+      "delta_pp": -0.8027522935779816
+    },
+    {
+      "config": "encoder Linears INT8 alone",
+      "correct": 755,
+      "accuracy": 0.8658256880733946,
+      "flips": 41,
+      "mcnemar_p": 0.00432400493446039,
+      "delta_pp": -2.1788990825688073
+    },
+    {
+      "config": "encoder Linears centroid alone",
+      "correct": 769,
+      "accuracy": 0.8818807339449541,
+      "flips": 37,
+      "mcnemar_p": 0.5113757815852296,
+      "delta_pp": -0.573394495412844
+    },
+    {
+      "config": "fast set: b2 softmax + log2 P + LN table 256 + GELU 10-bit ROM + INT8 Linears",
+      "correct": 763,
+      "accuracy": 0.875,
+      "flips": 35,
+      "mcnemar_p": 0.0895310789346695,
+      "delta_pp": -1.261467889908257
+    },
+    {
+      "config": "stress set: + QK INT6, LN table 16, GELU 8-bit ROM",
+      "correct": 755,
+      "accuracy": 0.8658256880733946,
+      "flips": 45,
+      "mcnemar_p": 0.00660882284228137,
+      "delta_pp": -2.1788990825688073
+    }
+  ],
+  "int8_linear_by_module": [
+    {
+      "module": "query",
+      "act_ranges": [
+        16.0,
+        32.0,
+        32.0,
+        16.0
+      ],
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "flips": 4,
+      "mcnemar_p": 0.625
+    },
+    {
+      "module": "key",
+      "act_ranges": [
+        16.0,
+        32.0,
+        32.0,
+        16.0
+      ],
+      "correct": 770,
+      "accuracy": 0.8830275229357798,
+      "flips": 12,
+      "mcnemar_p": 0.3876953125
+    },
+    {
+      "module": "value",
+      "act_ranges": [
+        16.0,
+        32.0,
+        32.0,
+        16.0
+      ],
+      "correct": 767,
+      "accuracy": 0.8795871559633027,
+      "flips": 11,
+      "mcnemar_p": 0.0654296875
+    },
+    {
+      "module": "attention.output.dense",
+      "act_ranges": [
+        8.0,
+        8.0,
+        16.0,
+        8.0
+      ],
+      "correct": 771,
+      "accuracy": 0.8841743119266054,
+      "flips": 3,
+      "mcnemar_p": 0.25
+    },
+    {
+      "module": "intermediate.dense",
+      "act_ranges": [
+        64.0,
+        64.0,
+        32.0,
+        8.0
+      ],
+      "correct": 768,
+      "accuracy": 0.8807339449541285,
+      "flips": 12,
+      "mcnemar_p": 0.14599609375
+    },
+    {
+      "module": "output.dense",
+      "act_ranges": [
+        128.0,
+        16.0,
+        8.0,
+        8.0
+      ],
+      "correct": 768,
+      "accuracy": 0.8807339449541285,
+      "flips": 28,
+      "mcnemar_p": 0.34492845088243484
+    }
+  ]
+}
