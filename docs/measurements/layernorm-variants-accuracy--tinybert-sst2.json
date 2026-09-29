@@ -1,0 +1,138 @@
+{
+  "fp32_correct": 774,
+  "total": 872,
+  "input_ranges": [
+    1.0,
+    16.0,
+    8192.0,
+    32.0,
+    64.0,
+    32.0,
+    32.0,
+    32.0,
+    16.0
+  ],
+  "output_ranges": [
+    16.0,
+    64.0,
+    32.0,
+    64.0,
+    32.0,
+    32.0,
+    16.0,
+    8.0,
+    4.0
+  ],
+  "results": [
+    {
+      "config": "u20/exact/exact",
+      "rsqrt": "exact",
+      "input": "u20",
+      "stats": "exact",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 2,
+      "mcnemar_p": 1.0
+    },
+    {
+      "config": "u20/exact/nr6x1",
+      "rsqrt": "nr6x1",
+      "input": "u20",
+      "stats": "exact",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "flips": 4,
+      "mcnemar_p": 0.625
+    },
+    {
+      "config": "u20/exact/nr4x1",
+      "rsqrt": "nr4x1",
+      "input": "u20",
+      "stats": "exact",
+      "correct": 773,
+      "accuracy": 0.8864678899082569,
+      "flips": 1,
+      "mcnemar_p": 1.0
+    },
+    {
+      "config": "u20/exact/nr4x2",
+      "rsqrt": "nr4x2",
+      "input": "u20",
+      "stats": "exact",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 2,
+      "mcnemar_p": 1.0
+    },
+    {
+      "config": "u20/exact/lut8",
+      "rsqrt": "lut8",
+      "input": "u20",
+      "stats": "exact",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "flips": 2,
+      "mcnemar_p": 0.5
+    },
+    {
+      "config": "u20/exact/lut6",
+      "rsqrt": "lut6",
+      "input": "u20",
+      "stats": "exact",
+      "correct": 771,
+      "accuracy": 0.8841743119266054,
+      "flips": 5,
+      "mcnemar_p": 0.375
+    },
+    {
+      "config": "u20/exact/lut4",
+      "rsqrt": "lut4",
+      "input": "u20",
+      "stats": "exact",
+      "correct": 771,
+      "accuracy": 0.8841743119266054,
+      "flips": 15,
+      "mcnemar_p": 0.60723876953125
+    },
+    {
+      "config": "u20/exact/magic",
+      "rsqrt": "magic",
+      "input": "u20",
+      "stats": "exact",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "flips": 2,
+      "mcnemar_p": 0.5
+    },
+    {
+      "config": "ptf8/exact/exact",
+      "rsqrt": "exact",
+      "input": "ptf8",
+      "stats": "exact",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "flips": 4,
+      "mcnemar_p": 0.625
+    },
+    {
+      "config": "ptf8/exact/nr6x1",
+      "rsqrt": "nr6x1",
+      "input": "ptf8",
+      "stats": "exact",
+      "correct": 773,
+      "accuracy": 0.8864678899082569,
+      "flips": 5,
+      "mcnemar_p": 1.0
+    },
+    {
+      "config": "ptf8/sole/nr6x1",
+      "rsqrt": "nr6x1",
+      "input": "ptf8",
+      "stats": "sole",
+      "correct": 775,
+      "accuracy": 0.8887614678899083,
+      "flips": 25,
+      "mcnemar_p": 1.0
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "description": "LUT-LLM softmax (github.com/LUT-FPGA/LUT-LLM @ 9ee2259, gqa/gqa.h:482-555) ported TAPA->hls::stream, Vivado HLS 2019.1 at 3.33 ns (their target), then Vivado 2019.1 OOC P&R at 2.5 ns with zero I/O delay (same as softmax-hw-variants). Row latency = C/RTL cosim cycles for one decode-mode row of 64 elements x achieved period. Percentages use the same device capacities as softmax-hw-variants.",
+  "part": "xc7a200tfbg676-2",
+  "results": [
+    {
+      "config": "native16",
+      "luts": 6560,
+      "lut_memory": 121,
+      "flip_flops": 11756,
+      "dsps": 72,
+      "bram": 16,
+      "wns_ns": -2.416465997695923,
+      "achieved_ns": 4.916465997695923,
+      "fmax_mhz": 203.3981320055188,
+      "row64_cycles": 189,
+      "row64_ns": 929.2120735645294,
+      "pct": {
+        "luts": 4.8736998514115895,
+        "flip_flops": 4.367013372956909,
+        "dsps": 9.72972972972973,
+        "bram": 4.383561643835616
+      }
+    },
+    {
+      "config": "lanes16_n64",
+      "luts": 6559,
+      "lut_memory": 120,
+      "flip_flops": 11758,
+      "dsps": 72,
+      "bram": 16,
+      "wns_ns": -2.4676942825317383,
+      "achieved_ns": 4.967694282531738,
+      "fmax_mhz": 201.30063227046242,
+      "row64_cycles": 189,
+      "row64_ns": 938.8942193984985,
+      "pct": {
+        "luts": 4.872956909361069,
+        "flip_flops": 4.367756315007429,
+        "dsps": 9.72972972972973,
+        "bram": 4.383561643835616
+      }
+    },
+    {
+      "config": "lane1_n64",
+      "luts": 2191,
+      "lut_memory": 76,
+      "flip_flops": 3852,
+      "dsps": 13,
+      "bram": 1,
+      "wns_ns": -2.3804609775543213,
+      "achieved_ns": 4.880460977554321,
+      "fmax_mhz": 204.89867752228525,
+      "row64_cycles": 853,
+      "row64_ns": 4163.033213853836,
+      "pct": {
+        "luts": 1.6277860326894502,
+        "flip_flops": 1.4309063893016345,
+        "dsps": 1.7567567567567568,
+        "bram": 0.273972602739726
+      }
+    }
+  ]
+}

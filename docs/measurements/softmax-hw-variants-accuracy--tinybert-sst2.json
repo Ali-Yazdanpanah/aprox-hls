@@ -1,0 +1,117 @@
+{
+  "description": "TinyBERT SST-2 with the bit-exact integer model of each hardware softmax variant in every attention layer; rest of the model FP32. t quantized to 1/256 (12 bits), e/p U1.16.",
+  "model_id": "Vishnou/TinyBERT_SST2",
+  "model_revision": "5aa94d561e626f70a4380e2a51c786e64f3acad7",
+  "results": [
+    {
+      "variant": "fp32_softmax",
+      "correct": 774,
+      "accuracy": 0.8876146788990825
+    },
+    {
+      "variant": "exact_div",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "prediction_flips_vs_fp32": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "variant": "exact_recip",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "prediction_flips_vs_fp32": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "variant": "shift_floor",
+      "correct": 759,
+      "accuracy": 0.8704128440366973,
+      "prediction_flips_vs_fp32": 39,
+      "mcnemar_p": 0.023702702470473014
+    },
+    {
+      "variant": "shift_round",
+      "correct": 775,
+      "accuracy": 0.8887614678899083,
+      "prediction_flips_vs_fp32": 9,
+      "mcnemar_p": 1.0
+    },
+    {
+      "variant": "shift_lut2",
+      "correct": 770,
+      "accuracy": 0.8830275229357798,
+      "prediction_flips_vs_fp32": 4,
+      "mcnemar_p": 0.125
+    },
+    {
+      "variant": "shift_lut4",
+      "correct": 773,
+      "accuracy": 0.8864678899082569,
+      "prediction_flips_vs_fp32": 1,
+      "mcnemar_p": 1.0
+    },
+    {
+      "variant": "shift_lut6",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "prediction_flips_vs_fp32": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "variant": "log_mitchell",
+      "correct": 769,
+      "accuracy": 0.8818807339449541,
+      "prediction_flips_vs_fp32": 11,
+      "mcnemar_p": 0.2265625
+    },
+    {
+      "variant": "log_lut2",
+      "correct": 770,
+      "accuracy": 0.8830275229357798,
+      "prediction_flips_vs_fp32": 4,
+      "mcnemar_p": 0.125
+    },
+    {
+      "variant": "log_lut4",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "prediction_flips_vs_fp32": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "variant": "log_lut6",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "prediction_flips_vs_fp32": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "variant": "b2exp_mitchell",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "prediction_flips_vs_fp32": 2,
+      "mcnemar_p": 0.5
+    },
+    {
+      "variant": "b2exp_lut2+shift_lut2",
+      "correct": 769,
+      "accuracy": 0.8818807339449541,
+      "prediction_flips_vs_fp32": 7,
+      "mcnemar_p": 0.125
+    },
+    {
+      "variant": "b2exp_lut4+shift_lut4",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "prediction_flips_vs_fp32": 2,
+      "mcnemar_p": 0.5
+    },
+    {
+      "variant": "b2exp_lut6+shift_lut6",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "prediction_flips_vs_fp32": 0,
+      "mcnemar_p": 1.0
+    }
+  ]
+}

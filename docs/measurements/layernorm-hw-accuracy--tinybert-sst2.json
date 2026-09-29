@@ -1,0 +1,76 @@
+{
+  "fp32_correct": 774,
+  "total": 872,
+  "results": [
+    {
+      "design": "tp_exact",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 2,
+      "mcnemar_p": 1.0
+    },
+    {
+      "design": "exact",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 2,
+      "mcnemar_p": 1.0
+    },
+    {
+      "design": "lut4",
+      "correct": 775,
+      "accuracy": 0.8887614678899083,
+      "flips": 23,
+      "mcnemar_p": 1.0
+    },
+    {
+      "design": "lut6",
+      "correct": 769,
+      "accuracy": 0.8818807339449541,
+      "flips": 7,
+      "mcnemar_p": 0.125
+    },
+    {
+      "design": "lut8",
+      "correct": 773,
+      "accuracy": 0.8864678899082569,
+      "flips": 1,
+      "mcnemar_p": 1.0
+    },
+    {
+      "design": "nr4x1",
+      "correct": 773,
+      "accuracy": 0.8864678899082569,
+      "flips": 1,
+      "mcnemar_p": 1.0
+    },
+    {
+      "design": "nr6x1",
+      "correct": 772,
+      "accuracy": 0.8853211009174312,
+      "flips": 2,
+      "mcnemar_p": 0.5
+    },
+    {
+      "design": "nr4x2",
+      "correct": 773,
+      "accuracy": 0.8864678899082569,
+      "flips": 3,
+      "mcnemar_p": 1.0
+    },
+    {
+      "design": "ptf_nr4x1",
+      "correct": 771,
+      "accuracy": 0.8841743119266054,
+      "flips": 5,
+      "mcnemar_p": 0.375
+    },
+    {
+      "design": "sole_nr4x1",
+      "correct": 775,
+      "accuracy": 0.8887614678899083,
+      "flips": 25,
+      "mcnemar_p": 1.0
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "fp32_correct": 774,
+  "total": 872,
+  "results": [
+    {
+      "variant": "deferred_recip",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "prediction_flips_vs_fp32": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "variant": "deferred_slut4",
+      "correct": 773,
+      "accuracy": 0.8864678899082569,
+      "prediction_flips_vs_fp32": 1,
+      "mcnemar_p": 1.0
+    },
+    {
+      "variant": "online_loglut4",
+      "correct": 773,
+      "accuracy": 0.8864678899082569,
+      "prediction_flips_vs_fp32": 1,
+      "mcnemar_p": 1.0
+    },
+    {
+      "variant": "log2p4",
+      "correct": 776,
+      "accuracy": 0.8899082568807339,
+      "prediction_flips_vs_fp32": 4,
+      "mcnemar_p": 0.625
+    }
+  ]
+}

@@ -1,0 +1,220 @@
+{
+  "description": "8/16-lane softmax. rowpar: lanes share a row (adder tree, one setup, L normalizers); repl: independent single-lane units each with a sum accumulator. Vivado 2019.1 OOC, 2.5 ns target. row64 = exp pass + tree + accumulate + setup + normalize pass (deferred: 26 outputs) for one 64-element row, max supplied by the QK^T producer.",
+  "part": "xc7a200tfbg676-2",
+  "results": [
+    {
+      "design": "rowpar_log8",
+      "lanes": 8,
+      "luts": 575,
+      "lut_memory": 3,
+      "flip_flops": 487,
+      "dsps": 0,
+      "bram": 8,
+      "wns_ns": -1.095,
+      "achieved_ns": 3.5949999999999998,
+      "fmax_mhz": 278.1641168289291,
+      "latency": {
+        "exp": 2,
+        "tree": 3,
+        "setup": 2,
+        "norm": 3
+      },
+      "row64_cycles": 28,
+      "row64_ns": 100.66,
+      "pct": {
+        "luts": 0.42719167904903416,
+        "flip_flops": 0.18090638930163447,
+        "dsps": 0.0,
+        "bram": 2.191780821917808,
+        "lut_memory": 0.006493506493506494
+      }
+    },
+    {
+      "design": "rowpar_log16",
+      "lanes": 16,
+      "luts": 1107,
+      "lut_memory": 3,
+      "flip_flops": 934,
+      "dsps": 0,
+      "bram": 16,
+      "wns_ns": -1.054,
+      "achieved_ns": 3.5540000000000003,
+      "fmax_mhz": 281.37310073157005,
+      "latency": {
+        "exp": 2,
+        "tree": 4,
+        "setup": 2,
+        "norm": 3
+      },
+      "row64_cycles": 21,
+      "row64_ns": 74.634,
+      "pct": {
+        "luts": 0.8224368499257058,
+        "flip_flops": 0.34695393759286774,
+        "dsps": 0.0,
+        "bram": 4.383561643835616,
+        "lut_memory": 0.006493506493506494
+      }
+    },
+    {
+      "design": "rowpar_dfr8",
+      "lanes": 8,
+      "luts": 208,
+      "lut_memory": 3,
+      "flip_flops": 493,
+      "dsps": 16,
+      "bram": 8,
+      "wns_ns": -1.131,
+      "achieved_ns": 3.6310000000000002,
+      "fmax_mhz": 275.40622418066647,
+      "latency": {
+        "exp": 2,
+        "tree": 3,
+        "setup": 25,
+        "norm": 4
+      },
+      "row64_cycles": 48,
+      "row64_ns": 174.288,
+      "pct": {
+        "luts": 0.15453194650817237,
+        "flip_flops": 0.18313521545319464,
+        "dsps": 2.1621621621621623,
+        "bram": 2.191780821917808,
+        "lut_memory": 0.006493506493506494
+      }
+    },
+    {
+      "design": "rowpar_dfr16",
+      "lanes": 16,
+      "luts": 351,
+      "lut_memory": 3,
+      "flip_flops": 951,
+      "dsps": 32,
+      "bram": 16,
+      "wns_ns": -1.121,
+      "achieved_ns": 3.621,
+      "fmax_mhz": 276.16680475006905,
+      "latency": {
+        "exp": 2,
+        "tree": 4,
+        "setup": 25,
+        "norm": 4
+      },
+      "row64_cycles": 43,
+      "row64_ns": 155.703,
+      "pct": {
+        "luts": 0.2607726597325409,
+        "flip_flops": 0.3532689450222883,
+        "dsps": 4.324324324324325,
+        "bram": 4.383561643835616,
+        "lut_memory": 0.006493506493506494
+      }
+    },
+    {
+      "design": "rowpar_b28",
+      "lanes": 8,
+      "luts": 826,
+      "lut_memory": 3,
+      "flip_flops": 912,
+      "dsps": 8,
+      "bram": 0,
+      "wns_ns": -1.705,
+      "achieved_ns": 4.205,
+      "fmax_mhz": 237.81212841854935,
+      "latency": {
+        "exp": 2,
+        "tree": 3,
+        "setup": 2,
+        "norm": 4
+      },
+      "row64_cycles": 29,
+      "row64_ns": 121.94500000000001,
+      "pct": {
+        "luts": 0.6136701337295691,
+        "flip_flops": 0.3387815750371471,
+        "dsps": 1.0810810810810811,
+        "bram": 0.0,
+        "lut_memory": 0.006493506493506494
+      }
+    },
+    {
+      "design": "rowpar_b216",
+      "lanes": 16,
+      "luts": 1598,
+      "lut_memory": 3,
+      "flip_flops": 1791,
+      "dsps": 16,
+      "bram": 0,
+      "wns_ns": -1.927,
+      "achieved_ns": 4.427,
+      "fmax_mhz": 225.886604924328,
+      "latency": {
+        "exp": 2,
+        "tree": 4,
+        "setup": 2,
+        "norm": 4
+      },
+      "row64_cycles": 22,
+      "row64_ns": 97.39399999999999,
+      "pct": {
+        "luts": 1.187221396731055,
+        "flip_flops": 0.6653046062407132,
+        "dsps": 2.1621621621621623,
+        "bram": 0.0,
+        "lut_memory": 0.006493506493506494
+      }
+    },
+    {
+      "design": "repl_b28",
+      "lanes": 8,
+      "luts": 1190,
+      "lut_memory": 0,
+      "flip_flops": 1192,
+      "dsps": 8,
+      "bram": 0,
+      "wns_ns": -1.337,
+      "achieved_ns": 3.8369999999999997,
+      "fmax_mhz": 260.62027625749283,
+      "latency": {
+        "exp": 2,
+        "setup": 2,
+        "norm": 4
+      },
+      "row64_cycles": 137,
+      "row64_ns": 525.669,
+      "pct": {
+        "luts": 0.8841010401188707,
+        "flip_flops": 0.4427934621099554,
+        "dsps": 1.0810810810810811,
+        "bram": 0.0,
+        "lut_memory": 0.0
+      }
+    },
+    {
+      "design": "repl_b216",
+      "lanes": 16,
+      "luts": 2354,
+      "lut_memory": 0,
+      "flip_flops": 2554,
+      "dsps": 16,
+      "bram": 0,
+      "wns_ns": -1.708,
+      "achieved_ns": 4.208,
+      "fmax_mhz": 237.6425855513308,
+      "latency": {
+        "exp": 2,
+        "setup": 2,
+        "norm": 4
+      },
+      "row64_cycles": 137,
+      "row64_ns": 576.496,
+      "pct": {
+        "luts": 1.74888558692422,
+        "flip_flops": 0.9487369985141159,
+        "dsps": 2.1621621621621623,
+        "bram": 0.0,
+        "lut_memory": 0.0
+      }
+    }
+  ]
+}

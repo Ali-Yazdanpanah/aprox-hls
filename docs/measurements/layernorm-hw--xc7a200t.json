@@ -1,0 +1,1746 @@
+{
+  "description": "LayerNorm units (see layernorm_hw.py), instance LN2 constants, Vivado 2019.1 OOC, 2.5 ns target. row = one 312-wide row: stats pass + (two-pass: second pass) + setup + normalize pass.",
+  "part": "xc7a200tfbg676-2",
+  "results": [
+    {
+      "design": "tp_exact1",
+      "luts": 775,
+      "lut_memory": 21,
+      "flip_flops": 742,
+      "dsps": 8,
+      "bram": 1,
+      "wns_ns": -3.123,
+      "achieved_ns": 5.623,
+      "fmax_mhz": 177.84101013693757,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 145,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": true
+      },
+      "row_cycles": 1099,
+      "row_ns": 6179.677000000001,
+      "pct": {
+        "luts": 0.575780089153046,
+        "flip_flops": 0.27563150074294207,
+        "dsps": 1.0810810810810811,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.045454545454545456
+      }
+    },
+    {
+      "design": "tp_exact8",
+      "luts": 2827,
+      "lut_memory": 199,
+      "flip_flops": 2395,
+      "dsps": 64,
+      "bram": 0,
+      "wns_ns": -4.62,
+      "achieved_ns": 7.12,
+      "fmax_mhz": 140.4494382022472,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 145,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": true
+      },
+      "row_cycles": 283,
+      "row_ns": 2014.96,
+      "pct": {
+        "luts": 2.100297176820208,
+        "flip_flops": 0.8896731054977711,
+        "dsps": 8.64864864864865,
+        "bram": 0.0,
+        "lut_memory": 0.43073593073593075
+      }
+    },
+    {
+      "design": "tp_exact16",
+      "luts": 5361,
+      "lut_memory": 393,
+      "flip_flops": 3886,
+      "dsps": 128,
+      "bram": 0,
+      "wns_ns": -6.316,
+      "achieved_ns": 8.815999999999999,
+      "fmax_mhz": 113.4301270417423,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 145,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": true
+      },
+      "row_cycles": 227,
+      "row_ns": 2001.2319999999997,
+      "pct": {
+        "luts": 3.9829123328380387,
+        "flip_flops": 1.4435364041604755,
+        "dsps": 17.2972972972973,
+        "bram": 0.0,
+        "lut_memory": 0.8506493506493507
+      }
+    },
+    {
+      "design": "exact1",
+      "luts": 868,
+      "lut_memory": 8,
+      "flip_flops": 952,
+      "dsps": 8,
+      "bram": 1,
+      "wns_ns": -1.853,
+      "achieved_ns": 4.353,
+      "fmax_mhz": 229.72662531587412,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 78,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false
+      },
+      "row_cycles": 716,
+      "row_ns": 3116.748,
+      "pct": {
+        "luts": 0.6448736998514116,
+        "flip_flops": 0.3536404160475483,
+        "dsps": 1.0810810810810811,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "exact8",
+      "luts": 3103,
+      "lut_memory": 102,
+      "flip_flops": 2673,
+      "dsps": 36,
+      "bram": 0,
+      "wns_ns": -2.019,
+      "achieved_ns": 4.519,
+      "fmax_mhz": 221.2878955521133,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 78,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false
+      },
+      "row_cycles": 173,
+      "row_ns": 781.787,
+      "pct": {
+        "luts": 2.3053491827637442,
+        "flip_flops": 0.9929420505200595,
+        "dsps": 4.864864864864865,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "exact16",
+      "luts": 5822,
+      "lut_memory": 200,
+      "flip_flops": 5379,
+      "dsps": 68,
+      "bram": 0,
+      "wns_ns": -2.453,
+      "achieved_ns": 4.952999999999999,
+      "fmax_mhz": 201.89783969311532,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 78,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false
+      },
+      "row_cycles": 136,
+      "row_ns": 673.608,
+      "pct": {
+        "luts": 4.325408618127786,
+        "flip_flops": 1.9981426448736999,
+        "dsps": 9.18918918918919,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "lut41",
+      "luts": 703,
+      "lut_memory": 8,
+      "flip_flops": 769,
+      "dsps": 8,
+      "bram": 1,
+      "wns_ns": -1.645,
+      "achieved_ns": 4.145,
+      "fmax_mhz": 241.25452352231608,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false
+      },
+      "row_cycles": 648,
+      "row_ns": 2685.9599999999996,
+      "pct": {
+        "luts": 0.5222882615156018,
+        "flip_flops": 0.28566121842496284,
+        "dsps": 1.0810810810810811,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "lut48",
+      "luts": 2936,
+      "lut_memory": 102,
+      "flip_flops": 2564,
+      "dsps": 36,
+      "bram": 0,
+      "wns_ns": -1.799,
+      "achieved_ns": 4.2989999999999995,
+      "fmax_mhz": 232.61223540358225,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false
+      },
+      "row_cycles": 105,
+      "row_ns": 451.3949999999999,
+      "pct": {
+        "luts": 2.1812778603268943,
+        "flip_flops": 0.9524517087667161,
+        "dsps": 4.864864864864865,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "lut416",
+      "luts": 5651,
+      "lut_memory": 200,
+      "flip_flops": 5193,
+      "dsps": 68,
+      "bram": 0,
+      "wns_ns": -2.494,
+      "achieved_ns": 4.994,
+      "fmax_mhz": 200.24028834601523,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false
+      },
+      "row_cycles": 68,
+      "row_ns": 339.592,
+      "pct": {
+        "luts": 4.198365527488856,
+        "flip_flops": 1.9290490341753344,
+        "dsps": 9.18918918918919,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "lut61",
+      "luts": 686,
+      "lut_memory": 8,
+      "flip_flops": 785,
+      "dsps": 8,
+      "bram": 1.5,
+      "wns_ns": -1.655,
+      "achieved_ns": 4.155,
+      "fmax_mhz": 240.67388688327316,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false
+      },
+      "row_cycles": 648,
+      "row_ns": 2692.44,
+      "pct": {
+        "luts": 0.5096582466567607,
+        "flip_flops": 0.29160475482912335,
+        "dsps": 1.0810810810810811,
+        "bram": 0.410958904109589,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "lut68",
+      "luts": 2921,
+      "lut_memory": 102,
+      "flip_flops": 2615,
+      "dsps": 36,
+      "bram": 0.5,
+      "wns_ns": -1.843,
+      "achieved_ns": 4.343,
+      "fmax_mhz": 230.25558369790468,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false
+      },
+      "row_cycles": 105,
+      "row_ns": 456.015,
+      "pct": {
+        "luts": 2.1701337295690935,
+        "flip_flops": 0.9713967310549777,
+        "dsps": 4.864864864864865,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "lut616",
+      "luts": 5636,
+      "lut_memory": 200,
+      "flip_flops": 5295,
+      "dsps": 68,
+      "bram": 0.5,
+      "wns_ns": -2.454,
+      "achieved_ns": 4.954000000000001,
+      "fmax_mhz": 201.85708518368992,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false
+      },
+      "row_cycles": 68,
+      "row_ns": 336.87200000000007,
+      "pct": {
+        "luts": 4.187221396731055,
+        "flip_flops": 1.9669390787518573,
+        "dsps": 9.18918918918919,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "lut81",
+      "luts": 696,
+      "lut_memory": 8,
+      "flip_flops": 756,
+      "dsps": 8,
+      "bram": 1.5,
+      "wns_ns": -1.785,
+      "achieved_ns": 4.285,
+      "fmax_mhz": 233.37222870478413,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false
+      },
+      "row_cycles": 648,
+      "row_ns": 2776.6800000000003,
+      "pct": {
+        "luts": 0.5170876671619614,
+        "flip_flops": 0.28083209509658247,
+        "dsps": 1.0810810810810811,
+        "bram": 0.410958904109589,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "lut88",
+      "luts": 2932,
+      "lut_memory": 102,
+      "flip_flops": 2687,
+      "dsps": 36,
+      "bram": 0.5,
+      "wns_ns": -1.744,
+      "achieved_ns": 4.244,
+      "fmax_mhz": 235.62676720075402,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false
+      },
+      "row_cycles": 105,
+      "row_ns": 445.62,
+      "pct": {
+        "luts": 2.178306092124814,
+        "flip_flops": 0.9981426448736999,
+        "dsps": 4.864864864864865,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "lut816",
+      "luts": 5646,
+      "lut_memory": 200,
+      "flip_flops": 5241,
+      "dsps": 68,
+      "bram": 0.5,
+      "wns_ns": -2.65,
+      "achieved_ns": 5.15,
+      "fmax_mhz": 194.17475728155338,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false
+      },
+      "row_cycles": 68,
+      "row_ns": 350.20000000000005,
+      "pct": {
+        "luts": 4.194650817236256,
+        "flip_flops": 1.9468796433878157,
+        "dsps": 9.18918918918919,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "nr4x11",
+      "luts": 787,
+      "lut_memory": 8,
+      "flip_flops": 808,
+      "dsps": 12,
+      "bram": 1,
+      "wns_ns": -1.664,
+      "achieved_ns": 4.164,
+      "fmax_mhz": 240.15369836695487,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false
+      },
+      "row_cycles": 657,
+      "row_ns": 2735.7479999999996,
+      "pct": {
+        "luts": 0.5846953937592868,
+        "flip_flops": 0.300148588410104,
+        "dsps": 1.6216216216216217,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "nr4x18",
+      "luts": 3019,
+      "lut_memory": 102,
+      "flip_flops": 2653,
+      "dsps": 40,
+      "bram": 0,
+      "wns_ns": -1.935,
+      "achieved_ns": 4.4350000000000005,
+      "fmax_mhz": 225.47914317925589,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false
+      },
+      "row_cycles": 114,
+      "row_ns": 505.59000000000003,
+      "pct": {
+        "luts": 2.2429420505200595,
+        "flip_flops": 0.9855126300148589,
+        "dsps": 5.405405405405405,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "nr4x116",
+      "luts": 5732,
+      "lut_memory": 200,
+      "flip_flops": 5201,
+      "dsps": 72,
+      "bram": 0,
+      "wns_ns": -2.52,
+      "achieved_ns": 5.02,
+      "fmax_mhz": 199.20318725099602,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false
+      },
+      "row_cycles": 77,
+      "row_ns": 386.53999999999996,
+      "pct": {
+        "luts": 4.258543833580981,
+        "flip_flops": 1.9320208023774146,
+        "dsps": 9.72972972972973,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "nr6x11",
+      "luts": 790,
+      "lut_memory": 8,
+      "flip_flops": 893,
+      "dsps": 12,
+      "bram": 1.5,
+      "wns_ns": -1.74,
+      "achieved_ns": 4.24,
+      "fmax_mhz": 235.84905660377356,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false
+      },
+      "row_cycles": 657,
+      "row_ns": 2785.6800000000003,
+      "pct": {
+        "luts": 0.586924219910847,
+        "flip_flops": 0.3317236255572065,
+        "dsps": 1.6216216216216217,
+        "bram": 0.410958904109589,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "nr6x18",
+      "luts": 3020,
+      "lut_memory": 102,
+      "flip_flops": 2940,
+      "dsps": 40,
+      "bram": 0.5,
+      "wns_ns": -1.86,
+      "achieved_ns": 4.36,
+      "fmax_mhz": 229.3577981651376,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false
+      },
+      "row_cycles": 114,
+      "row_ns": 497.04,
+      "pct": {
+        "luts": 2.2436849925705795,
+        "flip_flops": 1.0921248142644873,
+        "dsps": 5.405405405405405,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "nr6x116",
+      "luts": 5751,
+      "lut_memory": 200,
+      "flip_flops": 5535,
+      "dsps": 72,
+      "bram": 0.5,
+      "wns_ns": -2.28,
+      "achieved_ns": 4.779999999999999,
+      "fmax_mhz": 209.2050209205021,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false
+      },
+      "row_cycles": 77,
+      "row_ns": 368.05999999999995,
+      "pct": {
+        "luts": 4.272659732540862,
+        "flip_flops": 2.0560921248142643,
+        "dsps": 9.72972972972973,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "nr4x21",
+      "luts": 787,
+      "lut_memory": 8,
+      "flip_flops": 808,
+      "dsps": 12,
+      "bram": 1,
+      "wns_ns": -1.664,
+      "achieved_ns": 4.164,
+      "fmax_mhz": 240.15369836695487,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 28,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false
+      },
+      "row_cycles": 666,
+      "row_ns": 2773.2239999999997,
+      "pct": {
+        "luts": 0.5846953937592868,
+        "flip_flops": 0.300148588410104,
+        "dsps": 1.6216216216216217,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "nr4x28",
+      "luts": 3019,
+      "lut_memory": 102,
+      "flip_flops": 2653,
+      "dsps": 40,
+      "bram": 0,
+      "wns_ns": -1.935,
+      "achieved_ns": 4.4350000000000005,
+      "fmax_mhz": 225.47914317925589,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 28,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false
+      },
+      "row_cycles": 123,
+      "row_ns": 545.5050000000001,
+      "pct": {
+        "luts": 2.2429420505200595,
+        "flip_flops": 0.9855126300148589,
+        "dsps": 5.405405405405405,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "nr4x216",
+      "luts": 5732,
+      "lut_memory": 200,
+      "flip_flops": 5201,
+      "dsps": 72,
+      "bram": 0,
+      "wns_ns": -2.52,
+      "achieved_ns": 5.02,
+      "fmax_mhz": 199.20318725099602,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 28,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false
+      },
+      "row_cycles": 86,
+      "row_ns": 431.71999999999997,
+      "pct": {
+        "luts": 4.258543833580981,
+        "flip_flops": 1.9320208023774146,
+        "dsps": 9.72972972972973,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "ptf_nr4x11",
+      "luts": 903,
+      "lut_memory": 8,
+      "flip_flops": 741,
+      "dsps": 11,
+      "bram": 1,
+      "wns_ns": -3.28,
+      "achieved_ns": 5.779999999999999,
+      "fmax_mhz": 173.0103806228374,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false
+      },
+      "row_cycles": 657,
+      "row_ns": 3797.4599999999996,
+      "pct": {
+        "luts": 0.6708766716196136,
+        "flip_flops": 0.27526002971768204,
+        "dsps": 1.4864864864864864,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "ptf_nr4x18",
+      "luts": 3124,
+      "lut_memory": 102,
+      "flip_flops": 2323,
+      "dsps": 32,
+      "bram": 0,
+      "wns_ns": -2.994,
+      "achieved_ns": 5.494,
+      "fmax_mhz": 182.01674554058974,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false
+      },
+      "row_cycles": 114,
+      "row_ns": 626.316,
+      "pct": {
+        "luts": 2.320950965824666,
+        "flip_flops": 0.8629271916790491,
+        "dsps": 4.324324324324325,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "ptf_nr4x116",
+      "luts": 5300,
+      "lut_memory": 200,
+      "flip_flops": 3947,
+      "dsps": 56,
+      "bram": 0,
+      "wns_ns": -3.053,
+      "achieved_ns": 5.553,
+      "fmax_mhz": 180.08283810552854,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false
+      },
+      "row_cycles": 77,
+      "row_ns": 427.581,
+      "pct": {
+        "luts": 3.9375928677563152,
+        "flip_flops": 1.4661961367013372,
+        "dsps": 7.5675675675675675,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "sole_nr4x11",
+      "luts": 857,
+      "lut_memory": 8,
+      "flip_flops": 805,
+      "dsps": 11,
+      "bram": 1,
+      "wns_ns": -3.254,
+      "achieved_ns": 5.754,
+      "fmax_mhz": 173.79214459506431,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false
+      },
+      "row_cycles": 657,
+      "row_ns": 3780.3779999999997,
+      "pct": {
+        "luts": 0.6367013372956909,
+        "flip_flops": 0.2990341753343239,
+        "dsps": 1.4864864864864864,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "sole_nr4x18",
+      "luts": 2928,
+      "lut_memory": 102,
+      "flip_flops": 2360,
+      "dsps": 32,
+      "bram": 0,
+      "wns_ns": -2.871,
+      "achieved_ns": 5.371,
+      "fmax_mhz": 186.1850679575498,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false
+      },
+      "row_cycles": 114,
+      "row_ns": 612.2940000000001,
+      "pct": {
+        "luts": 2.175334323922734,
+        "flip_flops": 0.8766716196136701,
+        "dsps": 4.324324324324325,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "sole_nr4x116",
+      "luts": 4929,
+      "lut_memory": 200,
+      "flip_flops": 3758,
+      "dsps": 56,
+      "bram": 0,
+      "wns_ns": -2.885,
+      "achieved_ns": 5.385,
+      "fmax_mhz": 185.70102135561746,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false
+      },
+      "row_cycles": 77,
+      "row_ns": 414.645,
+      "pct": {
+        "luts": 3.661961367013373,
+        "flip_flops": 1.3959881129271916,
+        "dsps": 7.5675675675675675,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "ov_tp_exact1",
+      "luts": 781,
+      "lut_memory": 21,
+      "flip_flops": 834,
+      "dsps": 8,
+      "bram": 1,
+      "wns_ns": -3.114,
+      "achieved_ns": 5.614,
+      "fmax_mhz": 178.12611328820805,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 145,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": true,
+        "overlap": true,
+        "interval": 632
+      },
+      "row_cycles": 1099,
+      "row_ns": 6169.786,
+      "interval_cycles": 632,
+      "interval_ns": 3548.048,
+      "pct": {
+        "luts": 0.5802377414561665,
+        "flip_flops": 0.3098068350668648,
+        "dsps": 1.0810810810810811,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.045454545454545456
+      }
+    },
+    {
+      "design": "ov_tp_exact8",
+      "luts": 2826,
+      "lut_memory": 198,
+      "flip_flops": 2417,
+      "dsps": 64,
+      "bram": 0,
+      "wns_ns": -4.775,
+      "achieved_ns": 7.275,
+      "fmax_mhz": 137.4570446735395,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 145,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": true,
+        "overlap": true,
+        "interval": 149
+      },
+      "row_cycles": 283,
+      "row_ns": 2058.8250000000003,
+      "interval_cycles": 149,
+      "interval_ns": 1083.9750000000001,
+      "pct": {
+        "luts": 2.099554234769688,
+        "flip_flops": 0.8978454680534919,
+        "dsps": 8.64864864864865,
+        "bram": 0.0,
+        "lut_memory": 0.42857142857142855
+      }
+    },
+    {
+      "design": "ov_tp_exact16",
+      "luts": 5357,
+      "lut_memory": 393,
+      "flip_flops": 3901,
+      "dsps": 128,
+      "bram": 0,
+      "wns_ns": -6.923,
+      "achieved_ns": 9.423,
+      "fmax_mhz": 106.12331529236974,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 145,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": true,
+        "overlap": true,
+        "interval": 149
+      },
+      "row_cycles": 227,
+      "row_ns": 2139.021,
+      "interval_cycles": 149,
+      "interval_ns": 1404.027,
+      "pct": {
+        "luts": 3.9799405646359585,
+        "flip_flops": 1.4491084695393759,
+        "dsps": 17.2972972972973,
+        "bram": 0.0,
+        "lut_memory": 0.8506493506493507
+      }
+    },
+    {
+      "design": "ov_exact1",
+      "luts": 875,
+      "lut_memory": 8,
+      "flip_flops": 1016,
+      "dsps": 8,
+      "bram": 1,
+      "wns_ns": -1.863,
+      "achieved_ns": 4.3629999999999995,
+      "fmax_mhz": 229.2000916800367,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 78,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false,
+        "overlap": true,
+        "interval": 313
+      },
+      "row_cycles": 716,
+      "row_ns": 3123.9079999999994,
+      "interval_cycles": 313,
+      "interval_ns": 1365.619,
+      "pct": {
+        "luts": 0.650074294205052,
+        "flip_flops": 0.3774145616641902,
+        "dsps": 1.0810810810810811,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "ov_exact8",
+      "luts": 3105,
+      "lut_memory": 102,
+      "flip_flops": 2851,
+      "dsps": 36,
+      "bram": 0,
+      "wns_ns": -1.903,
+      "achieved_ns": 4.4030000000000005,
+      "fmax_mhz": 227.11787417669768,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 78,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false,
+        "overlap": true,
+        "interval": 82
+      },
+      "row_cycles": 173,
+      "row_ns": 761.719,
+      "interval_cycles": 82,
+      "interval_ns": 361.04600000000005,
+      "pct": {
+        "luts": 2.3068350668647843,
+        "flip_flops": 1.0590638930163447,
+        "dsps": 4.864864864864865,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "ov_exact16",
+      "luts": 5834,
+      "lut_memory": 200,
+      "flip_flops": 5444,
+      "dsps": 68,
+      "bram": 0,
+      "wns_ns": -2.317,
+      "achieved_ns": 4.817,
+      "fmax_mhz": 207.5980900975711,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 78,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false,
+        "overlap": true,
+        "interval": 82
+      },
+      "row_cycles": 136,
+      "row_ns": 655.1120000000001,
+      "interval_cycles": 82,
+      "interval_ns": 394.994,
+      "pct": {
+        "luts": 4.3343239227340264,
+        "flip_flops": 2.0222882615156017,
+        "dsps": 9.18918918918919,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "ov_lut41",
+      "luts": 696,
+      "lut_memory": 8,
+      "flip_flops": 852,
+      "dsps": 8,
+      "bram": 1,
+      "wns_ns": -1.632,
+      "achieved_ns": 4.132,
+      "fmax_mhz": 242.01355275895452,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false,
+        "overlap": true,
+        "interval": 313
+      },
+      "row_cycles": 648,
+      "row_ns": 2677.5359999999996,
+      "interval_cycles": 313,
+      "interval_ns": 1293.3159999999998,
+      "pct": {
+        "luts": 0.5170876671619614,
+        "flip_flops": 0.3164933135215453,
+        "dsps": 1.0810810810810811,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "ov_lut48",
+      "luts": 2922,
+      "lut_memory": 102,
+      "flip_flops": 2737,
+      "dsps": 36,
+      "bram": 0,
+      "wns_ns": -1.86,
+      "achieved_ns": 4.36,
+      "fmax_mhz": 229.3577981651376,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false,
+        "overlap": true,
+        "interval": 40
+      },
+      "row_cycles": 105,
+      "row_ns": 457.8,
+      "interval_cycles": 40,
+      "interval_ns": 174.4,
+      "pct": {
+        "luts": 2.1708766716196135,
+        "flip_flops": 1.0167161961367013,
+        "dsps": 4.864864864864865,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "ov_lut416",
+      "luts": 5626,
+      "lut_memory": 200,
+      "flip_flops": 5267,
+      "dsps": 68,
+      "bram": 0,
+      "wns_ns": -2.571,
+      "achieved_ns": 5.071,
+      "fmax_mhz": 197.19976336028398,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false,
+        "overlap": true,
+        "interval": 21
+      },
+      "row_cycles": 68,
+      "row_ns": 344.828,
+      "interval_cycles": 21,
+      "interval_ns": 106.491,
+      "pct": {
+        "luts": 4.179791976225855,
+        "flip_flops": 1.9565378900445765,
+        "dsps": 9.18918918918919,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "ov_lut61",
+      "luts": 697,
+      "lut_memory": 8,
+      "flip_flops": 832,
+      "dsps": 8,
+      "bram": 1.5,
+      "wns_ns": -1.699,
+      "achieved_ns": 4.199,
+      "fmax_mhz": 238.15194093831866,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false,
+        "overlap": true,
+        "interval": 313
+      },
+      "row_cycles": 648,
+      "row_ns": 2720.9519999999998,
+      "interval_cycles": 313,
+      "interval_ns": 1314.287,
+      "pct": {
+        "luts": 0.5178306092124815,
+        "flip_flops": 0.30906389301634474,
+        "dsps": 1.0810810810810811,
+        "bram": 0.410958904109589,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "ov_lut68",
+      "luts": 2921,
+      "lut_memory": 102,
+      "flip_flops": 2585,
+      "dsps": 36,
+      "bram": 0.5,
+      "wns_ns": -1.941,
+      "achieved_ns": 4.441,
+      "fmax_mhz": 225.17451024544022,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false,
+        "overlap": true,
+        "interval": 40
+      },
+      "row_cycles": 105,
+      "row_ns": 466.305,
+      "interval_cycles": 40,
+      "interval_ns": 177.64,
+      "pct": {
+        "luts": 2.1701337295690935,
+        "flip_flops": 0.9602526002971769,
+        "dsps": 4.864864864864865,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "ov_lut616",
+      "luts": 5627,
+      "lut_memory": 200,
+      "flip_flops": 5196,
+      "dsps": 68,
+      "bram": 0.5,
+      "wns_ns": -2.356,
+      "achieved_ns": 4.856,
+      "fmax_mhz": 205.9308072487644,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false,
+        "overlap": true,
+        "interval": 21
+      },
+      "row_cycles": 68,
+      "row_ns": 330.20799999999997,
+      "interval_cycles": 21,
+      "interval_ns": 101.976,
+      "pct": {
+        "luts": 4.180534918276375,
+        "flip_flops": 1.9301634472511144,
+        "dsps": 9.18918918918919,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "ov_lut81",
+      "luts": 707,
+      "lut_memory": 8,
+      "flip_flops": 832,
+      "dsps": 8,
+      "bram": 1.5,
+      "wns_ns": -1.635,
+      "achieved_ns": 4.135,
+      "fmax_mhz": 241.8379685610641,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false,
+        "overlap": true,
+        "interval": 313
+      },
+      "row_cycles": 648,
+      "row_ns": 2679.48,
+      "interval_cycles": 313,
+      "interval_ns": 1294.2549999999999,
+      "pct": {
+        "luts": 0.525260029717682,
+        "flip_flops": 0.30906389301634474,
+        "dsps": 1.0810810810810811,
+        "bram": 0.410958904109589,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "ov_lut88",
+      "luts": 2933,
+      "lut_memory": 102,
+      "flip_flops": 2554,
+      "dsps": 36,
+      "bram": 0.5,
+      "wns_ns": -1.8,
+      "achieved_ns": 4.3,
+      "fmax_mhz": 232.55813953488374,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false,
+        "overlap": true,
+        "interval": 40
+      },
+      "row_cycles": 105,
+      "row_ns": 451.5,
+      "interval_cycles": 40,
+      "interval_ns": 172.0,
+      "pct": {
+        "luts": 2.179049034175334,
+        "flip_flops": 0.9487369985141159,
+        "dsps": 4.864864864864865,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "ov_lut816",
+      "luts": 5640,
+      "lut_memory": 200,
+      "flip_flops": 5173,
+      "dsps": 68,
+      "bram": 0.5,
+      "wns_ns": -2.41,
+      "achieved_ns": 4.91,
+      "fmax_mhz": 203.66598778004072,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 10,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false,
+        "overlap": true,
+        "interval": 21
+      },
+      "row_cycles": 68,
+      "row_ns": 333.88,
+      "interval_cycles": 21,
+      "interval_ns": 103.11,
+      "pct": {
+        "luts": 4.190193164933135,
+        "flip_flops": 1.9216196136701338,
+        "dsps": 9.18918918918919,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "ov_nr4x11",
+      "luts": 793,
+      "lut_memory": 8,
+      "flip_flops": 892,
+      "dsps": 12,
+      "bram": 1,
+      "wns_ns": -1.618,
+      "achieved_ns": 4.118,
+      "fmax_mhz": 242.83632831471587,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false,
+        "overlap": true,
+        "interval": 313
+      },
+      "row_cycles": 657,
+      "row_ns": 2705.5260000000003,
+      "interval_cycles": 313,
+      "interval_ns": 1288.9340000000002,
+      "pct": {
+        "luts": 0.5891530460624071,
+        "flip_flops": 0.3313521545319465,
+        "dsps": 1.6216216216216217,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "ov_nr4x18",
+      "luts": 3038,
+      "lut_memory": 102,
+      "flip_flops": 2738,
+      "dsps": 40,
+      "bram": 0,
+      "wns_ns": -1.807,
+      "achieved_ns": 4.307,
+      "fmax_mhz": 232.18017181332712,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false,
+        "overlap": true,
+        "interval": 40
+      },
+      "row_cycles": 114,
+      "row_ns": 490.99800000000005,
+      "interval_cycles": 40,
+      "interval_ns": 172.28000000000003,
+      "pct": {
+        "luts": 2.2570579494799405,
+        "flip_flops": 1.0170876671619613,
+        "dsps": 5.405405405405405,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "ov_nr4x116",
+      "luts": 5741,
+      "lut_memory": 200,
+      "flip_flops": 5253,
+      "dsps": 72,
+      "bram": 0,
+      "wns_ns": -2.304,
+      "achieved_ns": 4.804,
+      "fmax_mhz": 208.15986677768524,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false,
+        "overlap": true,
+        "interval": 23
+      },
+      "row_cycles": 77,
+      "row_ns": 369.908,
+      "interval_cycles": 23,
+      "interval_ns": 110.492,
+      "pct": {
+        "luts": 4.265230312035661,
+        "flip_flops": 1.951337295690936,
+        "dsps": 9.72972972972973,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "ov_nr6x11",
+      "luts": 796,
+      "lut_memory": 8,
+      "flip_flops": 939,
+      "dsps": 12,
+      "bram": 1.5,
+      "wns_ns": -1.83,
+      "achieved_ns": 4.33,
+      "fmax_mhz": 230.94688221709006,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false,
+        "overlap": true,
+        "interval": 313
+      },
+      "row_cycles": 657,
+      "row_ns": 2844.81,
+      "interval_cycles": 313,
+      "interval_ns": 1355.29,
+      "pct": {
+        "luts": 0.5913818722139673,
+        "flip_flops": 0.3488112927191679,
+        "dsps": 1.6216216216216217,
+        "bram": 0.410958904109589,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "ov_nr6x18",
+      "luts": 3023,
+      "lut_memory": 102,
+      "flip_flops": 2760,
+      "dsps": 40,
+      "bram": 0.5,
+      "wns_ns": -1.778,
+      "achieved_ns": 4.2780000000000005,
+      "fmax_mhz": 233.75409069658716,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false,
+        "overlap": true,
+        "interval": 40
+      },
+      "row_cycles": 114,
+      "row_ns": 487.69200000000006,
+      "interval_cycles": 40,
+      "interval_ns": 171.12,
+      "pct": {
+        "luts": 2.2459138187221397,
+        "flip_flops": 1.025260029717682,
+        "dsps": 5.405405405405405,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "ov_nr6x116",
+      "luts": 5738,
+      "lut_memory": 200,
+      "flip_flops": 5284,
+      "dsps": 72,
+      "bram": 0.5,
+      "wns_ns": -2.47,
+      "achieved_ns": 4.970000000000001,
+      "fmax_mhz": 201.20724346076457,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false,
+        "overlap": true,
+        "interval": 23
+      },
+      "row_cycles": 77,
+      "row_ns": 382.69000000000005,
+      "interval_cycles": 23,
+      "interval_ns": 114.31000000000002,
+      "pct": {
+        "luts": 4.263001485884101,
+        "flip_flops": 1.962852897473997,
+        "dsps": 9.72972972972973,
+        "bram": 0.136986301369863,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "ov_nr4x21",
+      "luts": 795,
+      "lut_memory": 8,
+      "flip_flops": 892,
+      "dsps": 12,
+      "bram": 1,
+      "wns_ns": -1.733,
+      "achieved_ns": 4.2330000000000005,
+      "fmax_mhz": 236.23907394283012,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 28,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false,
+        "overlap": true,
+        "interval": 313
+      },
+      "row_cycles": 666,
+      "row_ns": 2819.1780000000003,
+      "interval_cycles": 313,
+      "interval_ns": 1324.929,
+      "pct": {
+        "luts": 0.5906389301634473,
+        "flip_flops": 0.3313521545319465,
+        "dsps": 1.6216216216216217,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "ov_nr4x28",
+      "luts": 3025,
+      "lut_memory": 102,
+      "flip_flops": 2625,
+      "dsps": 40,
+      "bram": 0,
+      "wns_ns": -1.797,
+      "achieved_ns": 4.297,
+      "fmax_mhz": 232.7205026762858,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 28,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false,
+        "overlap": true,
+        "interval": 40
+      },
+      "row_cycles": 123,
+      "row_ns": 528.531,
+      "interval_cycles": 40,
+      "interval_ns": 171.88,
+      "pct": {
+        "luts": 2.24739970282318,
+        "flip_flops": 0.975111441307578,
+        "dsps": 5.405405405405405,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "ov_nr4x216",
+      "luts": 5734,
+      "lut_memory": 200,
+      "flip_flops": 5320,
+      "dsps": 72,
+      "bram": 0,
+      "wns_ns": -2.24,
+      "achieved_ns": 4.74,
+      "fmax_mhz": 210.97046413502107,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 28,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false,
+        "overlap": true,
+        "interval": 32
+      },
+      "row_cycles": 86,
+      "row_ns": 407.64000000000004,
+      "interval_cycles": 32,
+      "interval_ns": 151.68,
+      "pct": {
+        "luts": 4.260029717682021,
+        "flip_flops": 1.9762258543833582,
+        "dsps": 9.72972972972973,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "ov_ptf_nr4x11",
+      "luts": 913,
+      "lut_memory": 8,
+      "flip_flops": 867,
+      "dsps": 11,
+      "bram": 1,
+      "wns_ns": -3.358,
+      "achieved_ns": 5.8580000000000005,
+      "fmax_mhz": 170.7067258449983,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false,
+        "overlap": true,
+        "interval": 313
+      },
+      "row_cycles": 657,
+      "row_ns": 3848.706,
+      "interval_cycles": 313,
+      "interval_ns": 1833.554,
+      "pct": {
+        "luts": 0.6783060921248143,
+        "flip_flops": 0.3220653789004458,
+        "dsps": 1.4864864864864864,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "ov_ptf_nr4x18",
+      "luts": 3123,
+      "lut_memory": 102,
+      "flip_flops": 2415,
+      "dsps": 32,
+      "bram": 0,
+      "wns_ns": -3.071,
+      "achieved_ns": 5.571,
+      "fmax_mhz": 179.50098725542992,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false,
+        "overlap": true,
+        "interval": 40
+      },
+      "row_cycles": 114,
+      "row_ns": 635.0939999999999,
+      "interval_cycles": 40,
+      "interval_ns": 222.83999999999997,
+      "pct": {
+        "luts": 2.320208023774146,
+        "flip_flops": 0.8971025260029718,
+        "dsps": 4.324324324324325,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "ov_ptf_nr4x116",
+      "luts": 5300,
+      "lut_memory": 200,
+      "flip_flops": 3938,
+      "dsps": 56,
+      "bram": 0,
+      "wns_ns": -3.017,
+      "achieved_ns": 5.5169999999999995,
+      "fmax_mhz": 181.25793003443903,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false,
+        "overlap": true,
+        "interval": 23
+      },
+      "row_cycles": 77,
+      "row_ns": 424.80899999999997,
+      "interval_cycles": 23,
+      "interval_ns": 126.89099999999999,
+      "pct": {
+        "luts": 3.9375928677563152,
+        "flip_flops": 1.462852897473997,
+        "dsps": 7.5675675675675675,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    },
+    {
+      "design": "ov_sole_nr4x11",
+      "luts": 866,
+      "lut_memory": 8,
+      "flip_flops": 811,
+      "dsps": 11,
+      "bram": 1,
+      "wns_ns": -3.075,
+      "achieved_ns": 5.575,
+      "fmax_mhz": 179.37219730941703,
+      "latency": {
+        "a_pipe": 5,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 312,
+        "twopass": false,
+        "overlap": true,
+        "interval": 313
+      },
+      "row_cycles": 657,
+      "row_ns": 3662.775,
+      "interval_cycles": 313,
+      "interval_ns": 1744.9750000000001,
+      "pct": {
+        "luts": 0.6433878157503715,
+        "flip_flops": 0.3012630014858841,
+        "dsps": 1.4864864864864864,
+        "bram": 0.273972602739726,
+        "lut_memory": 0.017316017316017316
+      }
+    },
+    {
+      "design": "ov_sole_nr4x18",
+      "luts": 2932,
+      "lut_memory": 102,
+      "flip_flops": 2434,
+      "dsps": 32,
+      "bram": 0,
+      "wns_ns": -2.961,
+      "achieved_ns": 5.461,
+      "fmax_mhz": 183.11664530305805,
+      "latency": {
+        "a_pipe": 8,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 39,
+        "twopass": false,
+        "overlap": true,
+        "interval": 40
+      },
+      "row_cycles": 114,
+      "row_ns": 622.5540000000001,
+      "interval_cycles": 40,
+      "interval_ns": 218.44,
+      "pct": {
+        "luts": 2.178306092124814,
+        "flip_flops": 0.9041604754829123,
+        "dsps": 4.324324324324325,
+        "bram": 0.0,
+        "lut_memory": 0.22077922077922077
+      }
+    },
+    {
+      "design": "ov_sole_nr4x116",
+      "luts": 4930,
+      "lut_memory": 200,
+      "flip_flops": 3951,
+      "dsps": 56,
+      "bram": 0,
+      "wns_ns": -2.822,
+      "achieved_ns": 5.322,
+      "fmax_mhz": 187.89928598271325,
+      "latency": {
+        "a_pipe": 9,
+        "setup": 19,
+        "b_pipe": 8,
+        "chunks": 20,
+        "twopass": false,
+        "overlap": true,
+        "interval": 23
+      },
+      "row_cycles": 77,
+      "row_ns": 409.794,
+      "interval_cycles": 23,
+      "interval_ns": 122.406,
+      "pct": {
+        "luts": 3.662704309063893,
+        "flip_flops": 1.4676820208023773,
+        "dsps": 7.5675675675675675,
+        "bram": 0.0,
+        "lut_memory": 0.4329004329004329
+      }
+    }
+  ]
+}

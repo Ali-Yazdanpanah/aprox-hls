@@ -1,0 +1,294 @@
+{
+  "description": "TinyBERT SST-2 LayerNorm statistics (validation, max_length 128) per instance; ranges calibrated on 256 training sentences; accuracy vs widths with exact arithmetic, one knob at a time.",
+  "fp32_correct": 774,
+  "total": 872,
+  "instances": [
+    {
+      "name": "bert.embeddings.LayerNorm",
+      "gamma_min": 0.07711334526538849,
+      "gamma_max": 3.047821521759033,
+      "beta_min": -2.1445913314819336,
+      "beta_max": 1.9251660108566284,
+      "eps": 1e-12,
+      "x_max": 0.7860926985740662,
+      "mean_min": -0.021120183169841766,
+      "mean_max": -0.0019561524968594313,
+      "std_min": 0.06560537219047546,
+      "std_max": 0.16006535291671753,
+      "z_max": 6.821474552154541,
+      "y_max": 8.763891220092773
+    },
+    {
+      "name": "bert.encoder.layer.0.attention.output.LayerNorm",
+      "gamma_min": 0.17312048375606537,
+      "gamma_max": 3.1925246715545654,
+      "beta_min": -5.920669078826904,
+      "beta_max": 6.248063564300537,
+      "eps": 1e-12,
+      "x_max": 8.990510940551758,
+      "mean_min": -0.0781957134604454,
+      "mean_max": 0.10271808505058289,
+      "std_min": 0.5912005305290222,
+      "std_max": 1.2876218557357788,
+      "z_max": 11.061272621154785,
+      "y_max": 35.430091857910156
+    },
+    {
+      "name": "bert.encoder.layer.0.output.LayerNorm",
+      "gamma_min": 0.3053525686264038,
+      "gamma_max": 1.7717933654785156,
+      "beta_min": -0.6227030754089355,
+      "beta_max": 0.31279781460762024,
+      "eps": 1e-12,
+      "x_max": 5503.1064453125,
+      "mean_min": -0.09384520351886749,
+      "mean_max": 17.920337677001953,
+      "std_min": 0.8864109516143799,
+      "std_max": 311.538818359375,
+      "z_max": 17.608444213867188,
+      "y_max": 16.570343017578125
+    },
+    {
+      "name": "bert.encoder.layer.1.attention.output.LayerNorm",
+      "gamma_min": 0.32672104239463806,
+      "gamma_max": 2.004309892654419,
+      "beta_min": -2.556070566177368,
+      "beta_max": 2.8561203479766846,
+      "eps": 1e-12,
+      "x_max": 16.805063247680664,
+      "mean_min": -0.08414389193058014,
+      "mean_max": 0.08794520795345306,
+      "std_min": 0.8038651943206787,
+      "std_max": 3.0319418907165527,
+      "z_max": 17.14872169494629,
+      "y_max": 35.9196662902832
+    },
+    {
+      "name": "bert.encoder.layer.1.output.LayerNorm",
+      "gamma_min": 0.3988421559333801,
+      "gamma_max": 1.4431383609771729,
+      "beta_min": -0.7561065554618835,
+      "beta_max": 0.36014530062675476,
+      "eps": 1e-12,
+      "x_max": 36.14836502075195,
+      "mean_min": 0.010042479261755943,
+      "mean_max": 0.1456744223833084,
+      "std_min": 0.6362484097480774,
+      "std_max": 2.06193470954895,
+      "z_max": 17.46807289123535,
+      "y_max": 17.501012802124023
+    },
+    {
+      "name": "bert.encoder.layer.2.attention.output.LayerNorm",
+      "gamma_min": 0.33098194003105164,
+      "gamma_max": 1.5511770248413086,
+      "beta_min": -1.4882866144180298,
+      "beta_max": 1.8360263109207153,
+      "eps": 1e-12,
+      "x_max": 19.591777801513672,
+      "mean_min": -0.09832150489091873,
+      "mean_max": 0.10378952324390411,
+      "std_min": 0.9759724140167236,
+      "std_max": 4.16207218170166,
+      "z_max": 16.22440528869629,
+      "y_max": 25.227764129638672
+    },
+    {
+      "name": "bert.encoder.layer.2.output.LayerNorm",
+      "gamma_min": 0.437438040971756,
+      "gamma_max": 1.234008550643921,
+      "beta_min": -0.3516027331352234,
+      "beta_max": 1.1901274919509888,
+      "eps": 1e-12,
+      "x_max": 34.677459716796875,
+      "mean_min": -0.020441221073269844,
+      "mean_max": 0.1763189136981964,
+      "std_min": 0.6508352756500244,
+      "std_max": 3.661020278930664,
+      "z_max": 15.327528953552246,
+      "y_max": 13.78588581085205
+    },
+    {
+      "name": "bert.encoder.layer.3.attention.output.LayerNorm",
+      "gamma_min": 0.06263983249664307,
+      "gamma_max": 1.3180197477340698,
+      "beta_min": -1.801207423210144,
+      "beta_max": 2.554395914077759,
+      "eps": 1e-12,
+      "x_max": 26.5229549407959,
+      "mean_min": -0.148992121219635,
+      "mean_max": 0.2683405876159668,
+      "std_min": 1.56014883518219,
+      "std_max": 5.360660076141357,
+      "z_max": 10.128993034362793,
+      "y_max": 5.119383335113525
+    },
+    {
+      "name": "bert.encoder.layer.3.output.LayerNorm",
+      "gamma_min": 0.14193186163902283,
+      "gamma_max": 0.661751389503479,
+      "beta_min": -0.4352312684059143,
+      "beta_max": 0.8536619544029236,
+      "eps": 1e-12,
+      "x_max": 8.748085975646973,
+      "mean_min": 0.04246062785387039,
+      "mean_max": 0.09439309686422348,
+      "std_min": 0.3768863081932068,
+      "std_max": 1.359156608581543,
+      "z_max": 7.883418083190918,
+      "y_max": 2.415349006652832
+    }
+  ],
+  "calibrated_input_range": [
+    1.0,
+    16.0,
+    8192.0,
+    32.0,
+    64.0,
+    32.0,
+    32.0,
+    32.0,
+    16.0
+  ],
+  "calibrated_output_range": [
+    16.0,
+    64.0,
+    32.0,
+    64.0,
+    32.0,
+    32.0,
+    16.0,
+    8.0,
+    4.0
+  ],
+  "width_sweep": [
+    {
+      "knob": "in_bits",
+      "bits": 12,
+      "correct": 700,
+      "accuracy": 0.8027522935779816,
+      "flips": 156,
+      "mcnemar_p": 2.5619822190215043e-09
+    },
+    {
+      "knob": "in_bits",
+      "bits": 14,
+      "correct": 779,
+      "accuracy": 0.893348623853211,
+      "flips": 11,
+      "mcnemar_p": 0.2265625
+    },
+    {
+      "knob": "in_bits",
+      "bits": 16,
+      "correct": 773,
+      "accuracy": 0.8864678899082569,
+      "flips": 3,
+      "mcnemar_p": 1.0
+    },
+    {
+      "knob": "in_bits",
+      "bits": 18,
+      "correct": 773,
+      "accuracy": 0.8864678899082569,
+      "flips": 1,
+      "mcnemar_p": 1.0
+    },
+    {
+      "knob": "in_bits",
+      "bits": 20,
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "knob": "inv_bits",
+      "bits": 4,
+      "correct": 764,
+      "accuracy": 0.8761467889908257,
+      "flips": 36,
+      "mcnemar_p": 0.13249816396273673
+    },
+    {
+      "knob": "inv_bits",
+      "bits": 6,
+      "correct": 770,
+      "accuracy": 0.8830275229357798,
+      "flips": 10,
+      "mcnemar_p": 0.34375
+    },
+    {
+      "knob": "inv_bits",
+      "bits": 8,
+      "correct": 773,
+      "accuracy": 0.8864678899082569,
+      "flips": 1,
+      "mcnemar_p": 1.0
+    },
+    {
+      "knob": "inv_bits",
+      "bits": 10,
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "knob": "inv_bits",
+      "bits": 12,
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "knob": "inv_bits",
+      "bits": 16,
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "knob": "out_bits",
+      "bits": 8,
+      "correct": 766,
+      "accuracy": 0.8784403669724771,
+      "flips": 20,
+      "mcnemar_p": 0.11531829833984375
+    },
+    {
+      "knob": "out_bits",
+      "bits": 10,
+      "correct": 768,
+      "accuracy": 0.8807339449541285,
+      "flips": 6,
+      "mcnemar_p": 0.03125
+    },
+    {
+      "knob": "out_bits",
+      "bits": 12,
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "knob": "out_bits",
+      "bits": 14,
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "knob": "out_bits",
+      "bits": 16,
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0
+    }
+  ]
+}

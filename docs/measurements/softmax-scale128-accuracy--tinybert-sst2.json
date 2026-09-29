@@ -1,0 +1,36 @@
+{
+  "widths": {
+    "TF": 4,
+    "EF": 12,
+    "N": 128
+  },
+  "max_length": 128,
+  "results": [
+    {
+      "design": "fp32",
+      "correct": 774,
+      "accuracy": 0.8876146788990825
+    },
+    {
+      "design": "log",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "design": "dfr",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0
+    },
+    {
+      "design": "b2",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0
+    }
+  ]
+}

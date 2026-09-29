@@ -1,0 +1,314 @@
+[
+  {
+    "design": "LUT-LLM FP32",
+    "lanes": 1,
+    "pct_1unit": {
+      "luts": 1.6277860326894502,
+      "flip_flops": 1.4309063893016345,
+      "dsps": 1.7567567567567568,
+      "bram": 0.273972602739726
+    },
+    "ms_1unit": 11.239194063365936,
+    "pct_12units": {
+      "luts": 19.533432392273404,
+      "flip_flops": 17.170876671619613,
+      "dsps": 21.08108108108108,
+      "bram": 3.287671232876712
+    },
+    "ms_12units": 0.9365995052804946,
+    "fits_12": true,
+    "accuracy": "FP32 exact",
+    "resources_1unit": {
+      "luts": 2191,
+      "flip_flops": 3852,
+      "dsps": 13,
+      "bram": 1
+    }
+  },
+  {
+    "design": "Ours: log m=4",
+    "lanes": 1,
+    "pct_1unit": {
+      "luts": 0.08543833580980684,
+      "flip_flops": 0.05312035661218425,
+      "dsps": 0.0,
+      "bram": 0.547945205479452
+    },
+    "ms_1unit": 1.354063872,
+    "pct_12units": {
+      "luts": 1.025260029717682,
+      "flip_flops": 0.637444279346211,
+      "dsps": 0.0,
+      "bram": 6.575342465753424
+    },
+    "ms_12units": 0.112838656,
+    "fits_12": true,
+    "accuracy": "88.76 (0)",
+    "resources_1unit": {
+      "luts": 115,
+      "flip_flops": 143,
+      "dsps": 0,
+      "bram": 2
+    }
+  },
+  {
+    "design": "Ours: deferred 1/S",
+    "lanes": 1,
+    "pct_1unit": {
+      "luts": 0.06612184249628529,
+      "flip_flops": 0.0687221396731055,
+      "dsps": 0.2702702702702703,
+      "bram": 0.547945205479452
+    },
+    "ms_1unit": 1.3568808960000003,
+    "pct_12units": {
+      "luts": 0.7934621099554235,
+      "flip_flops": 0.824665676077266,
+      "dsps": 3.2432432432432434,
+      "bram": 6.575342465753424
+    },
+    "ms_12units": 0.11307340800000003,
+    "fits_12": true,
+    "accuracy": "88.76 (0)",
+    "resources_1unit": {
+      "luts": 89,
+      "flip_flops": 185,
+      "dsps": 2,
+      "bram": 2
+    }
+  },
+  {
+    "design": "Ours: base-2 exp m=4",
+    "lanes": 1,
+    "pct_1unit": {
+      "luts": 0.11218424962852898,
+      "flip_flops": 0.07280832095096583,
+      "dsps": 0.13513513513513514,
+      "bram": 0.0
+    },
+    "ms_1unit": 1.512585216,
+    "pct_12units": {
+      "luts": 1.3462109955423478,
+      "flip_flops": 0.8736998514115899,
+      "dsps": 1.6216216216216217,
+      "bram": 0.0
+    },
+    "ms_12units": 0.126048768,
+    "fits_12": true,
+    "accuracy": "88.53 (2)",
+    "resources_1unit": {
+      "luts": 151,
+      "flip_flops": 196,
+      "dsps": 1,
+      "bram": 0
+    }
+  },
+  {
+    "design": "LUT-LLM FP32",
+    "lanes": 8,
+    "pct_1unit": {
+      "luts": 2.8268945022288263,
+      "flip_flops": 2.651560178306092,
+      "dsps": 4.864864864864865,
+      "bram": 2.191780821917808
+    },
+    "ms_1unit": 2.704544487247467,
+    "pct_12units": {
+      "luts": 33.922734026745914,
+      "flip_flops": 31.818722139673106,
+      "dsps": 58.37837837837838,
+      "bram": 26.301369863013697
+    },
+    "ms_12units": 0.22537870727062226,
+    "fits_12": true,
+    "accuracy": "FP32 exact",
+    "resources_1unit": {
+      "luts": 3805,
+      "flip_flops": 7138,
+      "dsps": 36,
+      "bram": 8
+    }
+  },
+  {
+    "design": "Ours: log m=4",
+    "lanes": 8,
+    "pct_1unit": {
+      "luts": 0.4338781575037147,
+      "flip_flops": 0.19316493313521546,
+      "dsps": 0.0,
+      "bram": 2.191780821917808
+    },
+    "ms_1unit": 0.30922752000000003,
+    "pct_12units": {
+      "luts": 5.206537890044577,
+      "flip_flops": 2.3179791976225856,
+      "dsps": 0.0,
+      "bram": 26.301369863013697
+    },
+    "ms_12units": 0.025768960000000004,
+    "fits_12": true,
+    "accuracy": "88.76 (0)",
+    "resources_1unit": {
+      "luts": 584,
+      "flip_flops": 520,
+      "dsps": 0,
+      "bram": 8
+    }
+  },
+  {
+    "design": "Ours: deferred 1/S",
+    "lanes": 8,
+    "pct_1unit": {
+      "luts": 0.1612184249628529,
+      "flip_flops": 0.19539375928677563,
+      "dsps": 2.1621621621621623,
+      "bram": 2.191780821917808
+    },
+    "ms_1unit": 0.5354127360000001,
+    "pct_12units": {
+      "luts": 1.934621099554235,
+      "flip_flops": 2.3447251114413077,
+      "dsps": 25.945945945945947,
+      "bram": 26.301369863013697
+    },
+    "ms_12units": 0.044617728,
+    "fits_12": true,
+    "accuracy": "88.76 (0)",
+    "resources_1unit": {
+      "luts": 217,
+      "flip_flops": 526,
+      "dsps": 16,
+      "bram": 8
+    }
+  },
+  {
+    "design": "Ours: base-2 exp m=4",
+    "lanes": 8,
+    "pct_1unit": {
+      "luts": 0.6203566121842496,
+      "flip_flops": 0.35104011887072806,
+      "dsps": 1.0810810810810811,
+      "bram": 0.0
+    },
+    "ms_1unit": 0.37461504,
+    "pct_12units": {
+      "luts": 7.444279346210996,
+      "flip_flops": 4.212481426448736,
+      "dsps": 12.972972972972974,
+      "bram": 0.0
+    },
+    "ms_12units": 0.03121792,
+    "fits_12": true,
+    "accuracy": "88.53 (2)",
+    "resources_1unit": {
+      "luts": 835,
+      "flip_flops": 945,
+      "dsps": 8,
+      "bram": 0
+    }
+  },
+  {
+    "design": "LUT-LLM FP32",
+    "lanes": 16,
+    "pct_1unit": {
+      "luts": 4.872956909361069,
+      "flip_flops": 4.367756315007429,
+      "dsps": 9.72972972972973,
+      "bram": 4.383561643835616
+    },
+    "ms_1unit": 2.2082792040252683,
+    "pct_12units": {
+      "luts": 58.475482912332836,
+      "flip_flops": 52.413075780089144,
+      "dsps": 116.75675675675676,
+      "bram": 52.602739726027394
+    },
+    "ms_12units": 0.1840232670021057,
+    "fits_12": false,
+    "accuracy": "FP32 exact",
+    "resources_1unit": {
+      "luts": 6559,
+      "flip_flops": 11758,
+      "dsps": 72,
+      "bram": 16
+    }
+  },
+  {
+    "design": "Ours: log m=4",
+    "lanes": 16,
+    "pct_1unit": {
+      "luts": 0.8291233283803864,
+      "flip_flops": 0.35921248142644874,
+      "dsps": 0.0,
+      "bram": 4.383561643835616
+    },
+    "ms_1unit": 0.229275648,
+    "pct_12units": {
+      "luts": 9.949479940564636,
+      "flip_flops": 4.310549777117385,
+      "dsps": 0.0,
+      "bram": 52.602739726027394
+    },
+    "ms_12units": 0.019106304,
+    "fits_12": true,
+    "accuracy": "88.76 (0)",
+    "resources_1unit": {
+      "luts": 1116,
+      "flip_flops": 967,
+      "dsps": 0,
+      "bram": 16
+    }
+  },
+  {
+    "design": "Ours: deferred 1/S",
+    "lanes": 16,
+    "pct_1unit": {
+      "luts": 0.2674591381872214,
+      "flip_flops": 0.3655274888558692,
+      "dsps": 4.324324324324325,
+      "bram": 4.383561643835616
+    },
+    "ms_1unit": 0.47831961600000006,
+    "pct_12units": {
+      "luts": 3.209509658246657,
+      "flip_flops": 4.38632986627043,
+      "dsps": 51.891891891891895,
+      "bram": 52.602739726027394
+    },
+    "ms_12units": 0.039859968,
+    "fits_12": true,
+    "accuracy": "88.76 (0)",
+    "resources_1unit": {
+      "luts": 360,
+      "flip_flops": 984,
+      "dsps": 32,
+      "bram": 16
+    }
+  },
+  {
+    "design": "Ours: base-2 exp m=4",
+    "lanes": 16,
+    "pct_1unit": {
+      "luts": 1.1939078751857355,
+      "flip_flops": 0.6775631500742942,
+      "dsps": 2.1621621621621623,
+      "bram": 0.0
+    },
+    "ms_1unit": 0.29919436799999993,
+    "pct_12units": {
+      "luts": 14.326894502228825,
+      "flip_flops": 8.13075780089153,
+      "dsps": 25.945945945945947,
+      "bram": 0.0
+    },
+    "ms_12units": 0.024932863999999996,
+    "fits_12": true,
+    "accuracy": "88.53 (2)",
+    "resources_1unit": {
+      "luts": 1607,
+      "flip_flops": 1824,
+      "dsps": 16,
+      "bram": 0
+    }
+  }
+]
