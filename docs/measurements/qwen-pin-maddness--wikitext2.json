@@ -1,0 +1,33 @@
+{
+  "model": "Qwen/Qwen3-1.7B",
+  "calib_seqs": 16,
+  "eval_seqs": 2,
+  "samples": 1024,
+  "results": [
+    {
+      "config": "fp",
+      "perplexity": 19.421403062503018,
+      "seconds": 20.471128940582275
+    },
+    {
+      "config": "int8 codes",
+      "perplexity": 22.106945458835,
+      "seconds": 24.681761741638184
+    },
+    {
+      "config": "exact pinned 16",
+      "perplexity": 42.738753788508745,
+      "seconds": 265.54293489456177
+    },
+    {
+      "config": "exact pinned 32",
+      "perplexity": 54.58013067543096,
+      "seconds": 271.8675653934479
+    },
+    {
+      "config": "mad6 (bucket means)",
+      "perplexity": 51.23798940147097,
+      "seconds": 36.33128809928894
+    }
+  ]
+}

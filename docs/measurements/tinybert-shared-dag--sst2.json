@@ -1,0 +1,105 @@
+{
+  "positions": 4272,
+  "samples": 2048,
+  "fp32_correct": 774,
+  "total": 872,
+  "results": [
+    {
+      "config": "fp32",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0,
+      "dags": 0,
+      "dag": null,
+      "metadata_bits": 0,
+      "storage_mbit": 0.0
+    },
+    {
+      "config": "int8 codes",
+      "correct": 771,
+      "accuracy": 0.8841743119266054,
+      "flips": 3,
+      "mcnemar_p": 0.25,
+      "dags": 0,
+      "dag": null,
+      "metadata_bits": 0,
+      "storage_mbit": 0.0
+    },
+    {
+      "config": "exact",
+      "correct": 769,
+      "accuracy": 0.8818807339449541,
+      "flips": 35,
+      "mcnemar_p": 0.49955983320251107,
+      "dags": 4272,
+      "dag": null,
+      "metadata_bits": 68352,
+      "storage_mbit": 0.068352
+    },
+    {
+      "config": "pool 64",
+      "correct": 714,
+      "accuracy": 0.8188073394495413,
+      "flips": 114,
+      "mcnemar_p": 1.5261651463770278e-08,
+      "dags": 64,
+      "dag": {
+        "order": "interleaved",
+        "nodes": 108653,
+        "ref_bits": 17,
+        "bits": 3695290
+      },
+      "metadata_bits": 93984,
+      "storage_mbit": 3.789274
+    },
+    {
+      "config": "pool 256",
+      "correct": 761,
+      "accuracy": 0.8727064220183486,
+      "flips": 45,
+      "mcnemar_p": 0.07245426016254441,
+      "dags": 256,
+      "dag": {
+        "order": "interleaved",
+        "nodes": 349168,
+        "ref_bits": 19,
+        "bits": 13273248
+      },
+      "metadata_bits": 102528,
+      "storage_mbit": 13.375776
+    },
+    {
+      "config": "pool 1024",
+      "correct": 766,
+      "accuracy": 0.8784403669724771,
+      "flips": 36,
+      "mcnemar_p": 0.2429849540349096,
+      "dags": 1024,
+      "dag": {
+        "order": "interleaved",
+        "nodes": 1041032,
+        "ref_bits": 20,
+        "bits": 41661760
+      },
+      "metadata_bits": 111072,
+      "storage_mbit": 41.772832
+    },
+    {
+      "config": "pool 2048",
+      "correct": 770,
+      "accuracy": 0.8830275229357798,
+      "flips": 28,
+      "mcnemar_p": 0.5715881884098053,
+      "dags": 2048,
+      "dag": {
+        "order": "interleaved",
+        "nodes": 1793227,
+        "ref_bits": 21,
+        "bits": 75358542
+      },
+      "metadata_bits": 115344,
+      "storage_mbit": 75.473886
+    }
+  ]
+}

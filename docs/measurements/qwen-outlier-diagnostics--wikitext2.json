@@ -1,0 +1,63 @@
+{
+  "model": "Qwen/Qwen3-1.7B",
+  "calib_seqs": 16,
+  "eval_seqs": 2,
+  "samples": 1024,
+  "pinned": 8,
+  "results": [
+    {
+      "config": "fp",
+      "perplexity": 19.421403062503018,
+      "passthrough_fraction": null,
+      "seconds": 19.573601722717285
+    },
+    {
+      "config": "int8 codes",
+      "perplexity": 22.106945458835,
+      "passthrough_fraction": null,
+      "seconds": 21.11946725845337
+    },
+    {
+      "config": "exact",
+      "perplexity": 167.74702272955506,
+      "passthrough_fraction": null,
+      "seconds": 260.22657465934753
+    },
+    {
+      "config": "exact + passthrough 4",
+      "perplexity": 23.530378619789275,
+      "passthrough_fraction": 0.30511301282852415,
+      "seconds": 235.12851548194885
+    },
+    {
+      "config": "exact + passthrough 16",
+      "perplexity": 27.297369762889726,
+      "passthrough_fraction": 0.008730699145604693,
+      "seconds": 235.5086226463318
+    },
+    {
+      "config": "exact pinned",
+      "perplexity": 37.506923666004205,
+      "passthrough_fraction": null,
+      "seconds": 257.0482339859009
+    },
+    {
+      "config": "pool 1024",
+      "perplexity": 391.0946786508065,
+      "passthrough_fraction": null,
+      "seconds": 262.9290668964386
+    },
+    {
+      "config": "pool 1024 + passthrough 16",
+      "perplexity": 27.46326471790091,
+      "passthrough_fraction": 0.0032426251305474173,
+      "seconds": 241.47328782081604
+    },
+    {
+      "config": "pool 1024 pinned",
+      "perplexity": 36.95948354234285,
+      "passthrough_fraction": null,
+      "seconds": 261.04935336112976
+    }
+  ]
+}

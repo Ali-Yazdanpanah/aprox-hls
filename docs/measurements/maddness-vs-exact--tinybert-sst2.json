@@ -1,0 +1,48 @@
+{
+  "positions": 4272,
+  "fp32_correct": 774,
+  "total": 872,
+  "note": "MADDNESS prototypes are bucket means (the paper's ridge-regression refinement is not reproduced)",
+  "results": [
+    {
+      "method": "exact",
+      "correct": 762,
+      "accuracy": 0.8738532110091743,
+      "flips": 24,
+      "mcnemar_p": 0.022655844688415527,
+      "disagreement": 0.0,
+      "mse_codes": 30.54394554109609,
+      "mean_linf_codes": 3.4050121521681884
+    },
+    {
+      "method": "mad6-ours",
+      "correct": 762,
+      "accuracy": 0.8738532110091743,
+      "flips": 48,
+      "mcnemar_p": 0.11140289106101875,
+      "disagreement": 0.48075129476825845,
+      "mse_codes": 65.77022138159819,
+      "mean_linf_codes": 5.177840672182233
+    },
+    {
+      "method": "mad6-mean",
+      "correct": 771,
+      "accuracy": 0.8841743119266054,
+      "flips": 31,
+      "mcnemar_p": 0.720100131817162,
+      "disagreement": null,
+      "mse_codes": 38.324166858687384,
+      "mean_linf_codes": 3.8914472315641824
+    },
+    {
+      "method": "mad4-mean",
+      "correct": 755,
+      "accuracy": 0.8658256880733946,
+      "flips": 69,
+      "mcnemar_p": 0.029493493531317288,
+      "disagreement": null,
+      "mse_codes": 106.98474441128278,
+      "mean_linf_codes": 6.864033331138811
+    }
+  ]
+}

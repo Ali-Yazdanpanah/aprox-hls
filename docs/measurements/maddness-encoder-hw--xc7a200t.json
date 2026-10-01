@@ -1,0 +1,36 @@
+{
+  "part": "xc7a200tfbg676-2",
+  "target_ns": 4.0,
+  "depth": 6,
+  "results": [
+    {
+      "scope": "q156",
+      "codebooks": 156,
+      "luts": 85,
+      "lut_memory": 10,
+      "flip_flops": 370,
+      "dsps": 0,
+      "bram": 5.5,
+      "period_ns": 3.926,
+      "fmax_mhz": 254.71217524197655,
+      "latency": 14,
+      "table_bits": 79560,
+      "full_q156_workload_us": null,
+      "assignments_per_cycle": 1
+    },
+    {
+      "scope": "all",
+      "codebooks": 4272,
+      "luts": 163,
+      "lut_memory": 10,
+      "flip_flops": 505,
+      "dsps": 0,
+      "bram": 127.5,
+      "period_ns": 6.473,
+      "fmax_mhz": 154.4878727019929,
+      "latency": 14,
+      "table_bits": 2178720,
+      "full_q156_workload_us": null
+    }
+  ]
+}

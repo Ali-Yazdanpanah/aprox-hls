@@ -1,0 +1,60 @@
+{
+  "model": "Qwen/Qwen3-1.7B",
+  "seq_len": 512,
+  "calib_seqs": 8,
+  "eval_seqs": 8,
+  "samples_per_position": 256,
+  "positions": 172032,
+  "dag_kbit_assumed": 56.3,
+  "results": [
+    {
+      "config": "fp",
+      "perplexity": 22.757021327482654,
+      "dags": 0,
+      "est_dag_storage_mbit": 0.0,
+      "seconds": 76.42354083061218
+    },
+    {
+      "config": "int8 codes",
+      "perplexity": 24.96586168605838,
+      "dags": 0,
+      "est_dag_storage_mbit": 0.0,
+      "seconds": 94.07017230987549
+    },
+    {
+      "config": "exact",
+      "perplexity": 782.05724286531,
+      "dags": 172032,
+      "est_dag_storage_mbit": 9688.154112,
+      "seconds": 1206.1060409545898
+    },
+    {
+      "config": "pool 64",
+      "perplexity": 49.18683657012871,
+      "dags": 64,
+      "est_dag_storage_mbit": 7.387904,
+      "seconds": 1210.8643870353699
+    },
+    {
+      "config": "pool 256",
+      "perplexity": 48.100359193211624,
+      "dags": 256,
+      "est_dag_storage_mbit": 18.541568,
+      "seconds": 1234.3469488620758
+    },
+    {
+      "config": "pool 1024",
+      "perplexity": 45.96167117745104,
+      "dags": 1024,
+      "est_dag_storage_mbit": 62.124032,
+      "seconds": 1165.7271468639374
+    },
+    {
+      "config": "pool 4096",
+      "perplexity": 76.15125510339548,
+      "dags": 4096,
+      "est_dag_storage_mbit": 235.421696,
+      "seconds": 1096.1450114250183
+    }
+  ]
+}

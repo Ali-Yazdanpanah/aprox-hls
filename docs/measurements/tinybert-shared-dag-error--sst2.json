@@ -1,0 +1,78 @@
+{
+  "positions": 4272,
+  "samples": 2048,
+  "fp32_correct": 774,
+  "total": 872,
+  "results": [
+    {
+      "config": "fp32",
+      "correct": 774,
+      "accuracy": 0.8876146788990825,
+      "flips": 0,
+      "mcnemar_p": 1.0,
+      "dags": 0,
+      "dag": null,
+      "metadata_bits": 0,
+      "storage_mbit": 0.0
+    },
+    {
+      "config": "int8 codes",
+      "correct": 771,
+      "accuracy": 0.8841743119266054,
+      "flips": 3,
+      "mcnemar_p": 0.25,
+      "dags": 0,
+      "dag": null,
+      "metadata_bits": 0,
+      "storage_mbit": 0.0
+    },
+    {
+      "config": "pool 64 err",
+      "correct": 568,
+      "accuracy": 0.6513761467889908,
+      "flips": 278,
+      "mcnemar_p": 1.1749232485006543e-38,
+      "dags": 64,
+      "dag": {
+        "order": "interleaved",
+        "nodes": 127261,
+        "ref_bits": 17,
+        "bits": 4327962
+      },
+      "metadata_bits": 93984,
+      "storage_mbit": 4.421946
+    },
+    {
+      "config": "pool 256 err",
+      "correct": 755,
+      "accuracy": 0.8658256880733946,
+      "flips": 53,
+      "mcnemar_p": 0.012660335802414213,
+      "dags": 256,
+      "dag": {
+        "order": "interleaved",
+        "nodes": 407863,
+        "ref_bits": 19,
+        "bits": 15503658
+      },
+      "metadata_bits": 102528,
+      "storage_mbit": 15.606186
+    },
+    {
+      "config": "pool 1024 err",
+      "correct": 765,
+      "accuracy": 0.8772935779816514,
+      "flips": 35,
+      "mcnemar_p": 0.17546524899080396,
+      "dags": 1024,
+      "dag": {
+        "order": "interleaved",
+        "nodes": 1191796,
+        "ref_bits": 21,
+        "bits": 50076936
+      },
+      "metadata_bits": 111072,
+      "storage_mbit": 50.188008
+    }
+  ]
+}

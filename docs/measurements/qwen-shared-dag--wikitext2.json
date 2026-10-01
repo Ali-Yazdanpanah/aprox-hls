@@ -1,0 +1,46 @@
+{
+  "model": "Qwen/Qwen3-1.7B",
+  "seq_len": 512,
+  "calib_seqs": 16,
+  "eval_seqs": 8,
+  "samples_per_position": 1024,
+  "positions": 172032,
+  "dag_kbit_assumed": 56.3,
+  "results": [
+    {
+      "config": "fp",
+      "perplexity": 22.757021327482654,
+      "dags": 0,
+      "est_dag_storage_mbit": 0.0,
+      "seconds": 71.24932146072388
+    },
+    {
+      "config": "int8 codes",
+      "perplexity": 23.924556961206967,
+      "dags": 0,
+      "est_dag_storage_mbit": 0.0,
+      "seconds": 88.48616051673889
+    },
+    {
+      "config": "exact",
+      "perplexity": 2377.15408575419,
+      "dags": 172032,
+      "est_dag_storage_mbit": 9688.154112,
+      "seconds": 1032.5630469322205
+    },
+    {
+      "config": "pool 256",
+      "perplexity": 96.92898557292489,
+      "dags": 256,
+      "est_dag_storage_mbit": 18.541568,
+      "seconds": 1007.4485514163971
+    },
+    {
+      "config": "pool 1024",
+      "perplexity": 43.16696890843522,
+      "dags": 1024,
+      "est_dag_storage_mbit": 62.124032,
+      "seconds": 1009.5743067264557
+    }
+  ]
+}
