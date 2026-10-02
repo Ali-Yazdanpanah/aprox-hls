@@ -1,0 +1,117 @@
+{
+  "device": {
+    "luts": 899840,
+    "ffs": 1799680,
+    "dsps": 1968,
+    "mem_bits": 172191744
+  },
+  "tokens": 25.14988894511921,
+  "pairs": 4272,
+  "table_bits": 55443456,
+  "widx_bits": 9105408,
+  "int8_w_bits": 36421632,
+  "rows": [
+    {
+      "method": "INT8 weights, 2 per DSP (no encoder)",
+      "luts": 89140,
+      "ffs": 160465,
+      "dsps": 1764,
+      "mem_mbit": 36.827136,
+      "pct": {
+        "luts": 9.906205547652917,
+        "ffs": 8.916307343527738,
+        "dsps": 89.63414634146342,
+        "mem": 21.387283236994218
+      },
+      "us": 201.8859375,
+      "accuracy": "88.19% (integer reference)",
+      "fits": true,
+      "notes": "weights INT8 resident"
+    },
+    {
+      "method": "LUT-LLM: runtime search x4 + weight-VQ lanes",
+      "luts": 113412,
+      "ffs": 111369,
+      "dsps": 484,
+      "mem_mbit": 69.328896,
+      "pct": {
+        "luts": 12.603573968705547,
+        "ffs": 6.188266802987198,
+        "dsps": 24.59349593495935,
+        "mem": 40.26261328766146
+      },
+      "us": 252.26522603398035,
+      "accuracy": "88.19%",
+      "fits": true,
+      "notes": "INT8 codebooks per position (their design: FP32, 2,048 DSPs on V80)"
+    },
+    {
+      "method": "MADDNESS x4 + weight-VQ lanes",
+      "luts": 98232,
+      "ffs": 109205,
+      "dsps": 484,
+      "mem_mbit": 69.311808,
+      "pct": {
+        "luts": 10.916607396870555,
+        "ffs": 6.068023204125177,
+        "dsps": 24.59349593495935,
+        "mem": 40.25268946692357
+      },
+      "us": 279.50517459514174,
+      "accuracy": "87.61%",
+      "fits": true,
+      "notes": "2 dual-port table copies"
+    },
+    {
+      "method": "Shared pool R=256, 2 copy(ies) (E=4) + weight-VQ lanes",
+      "luts": 106416,
+      "ffs": 109913,
+      "dsps": 484,
+      "mem_mbit": 88.751632,
+      "pct": {
+        "luts": 11.82610241820768,
+        "ffs": 6.107363531294452,
+        "dsps": 24.59349593495935,
+        "mem": 51.54232713967982
+      },
+      "us": 281.04525319458503,
+      "accuracy": "87.27% (no QAT/GPTVQ)",
+      "fits": true,
+      "notes": "engine logic routed at R=128"
+    },
+    {
+      "method": "Shared pool R=1024, 2 copy(ies) (E=4) + weight-VQ lanes",
+      "luts": 106416,
+      "ffs": 109913,
+      "dsps": 484,
+      "mem_mbit": 142.503368,
+      "pct": {
+        "luts": 11.82610241820768,
+        "ffs": 6.107363531294452,
+        "dsps": 24.59349593495935,
+        "mem": 82.758536901746
+      },
+      "us": 281.04525319458503,
+      "accuracy": "87.73%",
+      "fits": true,
+      "notes": "engine logic routed at R=128"
+    },
+    {
+      "method": "Shared pool R=1024, 1 copy(ies) (E=2) + weight-VQ lanes",
+      "luts": 101998,
+      "ffs": 108549,
+      "dsps": 484,
+      "mem_mbit": 103.728868,
+      "pct": {
+        "luts": 11.335126244665718,
+        "ffs": 6.031572279516358,
+        "dsps": 24.59349593495935,
+        "mem": 60.24032604025429
+      },
+      "us": 424.0819469045209,
+      "accuracy": "87.73%",
+      "fits": true,
+      "notes": "engine logic routed at R=128"
+    }
+  ]
+}

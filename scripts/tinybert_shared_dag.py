@@ -93,6 +93,8 @@ def main() -> None:
     ap.add_argument("--error-iters", type=int, default=3)
     ap.add_argument("--no-exact", action="store_true")
     ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--dump-pools", type=Path, default=None,
+                    help="save each density pool (centroids [R, 64, 2] + position -> pool index) for the RTL build")
     args = ap.parse_args()
     torch, model, batches = LS.load()
     from lutc.trained_benchmark import _mcnemar_exact
@@ -220,6 +222,9 @@ def main() -> None:
         if "density" in variants:
             dag = dag_bits(C, pool)
             print(f"  pool {R} (density): fitted + DAG compiled in {time.time() - t:.0f} s", flush=True)
+            if args.dump_pools:
+                args.dump_pools.mkdir(parents=True, exist_ok=True)
+                torch.save(dict(pool=pool, group=grp, keys=keys, npos=npos), args.dump_pools / f"pool{R}.pt")
             run(f"pool {R}", split(pool[grp]), "cent", dag=dag, dags=R)
         if "error" in variants:
             t = time.time()

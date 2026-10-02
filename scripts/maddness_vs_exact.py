@@ -100,8 +100,8 @@ def apply_trees(codes: torch.Tensor, dims: torch.Tensor, thr: torch.Tensor) -> t
     """codes [N, npos, 2]; dims [npos, depth]; thr [npos, 2**depth - 1] -> leaf index [N, npos]."""
     N, npos, _ = codes.shape
     depth = dims.shape[1]
-    idx = torch.zeros(N, npos, dtype=torch.int64)
-    ar = torch.arange(npos)[None].expand(N, -1)
+    idx = torch.zeros(N, npos, dtype=torch.int64, device=codes.device)
+    ar = torch.arange(npos, device=codes.device)[None].expand(N, -1)
     for t in range(depth):
         x = torch.gather(codes, 2, dims[None, :, t, None].expand(N, -1, 1))[..., 0]
         th = thr[ar, (1 << t) - 1 + idx]

@@ -1,0 +1,204 @@
+{
+  "description": "Weight-matmul lanes: INT8 weights on DSPs vs LUT-LLM-style weight VQ (product tables), at equal throughput.",
+  "part": "xc7a200tfbg676-2",
+  "results": [
+    {
+      "design": "int8dsp1",
+      "method": "int8dsp",
+      "lanes": 1,
+      "luts": 557,
+      "lut_memory": 2,
+      "flip_flops": 588,
+      "dsps": 32,
+      "bram": 0,
+      "wns_ns": 0.081,
+      "fmax_mhz": 413.39396444811905,
+      "gmacs": 13.22860686233981,
+      "latency": 9,
+      "macs_per_cycle": 32,
+      "pct": {
+        "luts": 0.4138187221396731,
+        "flip_flops": 0.21842496285289748,
+        "dsps": 4.324324324324325,
+        "bram": 0.0,
+        "lut_memory": 0.004329004329004329
+      }
+    },
+    {
+      "design": "int8dsp8",
+      "method": "int8dsp",
+      "lanes": 8,
+      "luts": 4442,
+      "lut_memory": 9,
+      "flip_flops": 5241,
+      "dsps": 256,
+      "bram": 0,
+      "wns_ns": -0.686,
+      "fmax_mhz": 313.8731952291274,
+      "gmacs": 80.35153797865662,
+      "latency": 9,
+      "macs_per_cycle": 256,
+      "pct": {
+        "luts": 3.300148588410104,
+        "flip_flops": 1.9468796433878157,
+        "dsps": 34.5945945945946,
+        "bram": 0.0,
+        "lut_memory": 0.01948051948051948
+      }
+    },
+    {
+      "design": "int8dsp16",
+      "method": "int8dsp",
+      "lanes": 16,
+      "luts": 8882,
+      "lut_memory": 17,
+      "flip_flops": 10852,
+      "dsps": 512,
+      "bram": 0,
+      "wns_ns": -1.149,
+      "fmax_mhz": 274.0476842970677,
+      "gmacs": 140.31241436009864,
+      "latency": 9,
+      "macs_per_cycle": 512,
+      "pct": {
+        "luts": 6.5988112927191676,
+        "flip_flops": 4.031203566121842,
+        "dsps": 69.1891891891892,
+        "bram": 0.0,
+        "lut_memory": 0.0367965367965368
+      }
+    },
+    {
+      "design": "int8pack2",
+      "method": "int8pack",
+      "lanes": 2,
+      "luts": 1143,
+      "lut_memory": 2,
+      "flip_flops": 2198,
+      "dsps": 32,
+      "bram": 0,
+      "wns_ns": 0.021,
+      "fmax_mhz": 403.3884630899556,
+      "gmacs": 25.81686163775716,
+      "latency": 10,
+      "macs_per_cycle": 64,
+      "pct": {
+        "luts": 0.8491827637444279,
+        "flip_flops": 0.8164933135215453,
+        "dsps": 4.324324324324325,
+        "bram": 0.0,
+        "lut_memory": 0.004329004329004329
+      }
+    },
+    {
+      "design": "int8pack8",
+      "method": "int8pack",
+      "lanes": 8,
+      "luts": 4566,
+      "lut_memory": 5,
+      "flip_flops": 9138,
+      "dsps": 128,
+      "bram": 0,
+      "wns_ns": -0.43,
+      "fmax_mhz": 341.29692832764505,
+      "gmacs": 87.37201365187713,
+      "latency": 10,
+      "macs_per_cycle": 256,
+      "pct": {
+        "luts": 3.3922734026745913,
+        "flip_flops": 3.3945022288261515,
+        "dsps": 17.2972972972973,
+        "bram": 0.0,
+        "lut_memory": 0.010822510822510822
+      }
+    },
+    {
+      "design": "int8pack16",
+      "method": "int8pack",
+      "lanes": 16,
+      "luts": 9130,
+      "lut_memory": 9,
+      "flip_flops": 17875,
+      "dsps": 256,
+      "bram": 0,
+      "wns_ns": -0.404,
+      "fmax_mhz": 344.3526170798898,
+      "gmacs": 176.3085399449036,
+      "latency": 10,
+      "macs_per_cycle": 512,
+      "pct": {
+        "luts": 6.7830609212481425,
+        "flip_flops": 6.640044576523032,
+        "dsps": 34.5945945945946,
+        "bram": 0.0,
+        "lut_memory": 0.01948051948051948
+      }
+    },
+    {
+      "design": "vq1",
+      "method": "vq",
+      "lanes": 1,
+      "luts": 806,
+      "lut_memory": 2,
+      "flip_flops": 438,
+      "dsps": 0,
+      "bram": 64,
+      "wns_ns": 0.063,
+      "fmax_mhz": 410.3405826836274,
+      "gmacs": 13.130898645876078,
+      "latency": 8,
+      "macs_per_cycle": 32,
+      "pct": {
+        "luts": 0.5988112927191679,
+        "flip_flops": 0.16270430906389302,
+        "dsps": 0.0,
+        "bram": 17.534246575342465,
+        "lut_memory": 0.004329004329004329
+      }
+    },
+    {
+      "design": "vq8",
+      "method": "vq",
+      "lanes": 8,
+      "luts": 5410,
+      "lut_memory": 9,
+      "flip_flops": 3483,
+      "dsps": 0,
+      "bram": 64,
+      "wns_ns": -0.199,
+      "fmax_mhz": 370.50759540570584,
+      "gmacs": 94.84994442386069,
+      "latency": 8,
+      "macs_per_cycle": 256,
+      "pct": {
+        "luts": 4.0193164933135215,
+        "flip_flops": 1.2938335809806836,
+        "dsps": 0.0,
+        "bram": 17.534246575342465,
+        "lut_memory": 0.01948051948051948
+      }
+    },
+    {
+      "design": "vq16",
+      "method": "vq",
+      "lanes": 16,
+      "luts": 10818,
+      "lut_memory": 17,
+      "flip_flops": 7219,
+      "dsps": 0,
+      "bram": 64,
+      "wns_ns": -0.724,
+      "fmax_mhz": 310.17369727047145,
+      "gmacs": 158.80893300248138,
+      "latency": 8,
+      "macs_per_cycle": 512,
+      "pct": {
+        "luts": 8.037147102526003,
+        "flip_flops": 2.6816493313521543,
+        "dsps": 0.0,
+        "bram": 17.534246575342465,
+        "lut_memory": 0.0367965367965368
+      }
+    }
+  ]
+}

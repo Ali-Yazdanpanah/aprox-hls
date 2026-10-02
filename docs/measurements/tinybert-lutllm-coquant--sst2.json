@@ -1,0 +1,38 @@
+{
+ "recipe": "LUT-LLM's activation-weight co-quantization, reproduced on TinyBERT / SST-2.",
+ "args": {
+  "epochs": 3.0,
+  "lr": 2e-05,
+  "lr_cent": 0.001,
+  "kd": 1.0,
+  "train_limit": null,
+  "bs": 32,
+  "device": "cuda",
+  "time_steps": 0
+ },
+ "stages": {
+  "fp32": {
+   "accuracy": 0.8876146788990825
+  },
+  "stage 1a: activation VQ, k-means init": {
+   "accuracy": 0.8784403669724771,
+   "flips": 28,
+   "mcnemar_p": 0.1849333420395851
+  },
+  "  [contrast] + naive k-means weight VQ (16)": {
+   "accuracy": 0.8360091743119266,
+   "flips": 85,
+   "mcnemar_p": 1.029887431251981e-06
+  },
+  "stage 1b: + QAT (STE), weights + centroids": {
+   "accuracy": 0.8841743119266054,
+   "flips": 37,
+   "mcnemar_p": 0.7428293587290682
+  },
+  "stage 2: + GPTVQ weights (c_w = 16, G = 512)": {
+   "accuracy": 0.8818807339449541,
+   "flips": 51,
+   "mcnemar_p": 0.5758493477318467
+  }
+ }
+}
