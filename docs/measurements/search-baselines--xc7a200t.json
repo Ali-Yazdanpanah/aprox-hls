@@ -1,0 +1,47 @@
+{
+  "part": "xc7a200tfbg676-2",
+  "target_ns": 4.0,
+  "designs": {
+    "i8": {
+      "verify": "CHECKED 712 OF 712 ERRORS 0",
+      "design": "i8",
+      "luts": 2857,
+      "lut_memory": 1,
+      "flip_flops": 4218,
+      "dsps": 0,
+      "bram": 0,
+      "wns_ns": 0.057,
+      "fmax_mhz": 253.613999492772,
+      "codebook_bits": 1024,
+      "load_cycles_per_codebook": 8
+    },
+    "fp32dsp": {
+      "verify": "CHECKED 775 OF 775 ERRORS 0",
+      "design": "fp32dsp",
+      "luts": 29827,
+      "lut_memory": 897,
+      "flip_flops": 51446,
+      "dsps": 256,
+      "bram": 0,
+      "wns_ns": -0.322,
+      "fmax_mhz": 231.37436372049976,
+      "codebook_bits": 4096,
+      "load_cycles_per_codebook": 8,
+      "fsub_latency": 11
+    },
+    "fp32lut": {
+      "verify": "CHECKED 775 OF 775 ERRORS 0",
+      "design": "fp32lut",
+      "luts": 47800,
+      "lut_memory": 2293,
+      "flip_flops": 82685,
+      "dsps": 0,
+      "bram": 0,
+      "wns_ns": 0.086,
+      "fmax_mhz": 255.49310168625445,
+      "codebook_bits": 4096,
+      "load_cycles_per_codebook": 8,
+      "fsub_latency": 12
+    }
+  }
+}
