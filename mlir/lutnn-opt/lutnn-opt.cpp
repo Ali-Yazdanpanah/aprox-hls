@@ -3,7 +3,8 @@
 // Registers upstream MLIR + torch-mlir's own dialects and passes (via
 // torch-mlir's registerAllDialects/registerAllPasses, exactly like
 // torch-mlir-opt does), plus this project's own
-// convert-centroid-linear-lutllm-to-linalg pass.
+// convert-centroid-linear-lutllm-to-linalg pass, and the LUT-LLM outlining passes
+// and pipeline (lutnn-torch-to-linalg).
 //
 //===----------------------------------------------------------------------===//
 
@@ -19,6 +20,7 @@
 #include "torch-mlir/InitAll.h"
 
 #include "CentroidLinalg/Passes.h"
+#include "LutnnTorch/Passes.h"
 
 int main(int argc, char **argv) {
   // Upstream MLIR's own passes (bufferization, convert-linalg-to-loops,
@@ -28,6 +30,8 @@ int main(int argc, char **argv) {
   mlir::registerAllPasses();
   mlir::torch::registerAllPasses();
   mlir::centroid_linalg::registerPasses();
+  mlir::lutnn_torch::registerPasses();
+  mlir::lutnn_torch::registerTorchToLinalgPipeline();
 
   mlir::DialectRegistry registry;
   mlir::torch::registerAllDialects(registry);

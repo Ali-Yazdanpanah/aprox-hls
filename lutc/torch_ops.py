@@ -169,3 +169,69 @@ class CentroidLinearLutllmI32(CentroidLinearLutllm):
             self.weight_assignment,
             self.products,
         )
+
+
+@torch.library.custom_op("lutnn::lutllm_linear", mutates_args=())
+def lutllm_linear(
+    activation: torch.Tensor,
+    codebooks: torch.Tensor,
+    weight_assignment: torch.Tensor,
+    tables: torch.Tensor,
+    bias: torch.Tensor,
+    scale: float,
+    zero_point: int,
+    output_group: int,
+) -> torch.Tensor:
+    """LUT-LLM's linear layer in its own number formats (arXiv 2511.06174): FP32 activations and FP32
+    activation codebooks, INT8 product tables with one per-tensor scale and zero point, integer
+    accumulation, FP32 output.
+
+    Shapes: ``activation`` (M, G*V) float32; ``codebooks`` (G, CA, V) float32, one codebook per pair
+    position; ``weight_assignment`` (N, G) int64 in [0, CW); ``tables`` (G, NB, CA, CW) uint8, one table
+    per (pair position, block of ``output_group`` outputs), NB = ceil(N / output_group); ``bias`` (N,)
+    float32. Returns (M, N) float32:
+
+        idx[m, g] = argmin_c max_v |activation[m, g*V + v] - codebooks[g, c, v]|   (lowest index on ties)
+        q[m, n]   = sum_g tables[g, n // output_group, idx[m, g], weight_assignment[n, g]]
+        y[m, n]   = (q[m, n] - G * zero_point) * scale + bias[n]
+
+    (A table entry t stands for (t - zero_point) * scale, so G entries sum to (q - G*zero_point)*scale.)
+    """
+    m, k = activation.shape
+    g, ca, v = codebooks.shape
+    n = weight_assignment.shape[0]
+    if k != g * v:
+        raise ValueError(f"activation width {k} != groups*v = {g * v}")
+    dist = (activation.reshape(m, g, 1, v) - codebooks.reshape(1, g, ca, v)).abs().amax(dim=-1)
+    idx = dist.argmin(dim=-1)                                            # (m, g)
+    block = torch.arange(n, device=activation.device) // output_group    # (n,)
+    q = tables.to(torch.int64)[
+        torch.arange(g, device=activation.device).view(1, 1, g),
+        block.view(1, n, 1),
+        idx.view(m, 1, g),
+        weight_assignment.view(1, n, g),
+    ].sum(dim=-1)                                                        # (m, n) int64
+    return (q - g * zero_point).to(torch.float32) * scale + bias
+
+
+@lutllm_linear.register_fake
+def _lutllm_linear_fake(activation, codebooks, weight_assignment, tables, bias, scale, zero_point, output_group):
+    return activation.new_empty((activation.shape[0], weight_assignment.shape[0]), dtype=torch.float32)
+
+
+class LutllmLinear(torch.nn.Module):
+    """A drop-in for nn.Linear(K, N) in LUT-LLM's format: x (..., K) -> (..., N)."""
+
+    def __init__(self, codebooks, weight_assignment, tables, bias, scale: float, zero_point: int, output_group: int):
+        super().__init__()
+        self.register_buffer("codebooks", codebooks)
+        self.register_buffer("weight_assignment", weight_assignment)
+        self.register_buffer("tables", tables)
+        self.register_buffer("bias", bias)
+        self.scale, self.zero_point, self.output_group = float(scale), int(zero_point), int(output_group)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        lead = x.shape[:-1]
+        y = torch.ops.lutnn.lutllm_linear(x.reshape(-1, x.shape[-1]), self.codebooks, self.weight_assignment,
+                                          self.tables, self.bias, self.scale, self.zero_point, self.output_group)
+        return y.reshape(*lead, y.shape[-1])

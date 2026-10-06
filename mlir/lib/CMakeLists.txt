@@ -1,1 +1,2 @@
 add_subdirectory(CentroidLinalg)
+add_subdirectory(LutnnTorch)
