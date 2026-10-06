@@ -3,7 +3,10 @@
 // PASS CONTRACT
 //
 //   NAME        calyx-externalize-float-cells         SCOPE   module
-//   INPUT       Calyx components that may hold calyx.ieee754.mul / .add cells.
+//   INPUT       Calyx components that may hold calyx.ieee754.mul / .add /
+//               .intToFp / .fpToIntR cells (NOT .fpToInt: it hardcodes a
+//               rounding mode and drops its overflow flag, which is wrong for
+//               fpga.quantize; see InstantiateFloatUnits.cpp's NEW UNIT note).
 //   OUTPUT      The same components with those cells removed and their ports
 //               promoted to component ports: the units become external to the
 //               component, the way an external memory is.
@@ -28,7 +31,8 @@
 //   RECORD      The promoted units are listed in the module attribute
 //               `lutnn.float_units` ({component, unit, kind}), which is what
 //               hw-instantiate-float-units reads.
-//   FAILURE     An IEEE-754 cell other than mul and add: there is no unit for it.
+//   FAILURE     An IEEE-754 cell other than mul, add, intToFp or fpToIntR:
+//               there is no unit for it.
 //   LEGALITY    After the pass no IEEE-754 cell remains. Components without such
 //               cells are not touched.
 //   NOT DONE    Nothing is generated for the units themselves.
@@ -49,12 +53,16 @@ namespace mlir {
 
 namespace {
 
-/// "mul" or "add" for a supported IEEE-754 cell.
+/// "mul", "add", "i2f" or "f2i" for a supported IEEE-754 cell.
 std::optional<StringRef> floatKind(Operation *op) {
   if (isa<calyx::MulFOpIEEE754>(op))
     return "mul";
   if (isa<calyx::AddFOpIEEE754>(op))
     return "add";
+  if (isa<calyx::IntToFpOpIEEE754>(op))
+    return "i2f";
+  if (isa<calyx::FpToIntROpIEEE754>(op))
+    return "f2i";
   return std::nullopt;
 }
 
@@ -89,7 +97,7 @@ struct CalyxExternalizeFloatCells
           continue;
         if (!floatKind(&op)) {
           op.emitError("no external unit for this floating-point cell "
-                       "(only calyx.ieee754.mul and calyx.ieee754.add have one)");
+                       "(only calyx.ieee754.mul, .add, .intToFp and .fpToIntR have one)");
           return signalPassFailure();
         }
         cells.push_back(&op);

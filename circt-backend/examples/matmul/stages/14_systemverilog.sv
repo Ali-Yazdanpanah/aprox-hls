@@ -143,7 +143,7 @@ module control_matmul(
         output_12 = in13;
       end
       control_matmul_state_t_fsm_exit: begin
-        state_next = to_fsm_exit;
+        state_next = to_fsm_entry;
         output_0 = in13;
         output_1 = in13;
         output_2 = in13;

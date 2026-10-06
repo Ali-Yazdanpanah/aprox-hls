@@ -38,6 +38,11 @@ void populateFPGAElementwiseToCalyxPatterns(RewritePatternSet &patterns);
 /// The transpose patterns alone (Transpose.cpp): fpga.transpose (f32).
 void populateFPGATransposeToCalyxPatterns(RewritePatternSet &patterns);
 
+/// The quantize patterns alone (Quantize.cpp): fpga.dequantize and
+/// fpga.quantize, via the real HardFloat-backed Calyx float primitives
+/// (std_intToFp, std_mulFN, std_addFN, std_fpToIntR).
+void populateFPGAQuantizeToCalyxPatterns(RewritePatternSet &patterns);
+
 #define GEN_PASS_DECL_CONVERTFPGATOCALYX
 #include "Conversion/Passes.h.inc"
 

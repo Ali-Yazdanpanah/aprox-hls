@@ -1,7 +1,11 @@
 add_mlir_library(MLIRLinalgToFPGA
   LinalgToFPGA.cpp
-  CompositePatterns.cpp
-  LoweringPatterns.cpp
+  LookupPattern.cpp
+  ElementwisePattern.cpp
+  ReducePattern.cpp
+  AbsPattern.cpp
+  ExtremumPattern.cpp
+  FillPattern.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${PROJECT_SOURCE_DIR}/include/Conversion
@@ -14,7 +18,6 @@ add_mlir_library(MLIRLinalgToFPGA
   LINK_LIBS PUBLIC
   MLIRFPGA
   MLIRArithDialect
-  MLIRControlFlowDialect
   MLIRDialect
   MLIRFuncDialect
   MLIRIR

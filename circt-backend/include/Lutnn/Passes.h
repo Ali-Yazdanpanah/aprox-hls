@@ -19,6 +19,9 @@ namespace mlir {
 namespace fpga {
 class FPGADialect;
 }
+namespace arith {
+class ArithDialect;
+}
 namespace func {
 class FuncDialect;
 }

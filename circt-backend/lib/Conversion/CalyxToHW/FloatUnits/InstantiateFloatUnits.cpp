@@ -10,20 +10,46 @@
 //               and a NEW module `C` with the component's ORIGINAL interface that
 //               instantiates `C_core` and its float units and wires them together.
 //               Callers, and the design's outside, see the module they expect.
-//   UNITS       hw.module.extern `std_mulFN` / `std_addFN`, the names of Calyx's
-//               library primitives. Their ports are those of the Verilog wrappers
-//               in Calyx's primitives/float (mulFN.sv, addFN.sv):
-//                 in  clk, reset, go, control[, subOp], left, right, roundingMode
-//                 out out, exceptionFlags, done
-//               all 32 bit (f32) except the 1 and 3 and 5 bit controls. The
-//               wrappers' parameters (8, 24, 32) default to single precision, so
-//               none is passed.
+//   UNITS       hw.module.extern `std_mulFN` / `std_addFN` / `std_intToFp` /
+//               `std_fpToIntR`, the names of Calyx's library primitives (the last
+//               is this project's own: see below). Their ports are those of the
+//               Verilog wrappers in Calyx's primitives/float (mulFN.sv, addFN.sv,
+//               intToFp.sv):
+//                 mul/add  in  clk, reset, go, control[, subOp], left, right,
+//                              roundingMode (3 bits: HardFloat's own encoding)
+//                          out out, exceptionFlags, done
+//                 i2f      in  clk, reset, go, in, signedIn
+//                          out out, done
+//                 f2i      in  clk, reset, go, signedOut, roundingMode (1 bit:
+//                              0 = nearest_even, 1 = away_from_zero), in
+//                          out out, overflow, done
+//               all data ports 32 bit (f32 or i32). Every wrapper's own `intWidth`/
+//               `expWidth`/`sigWidth`/`floatWidth` parameters are left at their
+//               defaults (f32, i32): a narrower integer (e.g. fpga.dequantize's
+//               accumulator, fpga.quantize's result) is sign/zero-extended up to
+//               i32 or truncated down from it by the pattern that builds the
+//               group, not by varying the extern's own ports -- this keeps one
+//               fixed extern shape per kind, matching how mul/add already work.
+//   NEW UNIT    `std_fpToIntR` is NOT a stock Calyx primitive: Calyx's own
+//               fpToInt.sv hardcodes roundingMode to round_minMag (truncate) with
+//               no port to change it, hardcodes signedOut to 1 regardless of its
+//               own signedOut input, and leaves intExceptionFlags unconnected (no
+//               overflow signal). fpga.quantize needs a real choice of rounding
+//               mode and real saturation, both of which HardFloat's recFNToIN
+//               already computes correctly; std_fpToIntR only wires those ports
+//               through instead of hardcoding them. Verified in simulation against
+//               a real IEEE-754 reference (both rounding modes, exact ties,
+//               saturation in both directions, signed and unsigned output) using
+//               the actual HardFloat Verilog, fetched for that verification only.
 //   WIRING      A unit's inputs come from the core's promoted outputs
 //               `<unit>_<port>`, its outputs go to the core's promoted inputs, and
 //               its clock and reset are the wrapper's own.
-//   NOT DONE    Nothing is generated for the units: mulFN.sv / addFN.sv and the
-//               HardFloat library they include must be supplied when the design is
-//               compiled. Nothing is simulated here.
+//   NOT DONE    Nothing is generated for the units: mulFN.sv / addFN.sv /
+//               intToFp.sv and the HardFloat library they include must be
+//               supplied when the design is compiled, same as before. fpToIntR.sv
+//               is this project's own and does not exist upstream in Calyx at
+//               all yet, so it must be supplied from this project, not fetched.
+//               Nothing is simulated here.
 //   FAILURE     A recorded component with no hw.module (run after
 //               --lower-calyx-to-hw), or a core missing a promoted port.
 //   LEGALITY    The attribute is removed once its units are instantiated.
@@ -48,7 +74,7 @@ namespace {
 
 struct Unit {
   std::string name; // instance name, and the prefix of the core's ports
-  std::string kind; // "mul" or "add"
+  std::string kind; // "mul", "add", "i2f" (std_intToFp) or "f2i" (std_fpToIntR)
 };
 
 /// One port of a float unit: its name on the Verilog wrapper, its width, and its
@@ -60,24 +86,47 @@ struct UnitPort {
   StringRef onCell() const { return cellName.empty() ? name : cellName; }
 };
 
-/// The wrapper's ports (Calyx primitives/float/{mulFN,addFN}.sv).
+/// The wrapper's ports (Calyx primitives/float/{mulFN,addFN,intToFp}.sv, and
+/// this project's own fpToIntR.sv -- see the pass's NEW UNIT note above).
 SmallVector<UnitPort> unitInputs(StringRef kind) {
-  SmallVector<UnitPort> in = {{"clk", 1}, {"reset", 1}, {"go", 1}, {"control", 1}};
-  if (kind == "add")
-    in.push_back({"subOp", 1});
-  in.push_back({"left", 32});
-  in.push_back({"right", 32});
-  in.push_back({"roundingMode", 3});
+  SmallVector<UnitPort> in = {{"clk", 1}, {"reset", 1}, {"go", 1}};
+  if (kind == "mul" || kind == "add") {
+    in.push_back({"control", 1});
+    if (kind == "add")
+      in.push_back({"subOp", 1});
+    in.push_back({"left", 32});
+    in.push_back({"right", 32});
+    in.push_back({"roundingMode", 3});
+  } else if (kind == "i2f") {
+    in.push_back({"in", 32});
+    in.push_back({"signedIn", 1});
+  } else if (kind == "f2i") {
+    in.push_back({"signedOut", 1});
+    in.push_back({"roundingMode", 1});
+    in.push_back({"in", 32});
+  }
   return in;
 }
-SmallVector<UnitPort> unitOutputs() {
-  // The wrapper's port is `exceptionFlags`; CIRCT's cell calls it
+SmallVector<UnitPort> unitOutputs(StringRef kind) {
+  if (kind == "i2f")
+    return {{"out", 32}, {"done", 1}};
+  if (kind == "f2i")
+    return {{"out", 32}, {"overflow", 1}, {"done", 1}};
+  // mul/add: the wrapper's port is `exceptionFlags`; CIRCT's cell calls it
   // `exceptionalFlags`.
   return {{"out", 32}, {"exceptionFlags", 5, "exceptionalFlags"}, {"done", 1}};
 }
 
 std::string externName(StringRef kind) {
-  return kind == "mul" ? "std_mulFN" : "std_addFN";
+  if (kind == "mul")
+    return "std_mulFN";
+  if (kind == "add")
+    return "std_addFN";
+  if (kind == "i2f")
+    return "std_intToFp";
+  if (kind == "f2i")
+    return "std_fpToIntR";
+  llvm_unreachable("unknown float unit kind");
 }
 
 hw::PortInfo port(OpBuilder &b, StringRef name, Type type, hw::ModulePort::Direction dir) {
@@ -92,7 +141,7 @@ hw::HWModuleExternOp getOrCreateExtern(ModuleOp module, OpBuilder &b, StringRef 
   SmallVector<hw::PortInfo> ports;
   for (UnitPort p : unitInputs(kind))
     ports.push_back(port(b, p.name, b.getIntegerType(p.width), hw::ModulePort::Direction::Input));
-  for (UnitPort p : unitOutputs())
+  for (UnitPort p : unitOutputs(kind))
     ports.push_back(port(b, p.name, b.getIntegerType(p.width), hw::ModulePort::Direction::Output));
   OpBuilder::InsertionGuard guard(b);
   b.setInsertionPointToStart(module.getBody());
@@ -145,7 +194,7 @@ struct HWInstantiateFloatUnits
       for (UnitPort p : unitInputs(u.kind))
         if (p.name != "clk" && p.name != "reset")
           promoted.insert(u.name + "_" + p.onCell().str());
-      for (UnitPort p : unitOutputs())
+      for (UnitPort p : unitOutputs(u.kind))
         promoted.insert(u.name + "_" + p.onCell().str());
     }
 
@@ -212,7 +261,7 @@ struct HWInstantiateFloatUnits
             // `<unit>_<port>`: find the unit and its output.
             Value value;
             for (auto [u, pl] : llvm::zip(units, placed))
-              for (auto [k, out] : llvm::enumerate(unitOutputs()))
+              for (auto [k, out] : llvm::enumerate(unitOutputs(u.kind)))
                 if (p.getName() == u.name + "_" + out.onCell().str())
                   value = pl.inst.getResult(k);
             coreOperands.push_back(value);

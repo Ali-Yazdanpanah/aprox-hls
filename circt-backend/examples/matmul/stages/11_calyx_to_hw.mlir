@@ -11,6 +11,7 @@ module attributes {calyx.entrypoint = "matmul", lutnn.float_units = [{component 
     fsm.state @fsm_exit output {
       fsm.output %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg14 : i1, i1, i1, i1, i1, i1, i1, i1, i1, i1, i1, i1, i1
     } transitions {
+      fsm.transition @fsm_entry
     }
     fsm.state @seq_2_while_header output {
       fsm.output %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13, %arg13 : i1, i1, i1, i1, i1, i1, i1, i1, i1, i1, i1, i1, i1

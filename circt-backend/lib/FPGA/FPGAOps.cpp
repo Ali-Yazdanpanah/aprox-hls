@@ -11,7 +11,11 @@
 //===----------------------------------------------------------------------===//
 #include "FPGA/FPGAOps.h"
 
+#include <optional>
+
+#include "mlir/Dialect/Traits.h"
 #include "mlir/IR/Builders.h"
+#include "mlir/IR/DialectResourceBlobManager.h"
 
 #include <cmath>
 
@@ -263,15 +267,17 @@ static bool fitsUnsigned(int64_t n, unsigned width) {
 LogicalResult CentroidEncodeOp::verify() {
   auto in = cast<RankedTensorType>(getInput().getType());
   auto out = cast<RankedTensorType>(getIndices().getType());
-  auto inElt = cast<IntegerType>(in.getElementType());
+  Type inElt = in.getElementType();
   auto idxElt = cast<IntegerType>(out.getElementType());
   if (in.isDynamicDim(1))
     return emitOpError("the feature dimension K must be static: it fixes the "
                        "number of groups and the codebooks");
 
-  auto book = dyn_cast<DenseIntElementsAttr>(getCodebook());
-  if (!book || book.getType().getRank() != 3)
-    return emitOpError("codebook must be a dense integer tensor of shape "
+  // Integer input takes an integer codebook, float input a float one.
+  auto book = dyn_cast<DenseElementsAttr>(getCodebook());
+  if (!book || book.getType().getRank() != 3 ||
+      !(isa<DenseIntElementsAttr>(book) || isa<DenseFPElementsAttr>(book)))
+    return emitOpError("codebook must be a dense integer or float tensor of shape "
                        "B x CA x V");
   if (!book.getType().hasStaticShape())
     return emitOpError("codebook must have a static shape");
@@ -341,10 +347,25 @@ LogicalResult LutAccumulateOp::verify() {
   int64_t n = assign.getType().getDimSize(0);
 
   auto prod = dyn_cast<DenseIntElementsAttr>(getProducts());
-  if (!prod || prod.getType().getRank() != 3 || !prod.getType().hasStaticShape())
-    return emitOpError("products must be a dense integer tensor of shape P x CA x CW");
-  int64_t tables = prod.getType().getDimSize(0), ca = prod.getType().getDimSize(1),
-          cw = prod.getType().getDimSize(2);
+  // Without output_group: P x CA x CW. With it: P x NB x CA x CW, a table per block of
+  // output_group outputs.
+  std::optional<int64_t> outGroup = getOutputGroup();
+  int64_t rank = outGroup ? 4 : 3;
+  if (!prod || prod.getType().getRank() != rank || !prod.getType().hasStaticShape())
+    return emitOpError(outGroup ? "with output_group, products must be a dense integer tensor "
+                                  "of shape P x NB x CA x CW"
+                                : "products must be a dense integer tensor of shape P x CA x CW");
+  int64_t tables = prod.getType().getDimSize(0),
+          ca = prod.getType().getDimSize(rank - 2), cw = prod.getType().getDimSize(rank - 1);
+  if (outGroup) {
+    if (*outGroup < 1)
+      return emitOpError("output_group must be positive, is ") << *outGroup;
+    int64_t blocks = (n + *outGroup - 1) / *outGroup;
+    if (prod.getType().getDimSize(1) != blocks)
+      return emitOpError("products has ")
+             << prod.getType().getDimSize(1) << " output blocks, ceil(N / output_group) = "
+             << blocks;
+  }
   if (tables != 1 && tables != groups)
     return emitOpError("products has ")
            << tables << " tables: it must have 1 (shared) or " << groups << " (one per group)";
@@ -371,4 +392,211 @@ LogicalResult LutAccumulateOp::verify() {
   if (!dimsCompatible(res.getDimSize(1), n))
     return emitOpError("result columns must equal N = ") << n << ": result is " << res;
   return success();
+}
+
+LogicalResult DequantizeOp::verify() {
+  auto in = cast<RankedTensorType>(getInput().getType());
+  auto res = cast<RankedTensorType>(getResult().getType());
+  if (in.getRank() != res.getRank())
+    return emitOpError("result must have the input's shape: input is ") << in << ", result is "
+                                                                        << res;
+  for (int64_t d = 0; d < in.getRank(); ++d)
+    if (!dimsCompatible(in.getDimSize(d), res.getDimSize(d)))
+      return emitOpError("result must have the input's shape: input is ")
+             << in << ", result is " << res;
+  return success();
+}
+
+LogicalResult QuantizeOp::verify() {
+  auto in = cast<RankedTensorType>(getInput().getType());
+  auto res = cast<RankedTensorType>(getResult().getType());
+  if (in.getRank() != res.getRank())
+    return emitOpError("result must have the input's shape: input is ") << in << ", result is "
+                                                                        << res;
+  for (int64_t d = 0; d < in.getRank(); ++d)
+    if (!dimsCompatible(in.getDimSize(d), res.getDimSize(d)))
+      return emitOpError("result must have the input's shape: input is ")
+             << in << ", result is " << res;
+  double scale = getScale().convertToDouble();
+  if (scale <= 0.0)
+    return emitOpError("scale must be positive: scale is ") << scale;
+  // FPGA_IntTensor is signless-only, so the clamp range is the signed range of
+  // the result's own width (the verifier's job is only to catch a zero_point
+  // that can never be reached, not to pick the range itself -- that is the op's
+  // own, fixed meaning, documented above).
+  unsigned bits = cast<IntegerType>(res.getElementType()).getWidth();
+  if (bits < 1 || bits > 62)
+    return emitOpError("result element type must be 1 to 62 bits wide");
+  int64_t lo = -(int64_t(1) << (bits - 1));
+  int64_t hi = (int64_t(1) << (bits - 1)) - 1;
+  int64_t zeroPoint = getZeroPoint();
+  if (zeroPoint < lo || zeroPoint > hi)
+    return emitOpError("zero_point ") << zeroPoint << " is outside the result type's range ["
+                                       << lo << ", " << hi << "]";
+  return success();
+}
+
+LogicalResult EmbeddingOp::verify() {
+  auto table = cast<RankedTensorType>(getTable().getType());
+  auto ids = cast<RankedTensorType>(getIds().getType());
+  auto res = cast<RankedTensorType>(getResult().getType());
+  if (ids.getRank() < 1)
+    return emitOpError("ids must have rank at least 1");
+  if (res.getElementType() != table.getElementType())
+    return emitOpError("result element type ")
+           << res.getElementType() << " must be the table's " << table.getElementType();
+  if (res.getRank() != ids.getRank() + 1)
+    return emitOpError("result rank must be the ids' rank + 1 (")
+           << ids.getRank() + 1 << "), is " << res.getRank();
+  for (int64_t d = 0; d < ids.getRank(); ++d)
+    if (!dimsCompatible(ids.getDimSize(d), res.getDimSize(d)))
+      return emitOpError("result must have the ids' shape followed by the row length: ids are ")
+             << ids << ", result is " << res;
+  if (!dimsCompatible(table.getDimSize(1), res.getDimSize(ids.getRank())))
+    return emitOpError("result's last dimension must be the table's row length ")
+           << table.getDimSize(1) << ", is " << res.getDimSize(ids.getRank());
+  return success();
+}
+
+LogicalResult LookupOp::verify() {
+  auto table = cast<RankedTensorType>(getTable().getType());
+  auto res = cast<RankedTensorType>(getResult().getType());
+  if (table.getRank() < 1)
+    return emitOpError("table must have rank at least 1");
+  if ((int64_t)getIndices().size() != table.getRank())
+    return emitOpError("needs one index tensor per table dimension (")
+           << table.getRank() << "), has " << getIndices().size();
+  auto first = cast<RankedTensorType>(getIndices().front().getType());
+  SmallVector<int64_t> shape(first.getShape());
+  for (auto [d, index] : llvm::enumerate(getIndices())) {
+    auto ty = cast<RankedTensorType>(index.getType());
+    SmallVector<int64_t> next;
+    if (!OpTrait::util::getBroadcastedShape(shape, ty.getShape(), next))
+      return emitOpError("index tensors must broadcast to one shape: index ")
+             << d << " is " << ty << ", which does not broadcast with the earlier indices";
+    shape = next;
+  }
+  if (res.getElementType() != table.getElementType())
+    return emitOpError("result element type ")
+           << res.getElementType() << " must be the table's " << table.getElementType();
+  bool sameShape = res.getRank() == (int64_t)shape.size();
+  for (int64_t i = 0; sameShape && i < res.getRank(); ++i)
+    sameShape = dimsCompatible(shape[i], res.getDimSize(i));
+  if (!sameShape)
+    return emitOpError("result must have the index tensors' broadcast shape: they broadcast to ")
+           << RankedTensorType::get(shape, res.getElementType()) << ", result is " << res;
+  return success();
+}
+
+LogicalResult ReduceOp::verify() {
+  auto in = cast<RankedTensorType>(getInput().getType());
+  auto res = cast<RankedTensorType>(getResult().getType());
+  ArrayRef<int64_t> dims = getDimensions();
+  if (dims.empty())
+    return emitOpError("dimensions must not be empty");
+  for (auto [i, d] : llvm::enumerate(dims)) {
+    if (d < 0 || d >= in.getRank())
+      return emitOpError("dimension ") << d << " is outside the input's rank " << in.getRank();
+    if (i > 0 && d <= dims[i - 1])
+      return emitOpError("dimensions must be strictly increasing");
+  }
+  if (res.getRank() != in.getRank() - (int64_t)dims.size())
+    return emitOpError("result rank must be the input's rank minus the number of reduced "
+                       "dimensions (")
+           << in.getRank() - (int64_t)dims.size() << "), is " << res.getRank();
+  int64_t r = 0;
+  for (int64_t d = 0; d < in.getRank(); ++d) {
+    if (llvm::is_contained(dims, d))
+      continue;
+    if (!dimsCompatible(in.getDimSize(d), res.getDimSize(r)))
+      return emitOpError("result must have the input's remaining dimensions: input is ")
+             << in << ", result is " << res;
+    ++r;
+  }
+  return success();
+}
+
+/// The shared verifier of fpga.max_dim and fpga.min_dim.
+static LogicalResult verifyExtremumDim(Operation *op, Value input, int64_t dim, Value values,
+                                       Value indices) {
+  auto in = cast<RankedTensorType>(input.getType());
+  auto vals = cast<RankedTensorType>(values.getType());
+  auto idxs = cast<RankedTensorType>(indices.getType());
+  if (in.getRank() < 1)
+    return op->emitOpError("input must have rank at least 1");
+  if (dim < 0 || dim >= in.getRank())
+    return op->emitOpError("dimension ") << dim << " is outside the input's rank " << in.getRank();
+  if (in.getDimSize(dim) == 0)
+    return op->emitOpError("the reduced dimension must not be empty");
+  for (RankedTensorType res : {vals, idxs}) {
+    if (res.getRank() != in.getRank() - 1)
+      return op->emitOpError("results must have the input's rank minus one (")
+             << in.getRank() - 1 << "), have " << res.getRank();
+    int64_t r = 0;
+    for (int64_t d = 0; d < in.getRank(); ++d) {
+      if (d == dim)
+        continue;
+      if (!dimsCompatible(in.getDimSize(d), res.getDimSize(r)))
+        return op->emitOpError("results must have the input's remaining dimensions: input is ")
+               << in << ", result is " << res;
+      ++r;
+    }
+  }
+  auto idxElt = cast<IntegerType>(idxs.getElementType());
+  if (!ShapedType::isDynamic(in.getDimSize(dim)) && !fitsUnsigned(in.getDimSize(dim), idxElt.getWidth()))
+    return op->emitOpError("the index type ")
+           << idxElt << " cannot represent " << in.getDimSize(dim) << " positions";
+  return success();
+}
+
+LogicalResult MaxDimOp::verify() {
+  return verifyExtremumDim(getOperation(), getInput(), getDimension(), getValues(), getIndices());
+}
+LogicalResult MinDimOp::verify() {
+  return verifyExtremumDim(getOperation(), getInput(), getDimension(), getValues(), getIndices());
+}
+
+LogicalResult FillOp::verify() {
+  auto res = cast<RankedTensorType>(getResult().getType());
+  if (!res.hasStaticShape())
+    return emitOpError("the result must have a static shape, is ") << res;
+  return success();
+}
+
+/// The elements of a constant tensor operand, dense or dense_resource.
+static DenseElementsAttr constantElements(Attribute a) {
+  if (auto dense = dyn_cast_or_null<DenseElementsAttr>(a))
+    return dense;
+  if (auto res = dyn_cast_or_null<DenseResourceElementsAttr>(a)) {
+    AsmResourceBlob *blob = res.getRawHandle().getBlob();
+    auto type = cast<ShapedType>(res.getType());
+    if (blob && DenseElementsAttr::isValidRawBuffer(type, blob->getData()))
+      return DenseElementsAttr::getFromRawBuffer(type, blob->getData());
+  }
+  return {};
+}
+
+OpFoldResult EmbeddingOp::fold(FoldAdaptor adaptor) {
+  // Fold a lookup whose table and ids are both known, and whose result is small
+  // enough to be a reasonable constant (every element is copied into the IR).
+  constexpr int64_t kMaxFoldedElements = 1 << 20;
+  auto res = cast<RankedTensorType>(getResult().getType());
+  if (!res.hasStaticShape() || res.getNumElements() > kMaxFoldedElements)
+    return {};
+  DenseElementsAttr table = constantElements(adaptor.getTable());
+  DenseElementsAttr ids = constantElements(adaptor.getIds());
+  if (!table || !ids)
+    return {};
+  int64_t rows = table.getType().getDimSize(0), width = table.getType().getDimSize(1);
+  auto tableValues = table.getValues<Attribute>(); // random access, nothing copied
+  SmallVector<Attribute> out;
+  out.reserve(res.getNumElements());
+  for (APInt id : ids.getValues<APInt>()) {
+    int64_t row = id.getSExtValue();
+    if (row < 0 || row >= rows)
+      return {}; // undefined: nothing to fold to
+    for (int64_t d = 0; d < width; ++d)
+      out.push_back(tableValues[row * width + d]);
+  }
+  return DenseElementsAttr::get(res, out);
 }

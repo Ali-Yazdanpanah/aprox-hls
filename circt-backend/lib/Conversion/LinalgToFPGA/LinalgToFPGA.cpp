@@ -1,39 +1,37 @@
 //===- LinalgToFPGA.cpp - the pass convert-linalg-to-fpga -----------------===//
 //
-// The pass. It owns no matching or rewriting logic: it applies two pattern
-// sets, each with its own conversion target, and registers the pipeline.
-//
-//   PATTERNS    CompositePatterns.cpp: the softmax, layer-normalization and mask
-//               CHAINS of linalg.generic -> fpga.softmax / layernorm / mask
-//               (N-to-1), one pattern per composite operation.
-//               LoweringPatterns.cpp: matmul, batch_matmul, matvec, transpose,
-//               GELU, embedding lookup, element-wise arithmetic and comparison
-//               (1-to-1). Each file carries its own contract.
-//   ORDERING    The link operations of the chains are themselves element-wise
-//               generics. The framework legalizes an operation's producers
-//               before the operation, so in ONE conversion the element-wise
-//               patterns would convert the links one by one before the last
-//               link (the anchor) was reached, and the chain would be gone.
-//               The pass therefore runs two conversions, chains first
-//               (ordering.mlir).
+// The pass. It owns no matching or rewriting logic: it applies the pattern sets
+// of LookupPattern.cpp, ElementwisePattern.cpp, ReducePattern.cpp, AbsPattern.cpp, ExtremumPattern.cpp and FillPattern.cpp under one conversion target,
+// built from the same predicates as the patterns, and registers the pipeline.
 //
 // PASS CONTRACT
 //
 //   NAME        convert-linalg-to-fpga        SCOPE   func.func (per function)
-//   INPUT       Linalg on tensors.            OUTPUT  fpga ops in place of the
-//                                                     qualifying linalg ops.
-//   PURPOSE     Dialect conversion (partial: other linalg ops remain).
+//   INPUT       Linalg on tensors.            OUTPUT  fpga.lookup in place of each
+//                                                     table-lookup generic; fpga.add/
+//                                                     sub/mul/div/and/or/xor in place
+//                                                     of each element-wise binary one;
+//                                                     fpga.reduce in place of each
+//                                                     sum/product reduction; fpga.abs
+//                                                     in place of each absolute value;
+//                                                     fpga.max_dim/min_dim in place of
+//                                                     each max/min-with-index;
+//                                                     fpga.fill in place of each
+//                                                     tensor linalg.fill.
+//   PURPOSE     Dialect conversion (partial: every other linalg op remains).
 //   FAILURE     The conversion framework cannot legalize a qualifying op, or
 //               the fpga verifier rejects a created op. Neither happens when
-//               the patterns and the target agree, so either is a bug.
-//   DEPENDENT   fpga, tensor.
+//               the pattern and the target agree, so either is a bug.
+//   DEPENDENT   fpga, arith (the scalar constants of an element-wise generic).
 //
 //===----------------------------------------------------------------------===//
 #include "Conversion/LinalgToFPGA/LinalgToFPGA.h"
 #include "FPGA/FPGAOps.h"
+#include "Patterns.h"
 
+#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
-#include "mlir/Dialect/Tensor/IR/Tensor.h"
+#include "mlir/Dialect/Linalg/IR/Linalg.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Pass/PassRegistry.h"
 #include "mlir/Transforms/DialectConversion.h"
@@ -46,6 +44,31 @@ namespace mlir {
 #include "Conversion/Passes.h.inc"
 } // namespace mlir
 
+void mlir::populateLinalgToFPGAConversionPatterns(RewritePatternSet &patterns) {
+  linalg_to_fpga::populateLookupPatterns(patterns);
+  linalg_to_fpga::populateElementwisePatterns(patterns);
+  linalg_to_fpga::populateReducePatterns(patterns);
+  linalg_to_fpga::populateAbsPatterns(patterns);
+  linalg_to_fpga::populateExtremumPatterns(patterns);
+  linalg_to_fpga::populateFillPatterns(patterns);
+}
+
+void mlir::configureLinalgToFPGAConversionTarget(ConversionTarget &target) {
+  // What the patterns create.
+  target.addLegalDialect<fpga::FPGADialect, arith::ArithDialect>();
+  // A linalg.generic may stay exactly when no pattern accepts it.
+  target.addDynamicallyLegalOp<linalg::GenericOp>([](linalg::GenericOp op) {
+    return !linalg_to_fpga::isLookup(op) && !linalg_to_fpga::isElementwise(op) &&
+           !linalg_to_fpga::isReduction(op) && !linalg_to_fpga::isAbs(op) &&
+           !linalg_to_fpga::isExtremum(op);
+  });
+  // A linalg.fill may stay exactly when it does not qualify.
+  target.addDynamicallyLegalOp<linalg::FillOp>(
+      [](linalg::FillOp op) { return !linalg_to_fpga::isFill(op); });
+  // Everything else is untouched.
+  target.markUnknownOpDynamicallyLegal([](Operation *) { return true; });
+}
+
 namespace {
 
 struct ConvertLinalgToFPGA
@@ -53,34 +76,15 @@ struct ConvertLinalgToFPGA
   using ConvertLinalgToFPGABase::ConvertLinalgToFPGABase;
 
   void runOnOperation() override {
-    // Phase 1: the chain recognizers, while the links of every chain are still
-    // generics. Partial: whatever is not a recognized chain is untouched.
-    {
-      ConversionTarget target(getContext());
-      configureLinalgCompositesToFPGAConversionTarget(target);
+    ConversionTarget target(getContext());
+    configureLinalgToFPGAConversionTarget(target);
 
-      RewritePatternSet patterns(&getContext());
-      populateLinalgCompositesToFPGAConversionPatterns(patterns);
+    RewritePatternSet patterns(&getContext());
+    populateLinalgToFPGAConversionPatterns(patterns);
 
-      if (failed(applyPartialConversion(getOperation(), target,
-                                        std::move(patterns))))
-        return signalPassFailure();
-    }
-
-    // Phase 2: the 1-to-1 conversions. Partial: linalg ops that do not qualify
-    // (generics, accumulating matmuls, buffers, ...) intentionally remain for
-    // other passes.
-    {
-      ConversionTarget target(getContext());
-      configureLinalgToFPGAConversionTarget(target);
-
-      RewritePatternSet patterns(&getContext());
-      populateLinalgToFPGAConversionPatterns(patterns);
-
-      if (failed(applyPartialConversion(getOperation(), target,
-                                        std::move(patterns))))
-        return signalPassFailure();
-    }
+    if (failed(applyPartialConversion(getOperation(), target,
+                                      std::move(patterns))))
+      return signalPassFailure();
   }
 };
 

@@ -78,7 +78,7 @@ inline func::FuncOp createLutllmFunc(OpBuilder &b, Location loc, const LutllmLay
       lutllmDenseInts({l.outFeatures, l.groups}, lutllmIndexBits(l.cw), l.weightAssign,
                       /*isSigned=*/false, ctx),
       lutllmDenseInts({1, l.ca, l.cw}, l.prodBits, l.products, /*isSigned=*/true, ctx),
-      /*tile_outputs=*/IntegerAttr());
+      /*tile_outputs=*/IntegerAttr(), /*output_group=*/IntegerAttr());
   func::ReturnOp::create(b, loc, lookup.getResult());
   return func;
 }

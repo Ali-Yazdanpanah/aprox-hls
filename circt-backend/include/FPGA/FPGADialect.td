@@ -40,6 +40,10 @@ def FPGA_Dialect : Dialect {
   }];
   let cppNamespace = "::mlir::fpga";
   let useDefaultAttributePrinterParser = 1;
+  // A folded op (e.g. a lookup in a constant table with constant ids) becomes an
+  // arith.constant.
+  let hasConstantMaterializer = 1;
+  let dependentDialects = ["::mlir::arith::ArithDialect"];
 }
 
 class FPGA_Op<string mnemonic, list<Trait> traits = []>

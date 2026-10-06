@@ -96,4 +96,5 @@ void mlir::populateFPGAToCalyxConversionPatterns(RewritePatternSet &patterns) {
   populateFPGAMatmulToCalyxPatterns(patterns);
   populateFPGAElementwiseToCalyxPatterns(patterns);
   populateFPGATransposeToCalyxPatterns(patterns);
+  populateFPGAQuantizeToCalyxPatterns(patterns);
 }

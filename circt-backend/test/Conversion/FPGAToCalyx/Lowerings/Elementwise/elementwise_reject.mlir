@@ -1,7 +1,7 @@
 // RUN: lutnn-hw-opt %s --split-input-file --convert-fpga-to-calyx --verify-diagnostics
 
 // -----
-// Only add, mul (f32) and and (i1) have a lowering here. sub is a DIFFERENT fpga
+// Only add, sub, mul, abs (f32) and and (i1) have a lowering here. div is a DIFFERENT fpga
 // op family that no pattern claims, so it gets only the driver's own message,
 // not an explanation from this pass (the same as any op with no lowering at all,
 // e.g. transpose today): a pattern for one op family must not comment on ops it
@@ -9,14 +9,14 @@
 // per pattern registered on func.func (this is the bug the silent
 // "not even a candidate" pre-checks in both matchAndRewrite methods prevent).
 // expected-error@+1 {{failed to legalize operation 'func.func'}}
-func.func @sub_unsupported(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {
-  %c = fpga.sub %a, %b : (tensor<4xf32>, tensor<4xf32>) -> tensor<4xf32>
+func.func @div_unsupported(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {
+  %c = fpga.div %a, %b : (tensor<4xf32>, tensor<4xf32>) -> tensor<4xf32>
   return %c : tensor<4xf32>
 }
 
 // -----
-// add/mul: f32 only in this version (integers have no lowering yet).
-// expected-error@+2 {{add/mul: f32 only in this version}}
+// add/sub/mul: f32 only in this version (integers have no lowering yet).
+// expected-error@+2 {{add/sub/mul: f32 only in this version}}
 // expected-error@+1 {{failed to legalize operation 'func.func'}}
 func.func @add_int_unsupported(%a: tensor<4xi32>, %b: tensor<4xi32>) -> tensor<4xi32> {
   %c = fpga.add %a, %b : (tensor<4xi32>, tensor<4xi32>) -> tensor<4xi32>
@@ -25,7 +25,7 @@ func.func @add_int_unsupported(%a: tensor<4xi32>, %b: tensor<4xi32>) -> tensor<4
 
 // -----
 // add/mul: f64 is not f32.
-// expected-error@+2 {{add/mul: f32 only in this version}}
+// expected-error@+2 {{add/sub/mul: f32 only in this version}}
 // expected-error@+1 {{failed to legalize operation 'func.func'}}
 func.func @add_f64_unsupported(%a: tensor<4xf64>, %b: tensor<4xf64>) -> tensor<4xf64> {
   %c = fpga.add %a, %b : (tensor<4xf64>, tensor<4xf64>) -> tensor<4xf64>
@@ -51,20 +51,50 @@ func.func @dynamic_unsupported(%a: tensor<?xf32>, %b: tensor<?xf32>) -> tensor<?
 }
 
 // -----
-// Only a function that is exactly one fpga op and its return is supported.
-// expected-error@+2 {{exactly one fpga.add/mul/and and its return}}
+// A function of several ops is fine; one whose LATER op has no lowering is not, and
+// the message names that op.
+// expected-error@+2 {{no Calyx lowering for fpga.div}}
 // expected-error@+1 {{failed to legalize operation 'func.func'}}
-func.func @two_ops_unsupported(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {
+func.func @second_op_unsupported(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {
   %c = fpga.add %a, %b : (tensor<4xf32>, tensor<4xf32>) -> tensor<4xf32>
-  %d = fpga.add %c, %b : (tensor<4xf32>, tensor<4xf32>) -> tensor<4xf32>
+  %d = fpga.div %c, %b : (tensor<4xf32>, tensor<4xf32>) -> tensor<4xf32>
   return %d : tensor<4xf32>
 }
 
 // -----
-// The function's arguments must be the op's lhs and rhs, in order.
-// expected-error@+2 {{arguments must be the op's lhs and rhs, in order}}
+// The returned value must be the result of one of the ops, not an argument.
+// expected-error@+2 {{must return the result of one of its ops}}
 // expected-error@+1 {{failed to legalize operation 'func.func'}}
-func.func @swapped_unsupported(%b: tensor<4xf32>, %a: tensor<4xf32>) -> tensor<4xf32> {
+func.func @returns_argument_unsupported(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {
+  %c = fpga.add %a, %b : (tensor<4xf32>, tensor<4xf32>) -> tensor<4xf32>
+  return %a : tensor<4xf32>
+}
+
+// -----
+// Every argument becomes a memory, so an argument that is not a static f32/i1
+// tensor (here an unused i8 one) has no memory to be.
+// expected-error@+2 {{every argument must be a static-shape f32 or i1 tensor}}
+// expected-error@+1 {{failed to legalize operation 'func.func'}}
+func.func @bad_argument_unsupported(%a: tensor<4xf32>, %b: tensor<4xf32>, %u: tensor<4xi8>) -> tensor<4xf32> {
   %c = fpga.add %a, %b : (tensor<4xf32>, tensor<4xf32>) -> tensor<4xf32>
   return %c : tensor<4xf32>
+}
+
+// -----
+// A non-fpga operation in the body is not supported.
+// expected-error@+2 {{must contain only fpga.add/sub/mul/and/abs and its return}}
+// expected-error@+1 {{failed to legalize operation 'func.func'}}
+func.func @foreign_op_unsupported(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {
+  %c = fpga.add %a, %b : (tensor<4xf32>, tensor<4xf32>) -> tensor<4xf32>
+  %d = arith.addf %c, %b : tensor<4xf32>
+  return %d : tensor<4xf32>
+}
+
+// -----
+// abs: f32 only in this version (the integer form needs compare/sub/mux).
+// expected-error@+2 {{abs: f32 only in this version}}
+// expected-error@+1 {{failed to legalize operation 'func.func'}}
+func.func @abs_int_unsupported(%a: tensor<4xi32>) -> tensor<4xi32> {
+  %c = fpga.abs %a : tensor<4xi32>
+  return %c : tensor<4xi32>
 }

@@ -6,6 +6,7 @@ add_mlir_library(MLIRFPGAToCalyx
   Lowerings/Matmul.cpp
   Lowerings/Elementwise.cpp
   Lowerings/Transpose.cpp
+  Lowerings/Quantize.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${PROJECT_SOURCE_DIR}/include/Conversion

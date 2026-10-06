@@ -69,6 +69,22 @@ def FPGA_CentroidSearchImpl : I32EnumAttr<"CentroidSearchImpl",
 }
 def FPGA_CentroidSearchImplAttr : EnumAttr<FPGA_Dialect, FPGA_CentroidSearchImpl, "centroid_search_impl">;
 
+// How fpga.quantize rounds a code that falls between two integers.
+//   nearest_even    ties to even, the usual IEEE default.
+//   away_from_zero  ties away from zero. LUT-LLM's own reference quantizer
+//                   (quantize_value in qwen_block_tb.cpp, used for its product
+//                   tables, not activations) rounds this way; this case exists
+//                   to match that exactly where it matters more than the usual
+//                   default.
+def FPGA_RoundingModeNearestEven : I32EnumAttrCase<"NearestEven", 0, "nearest_even">;
+def FPGA_RoundingModeAwayFromZero : I32EnumAttrCase<"AwayFromZero", 1, "away_from_zero">;
+def FPGA_RoundingMode : I32EnumAttr<"RoundingMode", "how fpga.quantize rounds a non-integer code",
+    [FPGA_RoundingModeNearestEven, FPGA_RoundingModeAwayFromZero]> {
+  let cppNamespace = "::mlir::fpga";
+  let genSpecializedAttr = 0;
+}
+def FPGA_RoundingModeAttr : EnumAttr<FPGA_Dialect, FPGA_RoundingMode, "rounding_mode">;
+
 // Matmul/matvec take floats or signless integers (integers = fixed point, the
 // accumulator being the result type). Softmax and GELU are only defined here
 // for floats: they are transcendental, and an integer version has no meaning
@@ -256,7 +272,7 @@ def FPGA_CentroidEncodeOp : FPGA_Op<"centroid_encode", [Pure]> {
   let summary = "Nearest-centroid index of each group of an integer row (LUT-LLM's search)";
   let description = [{
     The search stage of a LUT-LLM linear layer. Each row of `input` (`M x K`, signed
-    integers) is cut into `G = K / V` groups of `V` consecutive elements, and every
+    integers or floats) is cut into `G = K / V` groups of `V` consecutive elements, and every
     group is replaced by the index of its nearest centroid:
 
     ```
@@ -268,8 +284,14 @@ def FPGA_CentroidEncodeOp : FPGA_Op<"centroid_encode", [Pure]> {
     ties. The result is `M x G`; its element type is an unsigned index, and must be
     wide enough for `CA` (and for every `label_remap` value).
 
-    `codebook` is `B x CA x V`, of the input's element type, with values in its signed
-    range. `book(g)` is `g` if `B == G`, `0` if `B == 1`, and `book_of_group[g]`
+    `codebook` is `B x CA x V`, of the input's element type (for integers, with values
+    in its signed range).
+
+    Integer input: the distance is computed exactly (no overflow). Float input (LUT-LLM's
+    own format: FP32 activations and FP32 centroids): every difference, absolute value and
+    maximum is an IEEE operation in the element type, and a centroid wins only with a
+    strictly smaller distance, so the lowest index wins ties and a NaN distance never wins
+    (a row whose distances are all NaN gets index 0).
     otherwise, in which case `book_of_group` (length `G`, values in `[0, B)`) is
     required.
 
@@ -288,7 +310,7 @@ def FPGA_CentroidEncodeOp : FPGA_Op<"centroid_encode", [Pure]> {
         : (tensor<64x312xi8>) -> tensor<64x156xi8>
     ```
   }];
-  let arguments = (ins FPGA_IntMatrix:$input, ElementsAttr:$codebook,
+  let arguments = (ins FPGA_Matrix:$input, ElementsAttr:$codebook,
                        OptionalAttr<DenseI64ArrayAttr>:$book_of_group,
                        OptionalAttr<ElementsAttr>:$label_remap,
                        OptionalAttr<FPGA_CentroidSearchImplAttr>:$impl);
@@ -311,9 +333,16 @@ def FPGA_LutAccumulateOp : FPGA_Op<"lut_accumulate", [Pure]> {
     `assignment` is `N x G`: for output feature `n` and group `g`, which of the `CW`
     weight centroids it uses (values in `[0, CW)`). `products` is `P x CA x CW`, the
     integer products of an activation centroid and a weight centroid; `pt(g)` is `g`
-    if `P == G` and `0` if `P == 1`. Indices are unsigned. The products are
-    sign-extended to the result type and summed modulo 2^R, like `fpga.matmul`'s
-    integer accumulator.
+    if `P == G` and `0` if `P == 1`. Indices are unsigned. The products are extended to
+    the result type -- sign-extended for a signless or signed element type, zero-extended
+    for an unsigned one (`ui8`: LUT-LLM's INT8 tables with a zero point, see
+    `fpga.dequantize`) -- and summed modulo 2^R, like `fpga.matmul`'s integer accumulator.
+
+    `output_group` (optional) gives each block of that many consecutive output features
+    its own tables, as LUT-LLM's weight quantization does (one weight codebook per group
+    of G vectors): `products` is then `P x NB x CA x CW` with `NB = ceil(N /
+    output_group)`, and the entry read is `products[pt(g), n / output_group, ...]`. It is
+    part of the meaning, unlike `tile_outputs`.
 
     `tile_outputs` (optional, never assumed) is a MAPPING decision, not part of the
     meaning: how many output features are computed in parallel. The engine streams
@@ -329,9 +358,57 @@ def FPGA_LutAccumulateOp : FPGA_Op<"lut_accumulate", [Pure]> {
   }];
   let arguments = (ins FPGA_IntMatrix:$indices, ElementsAttr:$assignment,
                        ElementsAttr:$products,
-                       OptionalAttr<I64Attr>:$tile_outputs);
+                       OptionalAttr<I64Attr>:$tile_outputs,
+                       OptionalAttr<I64Attr>:$output_group);
   let results = (outs FPGA_IntMatrix:$result);
   let assemblyFormat = "$indices attr-dict `:` functional-type(operands, results)";
+  let hasVerifier = 1;
+}
+
+def FPGA_DequantizeOp : FPGA_Op<"dequantize", [Pure]> {
+  let summary = "Integer codes to floats with one scale and zero point";
+  let description = [{
+    `result = float(input - zero_point) * scale`, element by element: the difference is
+    taken exactly in integers, converted to the result's float type, and multiplied by
+    `scale` rounded to that type (one rounding each). The per-tensor dequantizer of
+    LUT-LLM's linear layer, after `fpga.lut_accumulate`; with G table entries of zero
+    point z summed, `zero_point` is G * z. Any rank; the result has the input's shape.
+
+    ```mlir
+    %y = fpga.dequantize %acc {scale = 1.0e-02 : f64, zero_point = 19968 : i64}
+        : (tensor<16x312xi32>) -> tensor<16x312xf32>
+    ```
+  }];
+  let arguments = (ins FPGA_IntTensor:$input, F64Attr:$scale,
+                       DefaultValuedAttr<I64Attr, "0">:$zero_point);
+  let results = (outs FPGA_FloatTensor:$result);
+  let assemblyFormat = "$input attr-dict `:` functional-type(operands, results)";
+  let hasVerifier = 1;
+}
+
+def FPGA_QuantizeOp : FPGA_Op<"quantize", [Pure]> {
+  let summary = "Floats to integer codes, with one scale and zero point, saturating";
+  let description = [{
+    `result = clamp(round(input / scale) + zero_point, min, max)`, where `min`/`max`
+    are the result element type's representable range (its full signed range;
+    nothing narrower). The inverse of `fpga.dequantize`, with one difference it
+    doesn't need: a float value can land outside the target integer range
+    entirely, so this saturates instead of wrapping.
+
+    `rounding_mode` (see `fpga.rounding_mode`) defaults to `nearest_even`. Any
+    rank; the result has the input's shape.
+
+    ```mlir
+    %y = fpga.quantize %x {scale = 7.8e-03 : f64, zero_point = 0 : i64}
+        : (tensor<1x312xf32>) -> tensor<1x312xi8>
+    ```
+  }];
+  let arguments = (ins FPGA_FloatTensor:$input, F64Attr:$scale,
+                       DefaultValuedAttr<I64Attr, "0">:$zero_point,
+                       DefaultValuedAttr<FPGA_RoundingModeAttr,
+                                        "fpga::RoundingMode::NearestEven">:$rounding_mode);
+  let results = (outs FPGA_IntTensor:$result);
+  let assemblyFormat = "$input attr-dict `:` functional-type(operands, results)";
   let hasVerifier = 1;
 }
 
@@ -383,6 +460,113 @@ def FPGA_GeluOp : FPGA_Op<"gelu", [Pure, SameOperandsAndResultType]> {
   let arguments = (ins FPGA_FloatTensor:$input);
   let results = (outs FPGA_FloatTensor:$output);
   let assemblyFormat = "$input attr-dict `:` type($input)";
+}
+
+def FPGA_TanhOp : FPGA_Op<"tanh", [Pure, SameOperandsAndResultType]> {
+  let summary = "Hyperbolic tangent, elementwise";
+  let description = [{
+    `tanh(x)` for every element (BERT's pooler activation). How it is evaluated
+    (a table, a rational approximation, ...) is a lowering's choice.
+
+    ```mlir
+    %t = fpga.tanh %x : tensor<1x312xf32>
+    ```
+  }];
+  let arguments = (ins FPGA_FloatTensor:$input);
+  let results = (outs FPGA_FloatTensor:$output);
+  let assemblyFormat = "$input attr-dict `:` type($input)";
+}
+
+def FPGA_EmbeddingOp : FPGA_Op<"embedding", [Pure]> {
+  let summary = "Row lookup: one table row per id";
+  let description = [{
+    `result[i_1, ..., i_R, d] = table[ids[i_1, ..., i_R], d]`. `table` is a rank-2
+    `V x D` tensor, `ids` a rank-R (R >= 1) tensor of signless integers read as
+    signed, and the result has the ids' shape followed by `D`, with the table's
+    element type. An id outside `[0, V)` gives an undefined row (as
+    `tensor.gather`); producing one is the caller's error, not checked here.
+
+    It folds to a constant when the table and the ids are both constants and every
+    id is in range.
+
+    ```mlir
+    %e = fpga.embedding %table, %ids : (tensor<30522x312xf32>, tensor<1x128xi64>) -> tensor<1x128x312xf32>
+    ```
+  }];
+  let arguments = (ins FPGA_Matrix:$table,
+                       RankedTensorOf<[AnySignlessInteger]>:$ids);
+  let results = (outs RankedTensorOf<[AnyFloat, AnySignlessInteger]>:$result);
+  let assemblyFormat = "$table `,` $ids attr-dict `:` functional-type(operands, results)";
+  let hasVerifier = 1;
+  let hasFolder = 1;
+}
+
+def FPGA_LookupOp : FPGA_Op<"lookup", [Pure]> {
+  let summary = "Element lookup: one table entry per index tuple";
+  let description = [{
+    `result[i_1, ..., i_S] = table[indices_1[i_1, ..., i_S], ..., indices_R[i_1, ..., i_S]]`.
+    `table` is a rank-R (R >= 1) tensor with one index tensor per table
+    dimension. The index tensors are broadcast against each other with the
+    NumPy rule (shapes aligned from the trailing dimension; two dimensions are
+    compatible if equal or one is 1), and the result has the broadcast shape
+    with the table's element type. Indices are signless integers read as signed;
+    an index outside `[0, size)` of its dimension gives an undefined entry (as
+    `tensor.gather`), and producing one is the caller's error, not checked here.
+
+    `fpga.embedding` is the R = 2 case that reads a whole row; this reads single
+    elements, with every dimension indexed. The table may be a constant or a
+    runtime value.
+
+    ```mlir
+    %e = fpga.lookup %table[%g, %blk, %idx, %w]
+        : (tensor<4x2x4x4xi8>, tensor<1x1x4xi64>, tensor<1x6x1xi64>, tensor<1x1x4xi64>,
+           tensor<1x6x4xi64>) -> tensor<1x6x4xi8>
+    ```
+  }];
+  let arguments = (ins FPGA_Tensor:$table,
+                       Variadic<RankedTensorOf<[AnySignlessInteger]>>:$indices);
+  let results = (outs FPGA_Tensor:$result);
+  let assemblyFormat = "$table `[` $indices `]` attr-dict `:` functional-type(operands, results)";
+  let hasVerifier = 1;
+}
+
+// What an fpga.reduce combines the reduced elements with.
+//   add  the sum; the empty sum, and so the identity, is 0.
+//   mul  the product; the empty product, and so the identity, is 1.
+def FPGA_ReduceKindAdd : I32EnumAttrCase<"Add", 0, "add">;
+def FPGA_ReduceKindMul : I32EnumAttrCase<"Mul", 1, "mul">;
+def FPGA_ReduceKind : I32EnumAttr<"ReduceKind", "combining operation of fpga.reduce",
+                                  [FPGA_ReduceKindAdd, FPGA_ReduceKindMul]> {
+  let cppNamespace = "::mlir::fpga";
+  let genSpecializedAttr = 0;
+}
+def FPGA_ReduceKindAttr : EnumAttr<FPGA_Dialect, FPGA_ReduceKind, "reduce_kind">;
+
+def FPGA_ReduceOp : FPGA_Op<"reduce", [Pure, AllElementTypesMatch<["input", "result"]>]> {
+  let summary = "Reduction of a tensor along some dimensions with + or *";
+  let description = [{
+    Combines the elements of `input` along `dimensions` with `kind` (the sum for
+    `add`, the product for `mul`). The reduced dimensions are removed, not kept as
+    size 1: the result has the remaining dimensions of the input, in order, and
+    the input's element type. `dimensions` is non-empty, strictly increasing, and
+    within the input's rank. There is no initial value: the combination starts
+    from the first element, equivalently from the identity of `kind`.
+
+    Integer reductions wrap modulo the element width, as `fpga.add` and
+    `fpga.mul` do. For floats the order in which the elements are combined is
+    unspecified (as in linalg), so a float result may differ in its last bits
+    between implementations.
+
+    ```mlir
+    %s = fpga.reduce %x {kind = #fpga<reduce_kind add>, dimensions = array<i64: 2>}
+        : (tensor<1x6x4xi64>) -> tensor<1x6xi64>
+    ```
+  }];
+  let arguments = (ins FPGA_Tensor:$input, FPGA_ReduceKindAttr:$kind,
+                       DenseI64ArrayAttr:$dimensions);
+  let results = (outs FPGA_Tensor:$result);
+  let assemblyFormat = "$input attr-dict `:` functional-type($input, $result)";
+  let hasVerifier = 1;
 }
 
 //===----------------------------------------------------------------------===//
@@ -495,6 +679,97 @@ def FPGA_NotOp : FPGA_Op<"not", [Pure, SameOperandsAndResultType]> {
   }];
   let arguments = (ins FPGA_IntTensor:$input);
   let results = (outs FPGA_IntTensor:$result);
+  let assemblyFormat = "$input attr-dict `:` type($input)";
+}
+
+//===----------------------------------------------------------------------===//
+// Maximum / minimum along one dimension, with the position of the extremum.
+//===----------------------------------------------------------------------===//
+
+class FPGA_ExtremumDimOp<string mnemonic, list<Trait> traits = []>
+    : FPGA_Op<mnemonic, !listconcat([Pure, AllElementTypesMatch<["input", "values"]>], traits)> {
+  let arguments = (ins FPGA_Tensor:$input, I64Attr:$dimension);
+  let results = (outs FPGA_Tensor:$values, FPGA_IntTensor:$indices);
+  let assemblyFormat = "$input attr-dict `:` functional-type($input, results)";
+  let hasVerifier = 1;
+}
+
+def FPGA_MaxDimOp : FPGA_ExtremumDimOp<"max_dim"> {
+  let summary = "Maximum along one dimension, and where it is";
+  let description = [{
+    Along `dimension` of `input`, `values` is the largest element and `indices` the
+    position (0-based, along that dimension) of the FIRST element equal to it. The
+    dimension is removed, not kept as size 1: both results have the input's
+    remaining dimensions, in order; `values` has the input's element type and
+    `indices` a signless integer type wide enough for the dimension's size. The
+    dimension must not be empty.
+
+    Floats are ordered as `arith.maximumf` orders them: a NaN anywhere in the slice
+    makes `values` NaN, and `indices` is then unspecified. Signless integers are
+    read as signed. Same operation as `torch.max(x, dim)`.
+
+    ```mlir
+    %v, %i = fpga.max_dim %x {dimension = 3 : i64}
+        : (tensor<1x4x4x2xf32>) -> (tensor<1x4x4xf32>, tensor<1x4x4xi64>)
+    ```
+  }];
+}
+
+def FPGA_MinDimOp : FPGA_ExtremumDimOp<"min_dim"> {
+  let summary = "Minimum along one dimension, and where it is";
+  let description = [{
+    Along `dimension` of `input`, `values` is the smallest element and `indices` the
+    position (0-based, along that dimension) of the FIRST element equal to it. The
+    dimension is removed, not kept as size 1: both results have the input's
+    remaining dimensions, in order; `values` has the input's element type and
+    `indices` a signless integer type wide enough for the dimension's size. The
+    dimension must not be empty.
+
+    Floats are ordered as `arith.minimumf` orders them: a NaN anywhere in the slice
+    makes `values` NaN, and `indices` is then unspecified. Signless integers are
+    read as signed. Same operation as `torch.min(x, dim)`; with `values` unused it
+    is `argmin`.
+
+    ```mlir
+    %v, %i = fpga.min_dim %d {dimension = 2 : i64}
+        : (tensor<1x4x4xf32>) -> (tensor<1x4xf32>, tensor<1x4xi64>)
+    ```
+  }];
+}
+
+def FPGA_FillOp : FPGA_Op<"fill", [Pure, AllElementTypesMatch<["value", "result"]>]> {
+  let summary = "A tensor with every element equal to one scalar";
+  let description = [{
+    `result[i_1, ..., i_R] = value` for every index. `value` is a float or a signless
+    integer scalar and the result a static-shape tensor of that element type. This is
+    the initial value of a reduction, a constant bias, and the like: it names the
+    value once instead of spelling out every element.
+
+    ```mlir
+    %init = fpga.fill %lowest : f32 -> tensor<1x4x4xf32>
+    ```
+  }];
+  let arguments = (ins AnyTypeOf<[AnyFloat, AnySignlessInteger]>:$value);
+  let results = (outs FPGA_Tensor:$result);
+  let assemblyFormat = "$value attr-dict `:` type($value) `->` type($result)";
+  let hasVerifier = 1;
+}
+
+def FPGA_AbsOp : FPGA_Op<"abs", [Pure, SameOperandsAndResultType]> {
+  let summary = "Elementwise absolute value";
+  let description = [{
+    `|x|` for every element. For floats this is the sign bit cleared, so it is
+    exact and `|-0.0|` is `+0.0`; a NaN keeps its payload with the sign cleared.
+    For signless integers, read as signed, it is the two's-complement absolute
+    value, so the most negative value maps to itself (it wraps, as `math.absi`
+    does).
+
+    ```mlir
+    %d = fpga.abs %diff : tensor<1x4x4x2xf32>
+    ```
+  }];
+  let arguments = (ins FPGA_Tensor:$input);
+  let results = (outs FPGA_Tensor:$result);
   let assemblyFormat = "$input attr-dict `:` type($input)";
 }
 

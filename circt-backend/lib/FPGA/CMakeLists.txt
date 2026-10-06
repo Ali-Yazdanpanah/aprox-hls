@@ -10,6 +10,7 @@ add_mlir_dialect_library(MLIRFPGA
   MLIRFPGAEnumsIncGen
 
   LINK_LIBS PUBLIC
+  MLIRArithDialect
   MLIRDialect
   MLIRIR
   MLIRSupport

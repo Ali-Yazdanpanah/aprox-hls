@@ -39,7 +39,22 @@ def ConvertCentroidLinearLutllmToFPGA
   ];
 }
 
-#endif // LUTNN_PASSES
+def ConvertLutllmLinearToFPGA
+    : Pass<"convert-lutllm-linear-to-fpga", "::mlir::ModuleOp"> {
+  let summary = "Give outlined LUT-LLM linear layers (LUT-LLM's FP32 / INT8-table format) fpga bodies";
+  let description = [{
+    Fills every body-less function carrying `lutnn.tables` (one LUT-LLM linear layer,
+    outlined from the PyTorch custom op lutnn::lutllm_linear) with fpga.centroid_encode
+    (FP32), fpga.lut_accumulate (INT8 tables per output block), fpga.dequantize and the
+    bias add. See the file header for the contract.
+  }];
+  let dependentDialects = [
+    "::mlir::fpga::FPGADialect",
+    "::mlir::func::FuncDialect",
+    "::mlir::arith::ArithDialect",
+  ];
+}
+
 
 def ConvertTorchLutllmToFPGA
     : Pass<"convert-torch-lutllm-to-fpga", "::mlir::ModuleOp"> {
@@ -57,3 +72,5 @@ def ConvertTorchLutllmToFPGA
     "::mlir::func::FuncDialect",
   ];
 }
+
+#endif // LUTNN_PASSES

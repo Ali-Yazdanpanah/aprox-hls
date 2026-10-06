@@ -154,6 +154,7 @@ module attributes {calyx.entrypoint = "matmul", lutnn.float_units = [{component 
         fsm.state @fsm_exit output {
           fsm.output
         } transitions {
+          fsm.transition @fsm_entry
         }
         fsm.state @seq_2_while_header output {
           fsm.output
