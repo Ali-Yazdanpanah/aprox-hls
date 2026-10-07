@@ -12,7 +12,7 @@ on weight values, so use random INT8 weights. Accuracy and compiler integration 
 
 ## Baseline (published; do not re-measure)
 
-Allo, GPT-2 small, AMD Alveo U280, W4A8, 250 MHz, as tabulated in StreamTensor (MICRO 2025, arXiv 2509.13694,
+Allo, GPT-2 medium, AMD Alveo U280, W4A8, 250 MHz, as tabulated in StreamTensor (MICRO 2025, arXiv 2509.13694,
 Table 4, "directly from their papers"):
 
 | [input:output] | Latency (ms) | TTFT (ms) | Decode (tokens/s) |
@@ -23,14 +23,17 @@ Table 4, "directly from their papers"):
 Second reference, StreamTensor itself (U55C, W4A8, 250 MHz): 32:32 latency 194.99 ms, TTFT 34.59 ms,
 decode 199.51 tokens/s.
 
-GPT-2 small: 12 layers, hidden 768, 12 heads (head dim 64), FFN 3072, vocab 50,257.
+The model is **GPT-2 medium** (Allo: "355M parameters, 24 hidden layers, 16 heads ... hidden size of 1024";
+StreamTensor Table 7 lists the same, FFN 4096): 24 layers, hidden 1024, 16 heads (head dim 64), FFN 4096,
+vocab 50,257, about 353 M multiply-adds per token including the output layer. Both report batch size 1
+(Allo: "single-batch low-latency setting"); use batch 1.
 
 ## Design (one decoder layer, parameterized)
 
 One script, `scripts/layer_rtl.py`, whose only inputs are a model shape and an engine size:
 
 ```
-MODEL = dict(hidden=768, heads=12, kv_heads=12, head_dim=64, ffn=3072, ffn_kind="gelu")   # GPT-2
+MODEL = dict(hidden=1024, heads=16, kv_heads=16, head_dim=64, ffn=4096, ffn_kind="gelu")  # GPT-2 medium
 # later: dict(hidden=2048, heads=16, kv_heads=8, head_dim=128, ffn=6144, ffn_kind="swiglu") # Qwen3-1.7B
 ENGINE = dict(mm_lanes=16, mm_units=1)          # INT8 2-per-DSP lanes; grows to fill a device
 RUN    = dict(mode="prefill"|"decode", tokens=32, context=32)
@@ -62,8 +65,8 @@ New code is only the **layer controller and buffers**:
 4. Route on xc7a200t (Vivado 2019.1, OOC, 4 ns target) for LUT / FF / DSP / BRAM / F_max. If the full GPT-2
    buffers do not fit, route with smaller buffers and say so; cycle counts come from simulation either way.
 5. Extrapolate, in a separate column marked "model":
-   - 12 layers x measured layer cycles;
-   - output layer 768 x 50,257 on the same matmul engine (cycles from its measured throughput);
+   - 24 layers x measured layer cycles;
+   - output layer 1024 x 50,257 on the same matmul engine (cycles from its measured throughput);
    - weight streaming: bytes/token at INT8 (and at W4 for comparison with Allo) against (a) 460 GB/s (U280 HBM)
      and (b) ~100 GB/s (VCK5000 DDR4). Decode time = max(compute, weight streaming).
    - time at our routed clock AND at Allo's 250 MHz, so the comparison does not hide a clock difference.
