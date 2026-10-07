@@ -1,0 +1,528 @@
+{
+  "256": {
+    "option1": [
+      {
+        "k": 2,
+        "max_reads": 8,
+        "mean_reads_uniform_inputs": 5.02804,
+        "nodes": 180594,
+        "nodes_per_level": [
+          256,
+          1024,
+          3974,
+          10959,
+          26275,
+          50514,
+          60135,
+          27457
+        ],
+        "ref_bits": 18,
+        "bits": 13007376,
+        "mbit": 13.007376,
+        "bram36_lower_bound": 353,
+        "checked": 200000,
+        "mismatches": 0
+      },
+      {
+        "k": 4,
+        "max_reads": 4,
+        "mean_reads_uniform_inputs": 2.767105,
+        "nodes": 90640,
+        "nodes_per_level": [
+          256,
+          3974,
+          26275,
+          60135
+        ],
+        "ref_bits": 17,
+        "bits": 24658432,
+        "mbit": 24.658432,
+        "bram36_lower_bound": 669,
+        "checked": 200000,
+        "mismatches": 0
+      },
+      {
+        "k": 8,
+        "max_reads": 2,
+        "mean_reads_uniform_inputs": 1.61075,
+        "nodes": 26531,
+        "nodes_per_level": [
+          256,
+          26275
+        ],
+        "ref_bits": 15,
+        "bits": 101882880,
+        "mbit": 101.88288,
+        "bram36_lower_bound": 2764,
+        "checked": 200000,
+        "mismatches": 0
+      }
+    ],
+    "option2": [
+      {
+        "c": 3,
+        "cells_per_codebook": 64,
+        "cell_side_codes": 32,
+        "k_max": 48,
+        "k_p999": 34.0,
+        "share_uniform_cells": 0.17901611328125,
+        "k_hist": {
+          "1": 0.17901611328125,
+          "2": 0.2239990234375,
+          "3": 0.2066650390625,
+          "4": 0.12957763671875,
+          "5": 0.081298828125,
+          "6": 0.05706787109375,
+          "7": 0.03515625,
+          "8": 0.02215576171875,
+          "more": 0.0650634765625
+        },
+        "mbit_entries_index_only": 4.816896,
+        "mbit_entries_with_coords": 17.399808,
+        "codebook_coords_mbit": 0.262144,
+        "capped": {
+          "2": {
+            "spill_cells": 0.59698486328125,
+            "bits_index_entries": 245760,
+            "mbit_index_entries": 0.24576
+          },
+          "3": {
+            "spill_cells": 0.39031982421875,
+            "bits_index_entries": 344064,
+            "mbit_index_entries": 0.344064
+          },
+          "4": {
+            "spill_cells": 0.2607421875,
+            "bits_index_entries": 442368,
+            "mbit_index_entries": 0.442368
+          }
+        },
+        "checked": 20000,
+        "mismatches": 0
+      },
+      {
+        "c": 4,
+        "cells_per_codebook": 256,
+        "cell_side_codes": 16,
+        "k_max": 45,
+        "k_p999": 18.0,
+        "share_uniform_cells": 0.388153076171875,
+        "k_hist": {
+          "1": 0.388153076171875,
+          "2": 0.3118896484375,
+          "3": 0.1715240478515625,
+          "4": 0.079315185546875,
+          "5": 0.026611328125,
+          "6": 0.0091094970703125,
+          "7": 0.0044708251953125,
+          "8": 0.002471923828125,
+          "more": 0.0064544677734375
+        },
+        "mbit_entries_index_only": 18.087936,
+        "mbit_entries_with_coords": 65.273856,
+        "codebook_coords_mbit": 0.262144,
+        "capped": {
+          "2": {
+            "spill_cells": 0.299957275390625,
+            "bits_index_entries": 983040,
+            "mbit_index_entries": 0.98304
+          },
+          "3": {
+            "spill_cells": 0.1284332275390625,
+            "bits_index_entries": 1376256,
+            "mbit_index_entries": 1.376256
+          },
+          "4": {
+            "spill_cells": 0.0491180419921875,
+            "bits_index_entries": 1769472,
+            "mbit_index_entries": 1.769472
+          }
+        },
+        "checked": 20000,
+        "mismatches": 0
+      },
+      {
+        "c": 5,
+        "cells_per_codebook": 1024,
+        "cell_side_codes": 8,
+        "k_max": 25,
+        "k_p999": 7.0,
+        "share_uniform_cells": 0.6257858276367188,
+        "k_hist": {
+          "1": 0.6257858276367188,
+          "2": 0.2801055908203125,
+          "3": 0.07435226440429688,
+          "4": 0.014556884765625,
+          "5": 0.003021240234375,
+          "6": 0.000919342041015625,
+          "7": 0.000453948974609375,
+          "8": 0.000255584716796875,
+          "more": 0.00054931640625
+        },
+        "mbit_entries_index_only": 40.63232,
+        "mbit_entries_with_coords": 145.48992,
+        "codebook_coords_mbit": 0.262144,
+        "capped": {
+          "2": {
+            "spill_cells": 0.09410858154296875,
+            "bits_index_entries": 3932160,
+            "mbit_index_entries": 3.93216
+          },
+          "3": {
+            "spill_cells": 0.019756317138671875,
+            "bits_index_entries": 5505024,
+            "mbit_index_entries": 5.505024
+          },
+          "4": {
+            "spill_cells": 0.005199432373046875,
+            "bits_index_entries": 7077888,
+            "mbit_index_entries": 7.077888
+          }
+        },
+        "checked": 20000,
+        "mismatches": 0
+      },
+      {
+        "c": 6,
+        "cells_per_codebook": 4096,
+        "cell_side_codes": 4,
+        "k_max": 10,
+        "k_p999": 4.0,
+        "share_uniform_cells": 0.8167457580566406,
+        "k_hist": {
+          "1": 0.8167457580566406,
+          "2": 0.16468048095703125,
+          "3": 0.017043113708496094,
+          "4": 0.0012569427490234375,
+          "5": 0.00019741058349609375,
+          "6": 5.435943603515625e-05,
+          "7": 1.71661376953125e-05,
+          "8": 2.86102294921875e-06,
+          "more": 1.9073486328125e-06
+        },
+        "mbit_entries_index_only": 67.108864,
+        "mbit_entries_with_coords": 234.881024,
+        "codebook_coords_mbit": 0.262144,
+        "capped": {
+          "2": {
+            "spill_cells": 0.018573760986328125,
+            "bits_index_entries": 15728640,
+            "mbit_index_entries": 15.72864
+          },
+          "3": {
+            "spill_cells": 0.0015306472778320312,
+            "bits_index_entries": 22020096,
+            "mbit_index_entries": 22.020096
+          },
+          "4": {
+            "spill_cells": 0.00027370452880859375,
+            "bits_index_entries": 28311552,
+            "mbit_index_entries": 28.311552
+          }
+        },
+        "checked": 20000,
+        "mismatches": 0
+      },
+      {
+        "c": 7,
+        "cells_per_codebook": 16384,
+        "cell_side_codes": 2,
+        "k_max": 4,
+        "k_p999": 3.0,
+        "share_uniform_cells": 0.935035228729248,
+        "k_hist": {
+          "1": 0.935035228729248,
+          "2": 0.0632331371307373,
+          "3": 0.0017163753509521484,
+          "4": 1.52587890625e-05,
+          "more": 0.0
+        },
+        "mbit_entries_index_only": 113.246208,
+        "mbit_entries_with_coords": 381.681664,
+        "codebook_coords_mbit": 0.262144,
+        "capped": {
+          "2": {
+            "spill_cells": 0.0017316341400146484,
+            "bits_index_entries": 62914560,
+            "mbit_index_entries": 62.91456
+          },
+          "3": {
+            "spill_cells": 1.52587890625e-05,
+            "bits_index_entries": 88080384,
+            "mbit_index_entries": 88.080384
+          },
+          "4": {
+            "spill_cells": 0.0,
+            "bits_index_entries": 113246208,
+            "mbit_index_entries": 113.246208
+          }
+        },
+        "checked": 20000,
+        "mismatches": 0
+      }
+    ]
+  },
+  "1024": {
+    "option1": [
+      {
+        "k": 2,
+        "max_reads": 8,
+        "mean_reads_uniform_inputs": 4.954265,
+        "nodes": 528165,
+        "nodes_per_level": [
+          1024,
+          4094,
+          15684,
+          40008,
+          90164,
+          164879,
+          161913,
+          50399
+        ],
+        "ref_bits": 20,
+        "bits": 42273680,
+        "mbit": 42.27368,
+        "bram36_lower_bound": 1147,
+        "checked": 200000,
+        "mismatches": 0
+      },
+      {
+        "k": 4,
+        "max_reads": 4,
+        "mean_reads_uniform_inputs": 2.732065,
+        "nodes": 268785,
+        "nodes_per_level": [
+          1024,
+          15684,
+          90164,
+          161913
+        ],
+        "ref_bits": 19,
+        "bits": 81730096,
+        "mbit": 81.730096,
+        "bram36_lower_bound": 2218,
+        "checked": 200000,
+        "mismatches": 0
+      },
+      {
+        "k": 8,
+        "max_reads": 2,
+        "mean_reads_uniform_inputs": 1.58476,
+        "nodes": 91188,
+        "nodes_per_level": [
+          1024,
+          90164
+        ],
+        "ref_bits": 17,
+        "bits": 396867584,
+        "mbit": 396.867584,
+        "bram36_lower_bound": 10766,
+        "checked": 200000,
+        "mismatches": 0
+      }
+    ],
+    "option2": [
+      {
+        "c": 3,
+        "cells_per_codebook": 64,
+        "cell_side_codes": 32,
+        "k_max": 53,
+        "k_p999": 35.0,
+        "share_uniform_cells": 0.2045135498046875,
+        "k_hist": {
+          "1": 0.2045135498046875,
+          "2": 0.220703125,
+          "3": 0.190460205078125,
+          "4": 0.1188507080078125,
+          "5": 0.080841064453125,
+          "6": 0.0540771484375,
+          "7": 0.0348052978515625,
+          "8": 0.0229644775390625,
+          "more": 0.072784423828125
+        },
+        "mbit_entries_index_only": 21.233664,
+        "mbit_entries_with_coords": 76.808192,
+        "codebook_coords_mbit": 1.048576,
+        "capped": {
+          "2": {
+            "spill_cells": 0.5747833251953125,
+            "bits_index_entries": 983040,
+            "mbit_index_entries": 0.98304
+          },
+          "3": {
+            "spill_cells": 0.3843231201171875,
+            "bits_index_entries": 1376256,
+            "mbit_index_entries": 1.376256
+          },
+          "4": {
+            "spill_cells": 0.265472412109375,
+            "bits_index_entries": 1769472,
+            "mbit_index_entries": 1.769472
+          }
+        },
+        "checked": 20000,
+        "mismatches": 0
+      },
+      {
+        "c": 4,
+        "cells_per_codebook": 256,
+        "cell_side_codes": 16,
+        "k_max": 50,
+        "k_p999": 19.0,
+        "share_uniform_cells": 0.41373443603515625,
+        "k_hist": {
+          "1": 0.41373443603515625,
+          "2": 0.288787841796875,
+          "3": 0.15511703491210938,
+          "4": 0.07836532592773438,
+          "5": 0.03354644775390625,
+          "6": 0.0133209228515625,
+          "7": 0.0060272216796875,
+          "8": 0.0029449462890625,
+          "more": 0.00815582275390625
+        },
+        "mbit_entries_index_only": 80.216064,
+        "mbit_entries_with_coords": 289.931264,
+        "codebook_coords_mbit": 1.048576,
+        "capped": {
+          "2": {
+            "spill_cells": 0.29747772216796875,
+            "bits_index_entries": 3932160,
+            "mbit_index_entries": 3.93216
+          },
+          "3": {
+            "spill_cells": 0.14236068725585938,
+            "bits_index_entries": 5505024,
+            "mbit_index_entries": 5.505024
+          },
+          "4": {
+            "spill_cells": 0.063995361328125,
+            "bits_index_entries": 7077888,
+            "mbit_index_entries": 7.077888
+          }
+        },
+        "checked": 20000,
+        "mismatches": 0
+      },
+      {
+        "c": 5,
+        "cells_per_codebook": 1024,
+        "cell_side_codes": 8,
+        "k_max": 33,
+        "k_p999": 8.0,
+        "share_uniform_cells": 0.6354207992553711,
+        "k_hist": {
+          "1": 0.6354207992553711,
+          "2": 0.25995826721191406,
+          "3": 0.07784557342529297,
+          "4": 0.018987655639648438,
+          "5": 0.004719734191894531,
+          "6": 0.001338958740234375,
+          "7": 0.000644683837890625,
+          "8": 0.0003261566162109375,
+          "more": 0.0007581710815429688
+        },
+        "mbit_entries_index_only": 213.909504,
+        "mbit_entries_with_coords": 767.557632,
+        "codebook_coords_mbit": 1.048576,
+        "capped": {
+          "2": {
+            "spill_cells": 0.10462093353271484,
+            "bits_index_entries": 15728640,
+            "mbit_index_entries": 15.72864
+          },
+          "3": {
+            "spill_cells": 0.026775360107421875,
+            "bits_index_entries": 22020096,
+            "mbit_index_entries": 22.020096
+          },
+          "4": {
+            "spill_cells": 0.0077877044677734375,
+            "bits_index_entries": 28311552,
+            "mbit_index_entries": 28.311552
+          }
+        },
+        "checked": 20000,
+        "mismatches": 0
+      },
+      {
+        "c": 6,
+        "cells_per_codebook": 4096,
+        "cell_side_codes": 4,
+        "k_max": 13,
+        "k_p999": 4.0,
+        "share_uniform_cells": 0.8155701160430908,
+        "k_hist": {
+          "1": 0.8155701160430908,
+          "2": 0.1622006893157959,
+          "3": 0.019574403762817383,
+          "4": 0.002174854278564453,
+          "5": 0.0003223419189453125,
+          "6": 9.465217590332031e-05,
+          "7": 3.4809112548828125e-05,
+          "8": 1.1920928955078125e-05,
+          "more": 1.621246337890625e-05
+        },
+        "mbit_entries_index_only": 343.932928,
+        "mbit_entries_with_coords": 1216.34816,
+        "codebook_coords_mbit": 1.048576,
+        "capped": {
+          "2": {
+            "spill_cells": 0.02222919464111328,
+            "bits_index_entries": 62914560,
+            "mbit_index_entries": 62.91456
+          },
+          "3": {
+            "spill_cells": 0.0026547908782958984,
+            "bits_index_entries": 88080384,
+            "mbit_index_entries": 88.080384
+          },
+          "4": {
+            "spill_cells": 0.0004799365997314453,
+            "bits_index_entries": 113246208,
+            "mbit_index_entries": 113.246208
+          }
+        },
+        "checked": 20000,
+        "mismatches": 0
+      },
+      {
+        "c": 7,
+        "cells_per_codebook": 16384,
+        "cell_side_codes": 2,
+        "k_max": 4,
+        "k_p999": 3.0,
+        "share_uniform_cells": 0.9335988759994507,
+        "k_hist": {
+          "1": 0.9335988759994507,
+          "2": 0.06442010402679443,
+          "3": 0.001950681209564209,
+          "4": 3.0338764190673828e-05,
+          "more": 0.0
+        },
+        "mbit_entries_index_only": 452.984832,
+        "mbit_entries_with_coords": 1526.726656,
+        "codebook_coords_mbit": 1.048576,
+        "capped": {
+          "2": {
+            "spill_cells": 0.001981019973754883,
+            "bits_index_entries": 251658240,
+            "mbit_index_entries": 251.65824
+          },
+          "3": {
+            "spill_cells": 3.0338764190673828e-05,
+            "bits_index_entries": 352321536,
+            "mbit_index_entries": 352.321536
+          },
+          "4": {
+            "spill_cells": 0.0,
+            "bits_index_entries": 452984832,
+            "mbit_index_entries": 452.984832
+          }
+        },
+        "checked": 20000,
+        "mismatches": 0
+      }
+    ]
+  }
+}

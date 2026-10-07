@@ -1,0 +1,38 @@
+{
+  "128": {
+    "4x6": {
+      "c": 4,
+      "kc": 6,
+      "entry_bits": 51,
+      "overflow_chunks": 454,
+      "mean_passes": 1.01385498046875,
+      "verify_full": "PASS assignments=200000 cycles=202958",
+      "verify_roots": "PASS assignments=8388608 cycles=8504910",
+      "routed": {
+        "luts": 1099,
+        "flip_flops": 487,
+        "bram": 63.5,
+        "dsps": 0,
+        "fmax_mhz": 131.61358252171624,
+        "wns_ns": -3.598
+      }
+    },
+    "3x8": {
+      "c": 3,
+      "kc": 8,
+      "entry_bits": 64,
+      "overflow_chunks": 629,
+      "mean_passes": 1.0767822265625,
+      "verify_full": "PASS assignments=200000 cycles=215920",
+      "verify_roots": "PASS assignments=8388608 cycles=9032782",
+      "routed": {
+        "luts": 1120,
+        "flip_flops": 547,
+        "bram": 33.5,
+        "dsps": 0,
+        "fmax_mhz": 177.36786094359704,
+        "wns_ns": -1.638
+      }
+    }
+  }
+}

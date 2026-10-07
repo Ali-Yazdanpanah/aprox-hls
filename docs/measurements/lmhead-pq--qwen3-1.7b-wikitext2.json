@@ -1,0 +1,183 @@
+{
+ "tokens": 4096,
+ "vocab": 151936,
+ "hidden": 2048,
+ "results": [
+  {
+   "M": 32,
+   "sub_dims": 64,
+   "C": 16,
+   "greedy_recall": 0.074951171875,
+   "top10_recall": 0.06030273535725428,
+   "mass_covered": 0.07412854477297515,
+   "bytes_per_token": 4894720,
+   "vs_int8_full": 63.57154811715481,
+   "vs_2bit_full": 15.892887029288703
+  },
+  {
+   "M": 32,
+   "sub_dims": 64,
+   "C": 64,
+   "greedy_recall": 0.3115234375,
+   "top10_recall": 0.2591552776575554,
+   "mass_covered": 0.296256048604846,
+   "bytes_per_token": 4993024,
+   "vs_int8_full": 62.31993437243642,
+   "vs_2bit_full": 15.579983593109105
+  },
+  {
+   "M": 32,
+   "sub_dims": 64,
+   "C": 256,
+   "greedy_recall": 0.61474609375,
+   "top10_recall": 0.47470703779617907,
+   "mass_covered": 0.5670895841903985,
+   "bytes_per_token": 5386240,
+   "vs_int8_full": 57.770342205323196,
+   "vs_2bit_full": 14.442585551330799
+  },
+  {
+   "M": 32,
+   "sub_dims": 64,
+   "C": 1024,
+   "greedy_recall": 0.809814453125,
+   "top10_recall": 0.6791015720446012,
+   "mass_covered": 0.7586427200585604,
+   "bytes_per_token": 6959104,
+   "vs_int8_full": 44.713360800470866,
+   "vs_2bit_full": 11.178340200117717
+  },
+  {
+   "M": 64,
+   "sub_dims": 32,
+   "C": 16,
+   "greedy_recall": 0.444091796875,
+   "top10_recall": 0.23510742639882665,
+   "mass_covered": 0.3947305250912905,
+   "bytes_per_token": 9756672,
+   "vs_int8_full": 31.892527287993282,
+   "vs_2bit_full": 7.9731318219983205
+  },
+  {
+   "M": 64,
+   "sub_dims": 32,
+   "C": 64,
+   "greedy_recall": 0.66943359375,
+   "top10_recall": 0.4259521543244773,
+   "mass_covered": 0.5967914629727602,
+   "bytes_per_token": 9854976,
+   "vs_int8_full": 31.574397339983374,
+   "vs_2bit_full": 7.8935993349958435
+  },
+  {
+   "M": 64,
+   "sub_dims": 32,
+   "C": 256,
+   "greedy_recall": 0.835693359375,
+   "top10_recall": 0.6363281341928086,
+   "mass_covered": 0.7625565603375435,
+   "bytes_per_token": 10248192,
+   "vs_int8_full": 30.36290967226219,
+   "vs_2bit_full": 7.590727418065548
+  },
+  {
+   "M": 64,
+   "sub_dims": 32,
+   "C": 1024,
+   "greedy_recall": 0.924072265625,
+   "top10_recall": 0.8000732527143555,
+   "mass_covered": 0.8642338803038001,
+   "bytes_per_token": 11821056,
+   "vs_int8_full": 26.322938322938324,
+   "vs_2bit_full": 6.580734580734581
+  },
+  {
+   "M": 128,
+   "sub_dims": 16,
+   "C": 16,
+   "greedy_recall": 0.759521484375,
+   "top10_recall": 0.4033691467884637,
+   "mass_covered": 0.6679884111508727,
+   "bytes_per_token": 19480576,
+   "vs_int8_full": 15.973086627417999,
+   "vs_2bit_full": 3.9932716568544997
+  },
+  {
+   "M": 128,
+   "sub_dims": 16,
+   "C": 64,
+   "greedy_recall": 0.8876953125,
+   "top10_recall": 0.6323486414894433,
+   "mass_covered": 0.801183070987463,
+   "bytes_per_token": 19578880,
+   "vs_int8_full": 15.892887029288703,
+   "vs_2bit_full": 3.9732217573221758
+  },
+  {
+   "M": 128,
+   "sub_dims": 16,
+   "C": 256,
+   "greedy_recall": 0.955810546875,
+   "top10_recall": 0.8167480575266381,
+   "mass_covered": 0.8850142657756805,
+   "bytes_per_token": 19972096,
+   "vs_int8_full": 15.579983593109105,
+   "vs_2bit_full": 3.8949958982772763
+  },
+  {
+   "M": 128,
+   "sub_dims": 16,
+   "C": 1024,
+   "greedy_recall": 0.985595703125,
+   "top10_recall": 0.9298339934830437,
+   "mass_covered": 0.9382060393691063,
+   "bytes_per_token": 21544960,
+   "vs_int8_full": 14.442585551330799,
+   "vs_2bit_full": 3.6106463878326998
+  },
+  {
+   "M": 256,
+   "sub_dims": 8,
+   "C": 16,
+   "greedy_recall": 0.930908203125,
+   "top10_recall": 0.6310546957774932,
+   "mass_covered": 0.8228061348199844,
+   "bytes_per_token": 38928384,
+   "vs_int8_full": 7.993265993265993,
+   "vs_2bit_full": 1.9983164983164983
+  },
+  {
+   "M": 256,
+   "sub_dims": 8,
+   "C": 64,
+   "greedy_recall": 0.980224609375,
+   "top10_recall": 0.8678222773141897,
+   "mass_covered": 0.9061219561845064,
+   "bytes_per_token": 39026688,
+   "vs_int8_full": 7.9731318219983205,
+   "vs_2bit_full": 1.9932829554995801
+  },
+  {
+   "M": 256,
+   "sub_dims": 8,
+   "C": 256,
+   "greedy_recall": 0.99609375,
+   "top10_recall": 0.9661132872370217,
+   "mass_covered": 0.9494977034628391,
+   "bytes_per_token": 39419904,
+   "vs_int8_full": 7.8935993349958435,
+   "vs_2bit_full": 1.9733998337489609
+  },
+  {
+   "M": 256,
+   "sub_dims": 8,
+   "C": 1024,
+   "greedy_recall": 1.0,
+   "top10_recall": 0.994506837480003,
+   "mass_covered": 0.9751445595175028,
+   "bytes_per_token": 40992768,
+   "vs_int8_full": 7.590727418065548,
+   "vs_2bit_full": 1.897681854516387
+  }
+ ]
+}

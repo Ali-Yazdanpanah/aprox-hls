@@ -1,0 +1,149 @@
+{
+  "static-W8": {
+    "sim_stall0": "PASS vectors=640 cycles=726",
+    "routed": {
+      "luts": 1126,
+      "lut_memory": 1,
+      "flip_flops": 1058,
+      "bram": 0,
+      "dsps": 0,
+      "wns_ns": -1.8,
+      "fmax_mhz": 232.55813953488374
+    }
+  },
+  "fifo-W8": {
+    "sim_stall0": "PASS vectors=640 cycles=729",
+    "sim_stall20": "PASS vectors=640 cycles=805",
+    "routed": {
+      "luts": 1603,
+      "lut_memory": 440,
+      "flip_flops": 1099,
+      "bram": 0,
+      "dsps": 0,
+      "wns_ns": -1.821,
+      "fmax_mhz": 231.42791020597085
+    }
+  },
+  "pingpong-W8": {
+    "sim_stall0": "PASS vectors=640 cycles=773",
+    "routed": {
+      "luts": 1149,
+      "lut_memory": 1,
+      "flip_flops": 1073,
+      "bram": 2,
+      "dsps": 0,
+      "wns_ns": -1.886,
+      "fmax_mhz": 227.99817601459188
+    }
+  },
+  "shared-W8": {
+    "sim_stall0": "PASS vectors=640 cycles=3920",
+    "routed": {
+      "luts": 594,
+      "lut_memory": 1,
+      "flip_flops": 308,
+      "bram": 4,
+      "dsps": 0,
+      "wns_ns": -2.245,
+      "fmax_mhz": 210.7481559536354
+    }
+  },
+  "static-W32": {
+    "sim_stall0": "PASS vectors=640 cycles=726",
+    "routed": {
+      "luts": 4496,
+      "lut_memory": 1,
+      "flip_flops": 4226,
+      "bram": 0,
+      "dsps": 0,
+      "wns_ns": -1.905,
+      "fmax_mhz": 227.01475595913732
+    }
+  },
+  "fifo-W32": {
+    "sim_stall0": "PASS vectors=640 cycles=729",
+    "sim_stall20": "PASS vectors=640 cycles=805",
+    "routed": {
+      "luts": 6252,
+      "lut_memory": 1720,
+      "flip_flops": 4275,
+      "bram": 0,
+      "dsps": 0,
+      "wns_ns": -2.053,
+      "fmax_mhz": 219.63540522732265
+    }
+  },
+  "pingpong-W32": {
+    "sim_stall0": "PASS vectors=640 cycles=773",
+    "routed": {
+      "luts": 4519,
+      "lut_memory": 1,
+      "flip_flops": 4260,
+      "bram": 7.5,
+      "dsps": 0,
+      "wns_ns": -1.995,
+      "fmax_mhz": 222.4694104560623
+    }
+  },
+  "shared-W32": {
+    "sim_stall0": "PASS vectors=640 cycles=3920",
+    "routed": {
+      "luts": 2400,
+      "lut_memory": 1,
+      "flip_flops": 1124,
+      "bram": 15,
+      "dsps": 0,
+      "wns_ns": -2.391,
+      "fmax_mhz": 204.45716622367613
+    }
+  },
+  "static-W128": {
+    "sim_stall0": "PASS vectors=640 cycles=726",
+    "routed": {
+      "luts": 17981,
+      "lut_memory": 1,
+      "flip_flops": 16898,
+      "bram": 0,
+      "dsps": 0,
+      "wns_ns": -2.146,
+      "fmax_mhz": 215.2389151958674
+    }
+  },
+  "fifo-W128": {
+    "sim_stall0": "PASS vectors=640 cycles=729",
+    "sim_stall20": "PASS vectors=640 cycles=805",
+    "routed": {
+      "luts": 24939,
+      "lut_memory": 6840,
+      "flip_flops": 17029,
+      "bram": 0,
+      "dsps": 0,
+      "wns_ns": -2.892,
+      "fmax_mhz": 185.459940652819
+    }
+  },
+  "pingpong-W128": {
+    "sim_stall0": "PASS vectors=640 cycles=773",
+    "routed": {
+      "luts": 18017,
+      "lut_memory": 1,
+      "flip_flops": 17003,
+      "bram": 28.5,
+      "dsps": 0,
+      "wns_ns": -2.234,
+      "fmax_mhz": 211.23785382340515
+    }
+  },
+  "shared-W128": {
+    "sim_stall0": "PASS vectors=640 cycles=3920",
+    "routed": {
+      "luts": 9322,
+      "lut_memory": 1,
+      "flip_flops": 4426,
+      "bram": 57,
+      "dsps": 0,
+      "wns_ns": -3.455,
+      "fmax_mhz": 167.9261125104954
+    }
+  }
+}

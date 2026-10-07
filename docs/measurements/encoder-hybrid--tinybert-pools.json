@@ -1,0 +1,385 @@
+{
+  "128": {
+    "mdd2": {
+      "nodes": 103343,
+      "ref_bits": 17,
+      "mbit": 7.027324,
+      "reads": 8,
+      "nodes_per_level": [
+        128,
+        512,
+        2010,
+        5791,
+        14143,
+        27378,
+        34299,
+        19082
+      ],
+      "mismatches": 0,
+      "checked": 200000
+    },
+    "hybrid": [
+      {
+        "c": 4,
+        "kc": 2,
+        "local_cells": 0.698486328125,
+        "spill_cells": 9880,
+        "entry_bits": 48,
+        "coarse_mbit": 1.572864,
+        "sub_nodes": 78151,
+        "sub_mbit": 5.314268,
+        "total_mbit": 6.887132,
+        "worst_reads": 5,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 4,
+        "kc": 3,
+        "local_cells": 0.87896728515625,
+        "spill_cells": 3966,
+        "entry_bits": 70,
+        "coarse_mbit": 2.29376,
+        "sub_nodes": 48232,
+        "sub_mbit": 3.086848,
+        "total_mbit": 5.380608,
+        "worst_reads": 5,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 4,
+        "kc": 4,
+        "local_cells": 0.955718994140625,
+        "spill_cells": 1451,
+        "entry_bits": 92,
+        "coarse_mbit": 3.014656,
+        "sub_nodes": 25631,
+        "sub_mbit": 1.53786,
+        "total_mbit": 4.552516,
+        "worst_reads": 5,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 5,
+        "kc": 2,
+        "local_cells": 0.9085311889648438,
+        "spill_cells": 11989,
+        "entry_bits": 48,
+        "coarse_mbit": 6.291456,
+        "sub_nodes": 48875,
+        "sub_mbit": 3.128,
+        "total_mbit": 9.419456,
+        "worst_reads": 4,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 5,
+        "kc": 3,
+        "local_cells": 0.9835662841796875,
+        "spill_cells": 2154,
+        "entry_bits": 70,
+        "coarse_mbit": 9.17504,
+        "sub_nodes": 15316,
+        "sub_mbit": 0.857696,
+        "total_mbit": 10.032736,
+        "worst_reads": 4,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 5,
+        "kc": 4,
+        "local_cells": 0.9960174560546875,
+        "spill_cells": 522,
+        "entry_bits": 92,
+        "coarse_mbit": 12.058624,
+        "sub_nodes": 5211,
+        "sub_mbit": 0.270972,
+        "total_mbit": 12.329596,
+        "worst_reads": 4,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      }
+    ],
+    "rtl": {
+      "mdd2_full": "PASS assignments=200000 II=1",
+      "hybrid_full": "PASS assignments=200000 II=1",
+      "mdd2_roots": "PASS assignments=8388608 II=1",
+      "hybrid_roots": "PASS assignments=8388608 II=1",
+      "i8pool_full": "PASS assignments=200000 II=1",
+      "i8pool_roots": "PASS assignments=8388608 II=1"
+    },
+    "routed": {
+      "mdd2": {
+        "luts": 816,
+        "flip_flops": 354,
+        "bram": 283,
+        "dsps": 0,
+        "fmax_mhz": 153.32720024532352,
+        "wns_ns": -2.522
+      },
+      "hybrid": {
+        "luts": 835,
+        "flip_flops": 385,
+        "bram": 152.5,
+        "dsps": 0,
+        "fmax_mhz": 179.98560115190784,
+        "wns_ns": -1.556
+      },
+      "i8pool": {
+        "luts": 3362,
+        "flip_flops": 2784,
+        "bram": 14.5,
+        "dsps": 0,
+        "fmax_mhz": 233.48120476301656,
+        "wns_ns": -0.283
+      }
+    }
+  },
+  "256": {
+    "mdd2": {
+      "nodes": 180594,
+      "ref_bits": 18,
+      "mbit": 13.002768,
+      "reads": 8,
+      "nodes_per_level": [
+        256,
+        1024,
+        3974,
+        10959,
+        26275,
+        50514,
+        60135,
+        27457
+      ],
+      "mismatches": 0,
+      "checked": 200000
+    },
+    "hybrid": [
+      {
+        "c": 4,
+        "kc": 2,
+        "local_cells": 0.700042724609375,
+        "spill_cells": 19658,
+        "entry_bits": 48,
+        "coarse_mbit": 3.145728,
+        "sub_nodes": 136051,
+        "sub_mbit": 9.795672,
+        "total_mbit": 12.9414,
+        "worst_reads": 5,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 4,
+        "kc": 3,
+        "local_cells": 0.8715667724609375,
+        "spill_cells": 8417,
+        "entry_bits": 70,
+        "coarse_mbit": 4.58752,
+        "sub_nodes": 88037,
+        "sub_mbit": 5.986516,
+        "total_mbit": 10.574036,
+        "worst_reads": 5,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 4,
+        "kc": 4,
+        "local_cells": 0.9508819580078125,
+        "spill_cells": 3219,
+        "entry_bits": 92,
+        "coarse_mbit": 6.029312,
+        "sub_nodes": 50237,
+        "sub_mbit": 3.215168,
+        "total_mbit": 9.24448,
+        "worst_reads": 5,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 5,
+        "kc": 2,
+        "local_cells": 0.9058914184570312,
+        "spill_cells": 24670,
+        "entry_bits": 48,
+        "coarse_mbit": 12.582912,
+        "sub_nodes": 85439,
+        "sub_mbit": 5.809852,
+        "total_mbit": 18.392764,
+        "worst_reads": 4,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 5,
+        "kc": 3,
+        "local_cells": 0.9802436828613281,
+        "spill_cells": 5179,
+        "entry_bits": 70,
+        "coarse_mbit": 18.35008,
+        "sub_nodes": 30352,
+        "sub_mbit": 1.82112,
+        "total_mbit": 20.1712,
+        "worst_reads": 4,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 5,
+        "kc": 4,
+        "local_cells": 0.9948005676269531,
+        "spill_cells": 1363,
+        "entry_bits": 92,
+        "coarse_mbit": 24.117248,
+        "sub_nodes": 11961,
+        "sub_mbit": 0.669816,
+        "total_mbit": 24.787064,
+        "worst_reads": 4,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      }
+    ]
+  },
+  "1024": {
+    "mdd2": {
+      "nodes": 528165,
+      "ref_bits": 20,
+      "mbit": 42.2532,
+      "reads": 8,
+      "nodes_per_level": [
+        1024,
+        4094,
+        15684,
+        40008,
+        90164,
+        164879,
+        161913,
+        50399
+      ],
+      "mismatches": 0,
+      "checked": 200000
+    },
+    "hybrid": [
+      {
+        "c": 4,
+        "kc": 2,
+        "local_cells": 0.7025222778320312,
+        "spill_cells": 77982,
+        "entry_bits": 48,
+        "coarse_mbit": 12.582912,
+        "sub_nodes": 393372,
+        "sub_mbit": 29.896272,
+        "total_mbit": 42.479184,
+        "worst_reads": 5,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 4,
+        "kc": 3,
+        "local_cells": 0.8576393127441406,
+        "spill_cells": 37319,
+        "entry_bits": 70,
+        "coarse_mbit": 18.35008,
+        "sub_nodes": 277140,
+        "sub_mbit": 21.06264,
+        "total_mbit": 39.41272,
+        "worst_reads": 5,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 4,
+        "kc": 4,
+        "local_cells": 0.936004638671875,
+        "spill_cells": 16776,
+        "entry_bits": 92,
+        "coarse_mbit": 24.117248,
+        "sub_nodes": 177002,
+        "sub_mbit": 12.744144,
+        "total_mbit": 36.861392,
+        "worst_reads": 5,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 5,
+        "kc": 2,
+        "local_cells": 0.8953790664672852,
+        "spill_cells": 109703,
+        "entry_bits": 48,
+        "coarse_mbit": 50.331648,
+        "sub_nodes": 250631,
+        "sub_mbit": 18.045432,
+        "total_mbit": 68.37708,
+        "worst_reads": 4,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 5,
+        "kc": 3,
+        "local_cells": 0.9732246398925781,
+        "spill_cells": 28076,
+        "entry_bits": 70,
+        "coarse_mbit": 73.40032,
+        "sub_nodes": 105577,
+        "sub_mbit": 7.179236,
+        "total_mbit": 80.579556,
+        "worst_reads": 4,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      },
+      {
+        "c": 5,
+        "kc": 4,
+        "local_cells": 0.9922122955322266,
+        "spill_cells": 8166,
+        "entry_bits": 92,
+        "coarse_mbit": 96.468992,
+        "sub_nodes": 48607,
+        "sub_mbit": 3.110848,
+        "total_mbit": 99.57984,
+        "worst_reads": 4,
+        "local_reads": 1,
+        "mismatches": 0,
+        "checked": 20000
+      }
+    ],
+    "rtl": {
+      "i8pool_full": "PASS assignments=200000 II=1"
+    },
+    "routed": {
+      "i8pool": {
+        "luts": 3574,
+        "flip_flops": 3108,
+        "bram": 28.5,
+        "dsps": 0,
+        "fmax_mhz": 222.02486678507995,
+        "wns_ns": -0.504
+      }
+    }
+  }
+}
