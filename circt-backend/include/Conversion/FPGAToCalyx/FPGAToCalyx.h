@@ -43,6 +43,14 @@ void populateFPGATransposeToCalyxPatterns(RewritePatternSet &patterns);
 /// (std_intToFp, std_mulFN, std_addFN, std_fpToIntR).
 void populateFPGAQuantizeToCalyxPatterns(RewritePatternSet &patterns);
 
+/// The patterns for a function of calls to converted components (Calls.cpp): a calyx.component
+/// with an instance per call. Run AFTER the callees have been converted.
+void populateFPGACallsToCalyxPatterns(RewritePatternSet &patterns);
+
+/// Calyx, hw and comb are legal; a func.func that calls a calyx.component is illegal until it
+/// has been turned into a component. Everything else is legal.
+void configureFPGACallsToCalyxConversionTarget(ConversionTarget &target);
+
 #define GEN_PASS_DECL_CONVERTFPGATOCALYX
 #include "Conversion/Passes.h.inc"
 

@@ -6,6 +6,7 @@
 //   ApplyLUTLinearPlan  fpga.matmul {lut, lutllm, plan} -> centroid_encode + lut_accumulate
 //   MapLUTLinear        records the mapping decisions of a LUT-linear layer
 //   MapMatmul           records the mapping decisions of an fpga.matmul
+//   OutlineOps          moves each fpga operation into a function of its own, called from the original
 //
 //===----------------------------------------------------------------------===//
 #ifndef FPGA_TRANSFORMS_PASSES
@@ -62,6 +63,20 @@ def MapMatmul : Pass<"fpga-matmul-map", "::mlir::ModuleOp"> {
            "activation bits addressing one DA table (lut matmuls); 0 decides nothing">,
   ];
   let dependentDialects = ["::mlir::fpga::FPGADialect"];
+}
+
+def OutlineOps : Pass<"fpga-outline-ops", "::mlir::ModuleOp"> {
+  let summary = "Move each fpga operation into a function of its own, called from the original";
+  let description = [{
+    Every fpga operation of a function becomes `func.func private @<caller>_<op>_<k>`
+    holding just that operation, and a `func.call` takes its place. The caller computes the
+    same values; what changes is that each operation is now a unit a later lowering can give
+    its own module to (for Calyx, a component with an instance in the caller). A function that
+    is already one fpga operation and its return is left alone. See OutlineOps.cpp for the
+    contract.
+  }];
+  let dependentDialects = ["::mlir::fpga::FPGADialect", "::mlir::func::FuncDialect",
+                           "::mlir::arith::ArithDialect"];
 }
 
 #endif // FPGA_TRANSFORMS_PASSES

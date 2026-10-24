@@ -1,0 +1,69 @@
+// Hand-written, NATIVE Calyx syntax (not CIRCT's MLIR form). NOT RUN.
+//
+// There is no native Calyx compiler on this machine (no `calyx` / `futil` binary), and
+// cell-share lives there, not in CIRCT. This file is written from the documented
+// behavior of the pass; the "expected" result below is what it is meant to do, not
+// something that was observed. Run it with something like
+//
+//   calyx cell_share.futil -p cell-share
+//
+// (whether cell-share is also part of the default pipeline: not checked).
+//
+// Two adders, add0 and add1, used by two groups that run one after the other.
+
+import "primitives/core.futil";
+
+component main() -> () {
+  cells {
+    add0 = std_add(32);   // std_add is shareable: a stateless cell
+    add1 = std_add(32);
+    x = std_reg(32);
+    y = std_reg(32);
+  }
+  wires {
+    group g0 {
+      add0.left = x.out;
+      add0.right = 32'd1;
+      x.in = add0.out;
+      x.write_en = 1'd1;
+      g0[done] = x.done;
+    }
+    group g1 {
+      add1.left = y.out;
+      add1.right = 32'd1;
+      y.in = add1.out;
+      y.write_en = 1'd1;
+      g1[done] = y.done;
+    }
+  }
+  control {
+    seq { g0; g1; }
+  }
+}
+
+// EXPECTED after cell-share
+//
+//   g0 and g1 are in a seq, so they are never live at the same time: one adder can
+//   serve both. add1 is deleted and g1 uses add0:
+//
+//     cells { add0 = std_add(32);  x = std_reg(32);  y = std_reg(32); }
+//     group g1 {
+//       add0.left = y.out;  add0.right = 32'd1;     // was add1
+//       y.in = add0.out;    y.write_en = 1'd1;
+//       g1[done] = y.done;
+//     }
+//
+// WHEN IT DOES NOT MERGE
+//
+//   * par: with   control { par { g0; g1; } }   the groups are live together, so add1
+//     stays.
+//   * state: a cell with state is merged only if it is marked @state_share and its
+//     value is dead between the uses. That is why x and y are left alone here.
+//   * a cell not marked shareable is never touched.
+//
+// APPLIED TO matmul_reuse.mlir
+//
+//   Three instances mm0, mm1, mm2 of matmul4 run in a seq would be meant to merge into
+//   one, the same hardware as the one-instance version written there by hand. Whether
+//   a whole user component can be merged this way, and where its attribute goes, is
+//   not verified.

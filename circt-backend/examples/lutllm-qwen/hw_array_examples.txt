@@ -1,0 +1,26 @@
+# hw.array examples, copied VERBATIM from CIRCT's own tests (fragments, not runnable on their own).
+# Source: /net/media/scratch/hamid/ali/circt-src/test/...
+
+## test/Dialect/HW/basic.mlir lines 114-121: array_slice, array_create, array_concat
+  // CHECK-NEXT: = hw.array_slice %arg2[%c13_i10] : (!hw.array<1000xi8>) -> !hw.array<24xi8>
+  %subArray = hw.array_slice %arg2[%idx] : (!hw.array<1000xi8>) -> !hw.array<24xi8>
+  // CHECK-NEXT: [[ARR1:%.+]] = hw.array_create [[RES9]], [[RES10]] : i19
+  %arrCreated = hw.array_create %small1, %small2 : i19
+  // CHECK-NEXT: [[ARR2:%.+]] = hw.array_create [[RES9]], [[RES10]], {{.+}} : i19
+  %arr2 = hw.array_create %small1, %small2, %add : i19
+  // CHECK-NEXT: = hw.array_concat [[ARR1]], [[ARR2]] : !hw.array<2xi19>, !hw.array<3xi19>
+  %bigArray = hw.array_concat %arrCreated, %arr2 : !hw.array<2 x i19>, !hw.array<3 x i19>
+
+## test/Dialect/HW/basic.mlir lines 132-133: aggregate_constant
+  // CHECK-NEXT: hw.aggregate_constant [0 : i2, 1 : i2, -2 : i2, -1 : i2] : !hw.array<4xi2>
+  hw.aggregate_constant [0 : i2, 1 : i2, -2 : i2, -1 : i2] : !hw.array<4xi2>
+
+## test/Conversion/ExportVerilog/hw-dialect.mlir lines 936-943: array_create + array_get in a module, and the Verilog it exports to
+hw.module @Foo1587(in %idx: i2, in %a_0: i4, in %a_1: i4, in %a_2: i4, in %a_3: i4, out b: i4) {
+  %0 = hw.array_create %a_0, %a_1, %a_2, %a_3 : i4
+  %1 = hw.array_get %0[%idx] : !hw.array<4xi4>, i2
+  hw.output %1 : i4
+  // CHECK: wire [3:0][3:0] [[WIRE:.+]] = {{[{}][{}]}}a_0}, {a_1}, {a_2}, {a_3}};
+  // CHECK-NEXT: assign b = [[WIRE]][idx];
+}
+

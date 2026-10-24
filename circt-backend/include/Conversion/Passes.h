@@ -4,6 +4,8 @@
 #define CONVERSION_PASSES_H
 
 #include "Conversion/CalyxToHW/CalyxToHW.h"
+#include "Conversion/ExtendToHW/ExtendToHW.h"
+#include "Conversion/IndexCastToHW/IndexCastToHW.h"
 #include "Conversion/FPGAToCalyx/FPGAToCalyx.h"
 #include "Conversion/FPGAToHW/FPGAToHW.h"
 #include "Conversion/LinalgToFPGA/LinalgToFPGA.h"

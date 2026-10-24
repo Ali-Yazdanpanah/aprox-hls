@@ -145,4 +145,28 @@ def ConvertFPGADaToHW : Pass<"convert-fpga-da-to-hw", "::mlir::ModuleOp"> {
                            "::circt::seq::SeqDialect"];
 }
 
+def ConvertExtendToHW : Pass<"convert-extend-to-hw", "::mlir::ModuleOp"> {
+  let summary = "Lower a function that is one arith.extui on a tensor to an hw.module with hw.array ports";
+  let description = [{
+    A zero-extension is wiring, so it goes to `hw`, not through Calyx. Replaces a function that
+    is exactly one `arith.extui` on a static-shape tensor of integers and its return by an
+    `hw.module` of the same name whose ports are `hw.array`s shaped like the tensor, with one
+    scalar `arith.extui` per element; run CIRCT's `--map-arith-to-comb` after it to turn those
+    into wiring. Only this operation is handled. See ExtendToHW.cpp for the contract.
+  }];
+  let dependentDialects = ["::circt::hw::HWDialect", "::mlir::arith::ArithDialect"];
+}
+
+def ConvertIndexCastToHW : Pass<"convert-index-cast-to-hw", "::mlir::ModuleOp"> {
+  let summary = "Lower a function that is an index-generating linalg.generic (an arange) to an hw.module with a constant array output";
+  let description = [{
+    torch-mlir lowers `aten.arange` to a `linalg.generic` whose body is `linalg.index` followed by an
+    index cast. Its value depends only on the static shape, so it is a compile-time constant: the
+    function becomes an `hw.module` whose output is one `hw.aggregate_constant`, i.e. tied-off wires.
+    Only a function that is exactly a `tensor.empty`, that generic and the return is handled. See
+    IndexCastToHW.cpp for the contract.
+  }];
+  let dependentDialects = ["::circt::hw::HWDialect"];
+}
+
 #endif // FPGA_CONVERSION_PASSES

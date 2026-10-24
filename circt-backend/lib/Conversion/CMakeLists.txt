@@ -1,4 +1,6 @@
 add_subdirectory(CalyxToHW)
+add_subdirectory(ExtendToHW)
+add_subdirectory(IndexCastToHW)
 add_subdirectory(FPGAToCalyx)
 add_subdirectory(FPGAToHW)
 add_subdirectory(LinalgToFPGA)

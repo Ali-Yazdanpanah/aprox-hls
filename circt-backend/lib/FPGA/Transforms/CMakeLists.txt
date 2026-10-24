@@ -5,6 +5,7 @@ add_mlir_library(MLIRFPGATransforms
   ApplyLUTLinearPlan.cpp
   MapLUTLinear.cpp
   MapMatmul.cpp
+  OutlineOps.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${PROJECT_SOURCE_DIR}/include/FPGA/Transforms
@@ -18,6 +19,8 @@ add_mlir_library(MLIRFPGATransforms
   MLIRFPGA
   MLIRArithDialect
   MLIRFuncDialect
+  MLIRLinalgDialect
+  MLIRTensorDialect
   MLIRIR
   MLIRPass
   MLIRSupport

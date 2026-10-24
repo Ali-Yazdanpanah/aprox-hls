@@ -609,11 +609,22 @@ def FPGA_SubOp : FPGA_BinaryOp<"sub", FPGA_Tensor> {
   let description = [{
     `result = lhs - rhs`. Integer subtraction wraps on overflow.
 
+    `parallelism` is how many elements one iteration of the hardware loop subtracts at
+    once: 1 means one element per iteration, 16 sixteen of them side by side (sixteen
+    subtractors). A positive integer, default 1. It does not change the result, only the
+    hardware: it is set BY HAND for now and is meant to be set later by an analysis pass.
+    A lowering that does not implement a value above 1 must refuse it, not ignore it.
+
     ```mlir
     // LayerNorm centering: subtract each row's mean
     %c = fpga.sub %x, %mean : (tensor<1x128x312xf32>, tensor<1x128x1xf32>) -> tensor<1x128x312xf32>
+
+    // sixteen elements per iteration
+    %d = fpga.sub %x, %y {parallelism = 16 : i64} : (tensor<1x4x4x2xf32>, tensor<1x4x4x2xf32>) -> tensor<1x4x4x2xf32>
     ```
   }];
+  let arguments = (ins FPGA_Tensor:$lhs, FPGA_Tensor:$rhs,
+                       DefaultValuedAttr<I64Attr, "1">:$parallelism);
 }
 
 def FPGA_MulOp : FPGA_BinaryOp<"mul", FPGA_Tensor, [Commutative]> {

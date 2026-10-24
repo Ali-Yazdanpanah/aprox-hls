@@ -20,6 +20,8 @@ target_link_libraries(lutnn-hw-opt PRIVATE
   MLIRFPGA
   MLIRFPGATransforms
   MLIRCalyxToHW
+  MLIRExtendToHW
+  MLIRIndexCastToHW
   MLIRFPGAToCalyx
   MLIRFPGAToHW
   MLIRLinalgToFPGA

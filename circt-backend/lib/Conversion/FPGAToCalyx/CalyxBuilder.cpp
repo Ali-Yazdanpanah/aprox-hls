@@ -112,3 +112,35 @@ void ComponentBuilder::condition(StringRef name, calyx::RegisterOp counter,
   assign(cmp.getLeft(), counter.getOut());
   assign(cmp.getRight(), constant(width, bound));
 }
+
+mlir::fpga_calyx::Mem mlir::fpga_calyx::externalMem(ComponentBuilder &comp, StringRef name, ArrayRef<int64_t> shape) {
+  fpga_calyx::Mem m;
+  m.shape.assign(shape.begin(), shape.end());
+  for (unsigned d = 0; d < shape.size(); ++d)
+    m.addr.push_back(comp.portValue((name + "_addr" + Twine(d)).str()));
+  m.readData = comp.portValue((name + "_read_data").str());
+  m.writeData = comp.portValue((name + "_write_data").str());
+  m.writeEn = comp.portValue((name + "_write_en").str());
+  m.done = comp.portValue((name + "_done").str());
+  return m;
+}
+
+mlir::fpga_calyx::Mem mlir::fpga_calyx::internalMem(OpBuilder &rewriter, Location loc, ComponentBuilder &comp, StringRef name,
+                unsigned width, ArrayRef<int64_t> shape) {
+  SmallVector<int64_t> addrSizes;
+  for (int64_t dim : shape)
+    addrSizes.push_back(calyx::handleZeroWidth(dim));
+  comp.atCells();
+  auto mem = calyx::MemoryOp::create(rewriter, loc, name, width, shape, addrSizes);
+  // Results: addr0..addrN-1, write_data, write_en, clk, read_data, done.
+  fpga_calyx::Mem m;
+  m.shape.assign(shape.begin(), shape.end());
+  unsigned n = shape.size();
+  for (unsigned d = 0; d < n; ++d)
+    m.addr.push_back(mem->getResult(d));
+  m.writeData = mem->getResult(n);
+  m.writeEn = mem->getResult(n + 1);
+  m.readData = mem->getResult(n + 3);
+  m.done = mem->getResult(n + 4);
+  return m;
+}

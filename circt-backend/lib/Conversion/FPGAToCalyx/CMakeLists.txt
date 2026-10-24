@@ -7,6 +7,7 @@ add_mlir_library(MLIRFPGAToCalyx
   Lowerings/Elementwise.cpp
   Lowerings/Transpose.cpp
   Lowerings/Quantize.cpp
+  Lowerings/Calls.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${PROJECT_SOURCE_DIR}/include/Conversion
@@ -22,6 +23,9 @@ add_mlir_library(MLIRFPGAToCalyx
   CIRCTComb
   CIRCTHW
   MLIRFuncDialect
+  MLIRArithDialect
+  MLIRLinalgDialect
+  MLIRTensorDialect
   MLIRIR
   MLIRPass
   MLIRSupport

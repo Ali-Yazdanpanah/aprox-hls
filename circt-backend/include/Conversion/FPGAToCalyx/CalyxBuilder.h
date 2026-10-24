@@ -29,6 +29,26 @@ void appendExternalMemoryPorts(mlir::OpBuilder &b, llvm::StringRef name,
                                llvm::SmallVectorImpl<circt::calyx::PortInfo> &inPorts,
                                llvm::SmallVectorImpl<circt::calyx::PortInfo> &outPorts);
 
+class ComponentBuilder;
+
+/// The ports of one memory, whether it is a component port (an argument or the result) or a
+/// calyx.memory cell (an intermediate): the same fields for both, so an op reads and writes
+/// either alike.
+struct Mem {
+  llvm::SmallVector<mlir::Value> addr;
+  mlir::Value readData, writeData, writeEn, done;
+  llvm::SmallVector<int64_t> shape; // of THIS memory (or bank)
+};
+
+/// The external memory whose ports are named `<name>_addr<d>`, `<name>_read_data`,
+/// `<name>_write_data`, `<name>_write_en`, `<name>_done` on `comp`
+/// (see appendExternalMemoryPorts, which declares them).
+Mem externalMem(ComponentBuilder &comp, llvm::StringRef name, llvm::ArrayRef<int64_t> shape);
+
+/// A new calyx.memory cell `name` of `shape`, `width`-bit words, one address per dimension.
+Mem internalMem(mlir::OpBuilder &b, mlir::Location loc, ComponentBuilder &comp,
+                llvm::StringRef name, unsigned width, llvm::ArrayRef<int64_t> shape);
+
 /// Builds cells, groups and wiring inside one calyx.component. One instance
 /// per component: it tracks where "the wires" and "before the wires" (cells)
 /// are, so callers do not each manage insertion points.

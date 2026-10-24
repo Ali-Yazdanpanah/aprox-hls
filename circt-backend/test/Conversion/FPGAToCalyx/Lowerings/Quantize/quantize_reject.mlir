@@ -1,11 +1,11 @@
 // RUN: lutnn-hw-opt %s --split-input-file --convert-fpga-to-calyx --verify-diagnostics
 
 // -----
-// Only dequantize and quantize have a lowering here. fpga.div is a
+// Only dequantize and quantize have a lowering here. fpga.tanh is a
 // different op family neither pattern owns.
 // expected-error@+1 {{failed to legalize operation 'func.func'}}
-func.func @div_unsupported(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {
-  %c = fpga.div %a, %b : (tensor<4xf32>, tensor<4xf32>) -> tensor<4xf32>
+func.func @tanh_unsupported(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {
+  %c = fpga.tanh %a : tensor<4xf32>
   return %c : tensor<4xf32>
 }
 

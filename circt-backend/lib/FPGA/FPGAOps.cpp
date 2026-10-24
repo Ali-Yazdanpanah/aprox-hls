@@ -213,7 +213,13 @@ static LogicalResult verifyBroadcastResultRank(Operation *op) {
 }
 
 LogicalResult AddOp::verify() { return verifyBroadcastResultRank(*this); }
-LogicalResult SubOp::verify() { return verifyBroadcastResultRank(*this); }
+LogicalResult SubOp::verify() {
+  // The I64Attr getter is unsigned; read it as the signed value that was written.
+  int64_t parallelism = static_cast<int64_t>(getParallelism());
+  if (parallelism < 1)
+    return emitOpError("parallelism must be a positive integer, got ") << parallelism;
+  return verifyBroadcastResultRank(*this);
+}
 LogicalResult MulOp::verify() { return verifyBroadcastResultRank(*this); }
 LogicalResult DivOp::verify() { return verifyBroadcastResultRank(*this); }
 LogicalResult AndOp::verify() { return verifyBroadcastResultRank(*this); }

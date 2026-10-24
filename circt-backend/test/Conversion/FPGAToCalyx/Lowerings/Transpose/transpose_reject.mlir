@@ -40,9 +40,9 @@ func.func @wrong_arg_unsupported(%a: tensor<4x312xf32>, %unused: tensor<1xf32>) 
 // -----
 // A different fpga op family that no pattern here claims: only the driver's
 // own message, not an explanation from this pass (see the identical case for
-// div in elementwise_reject.mlir).
+// tanh in elementwise_reject.mlir).
 // expected-error@+1 {{failed to legalize operation 'func.func'}}
-func.func @div_unclaimed(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {
-  %c = fpga.div %a, %b : (tensor<4xf32>, tensor<4xf32>) -> tensor<4xf32>
+func.func @tanh_unclaimed(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {
+  %c = fpga.tanh %a : tensor<4xf32>
   return %c : tensor<4xf32>
 }
